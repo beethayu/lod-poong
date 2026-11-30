@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="ลดพุง">
   <meta name="theme-color" content="#1E4D45">
   <link rel="apple-touch-icon" href="icon.png">
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.png">
   <title>ลดพุง</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3342,6 +3343,48 @@ function gmCharts(td) {
 }
 function kTip(i) { const d = CH.k[i]; document.getElementById('ck_tip').innerHTML = `<b>${thDate(d.d, true)}</b> · กิน ${fmt(d.kcal)} · โปรตีน ${fmt(d.protein)} ก.${d.ex ? ' · ออกกำลัง ' + fmt(d.ex) : ''}`; }
 
+// ---------- แจ้งเตือนให้จด (Web Push · ตัวส่ง = Cloudflare Worker lod-poong-push · โค้ดใน push-worker/) ----------
+const VAPID_PUBLIC = '';   // คีย์สาธารณะจาก /keygen ของ Worker (ไม่ใช่ความลับ) · ว่าง = ยังไม่ได้ตั้งเซิร์ฟเวอร์
+let PU = { st: '', chk: false };   // st: '' ยังไม่รู้ | 'on' | 'off'
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function b64uBytes(s) { const t = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(t, c => c.charCodeAt(0)); }
+function pushRefresh() {
+  if (!pushOk()) return;
+  navigator.serviceWorker.getRegistration().then(r => r ? r.pushManager.getSubscription() : null)
+    .then(s => { PU.st = s ? 'on' : 'off'; if (tab === 'set') render(); }).catch(() => {});
+}
+function pushCardHtml() {
+  if (!PU.chk) { PU.chk = true; pushRefresh(); }
+  const row = (t2, btn) => `<div class="card verrow"><div class="grow"><div class="t1">🔔 แจ้งเตือนให้จด</div><div class="t2">${t2}</div></div>${btn || ''}</div>`;
+  if (!isStandalone()) return row('เปิดแอปจากไอคอนบนหน้าจอโฮมก่อน (Safari ส่งแจ้งเตือนไม่ได้)');
+  if (!pushOk()) return row('เครื่องนี้ยังไม่รองรับ ลองลบไอคอนแล้วเพิ่มลงหน้าจอโฮมใหม่');
+  if (!VAPID_PUBLIC) return row('ยังไม่ได้ตั้งเซิร์ฟเวอร์แจ้งเตือน');
+  if (Notification.permission === 'denied') return row('ถูกปิดไว้ในเครื่อง: การตั้งค่า › การแจ้งเตือน › ลดพุง');
+  if (PU.st === 'on') return row('เปิดอยู่ · 08:00 12:30 17:00 21:00 เตือนเฉพาะที่ยังไม่จด', `<button class="btn" onclick="pushOff()">ปิด</button>`);
+  return row('เตือน 08:00 12:30 17:00 21:00 เฉพาะเมื่อยังไม่จด', `<button class="btn pri" onclick="pushOn()">เปิด</button>`);
+}
+function pushOn() {
+  // iOS: ต้องขออนุญาตทันทีจากการกดปุ่ม ห้ามมี await อื่นก่อน
+  Notification.requestPermission().then(p => {
+    if (p !== 'granted') { toast('ยังไม่ได้อนุญาตแจ้งเตือน'); render(); throw null; }
+    busy('กำลังเปิดแจ้งเตือน…');
+    return navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready);
+  })
+    .then(reg => reg.pushManager.getSubscription().then(s => s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLIC) })))
+    .then(sub => api('savePushSub', [sub.toJSON()]))
+    .then(() => { busy(false); PU.st = 'on'; toast('🔔 เปิดแจ้งเตือนแล้ว'); render(); })
+    .catch(e => { busy(false); if (e) handleErr(e); });
+}
+function pushOff() {
+  busy('กำลังปิดแจ้งเตือน…');
+  navigator.serviceWorker.getRegistration().then(r => r ? r.pushManager.getSubscription() : null)
+    .then(s => s ? s.unsubscribe() : null)
+    .then(() => api('savePushSub', [null]))
+    .then(() => { busy(false); PU.st = 'off'; toast('ปิดแจ้งเตือนแล้ว'); render(); })
+    .catch(e => { busy(false); handleErr(e); });
+}
+
 // ---------- ตั้งค่า (แท็บ) ----------
 let SS = null;
 function setHtml() {
@@ -3353,6 +3396,7 @@ function setHtml() {
   return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="SS=null;go('today')">‹</button><div class="hd-title">ตั้งค่า</div></div></div></div>
     <div class="wrap">
       <div class="card verrow"><div class="grow"><div class="t1">เวอร์ชันแอป</div><div class="t2">อัปเดตล่าสุด ${buildTxt(APP_BUILD)}</div></div><button class="btn" onclick="checkUpdate(true)">เช็กอัปเดต</button></div>
+      ${pushCardHtml()}
       <div class="card verrow" style="flex-wrap:wrap"><div class="grow"><div class="t1">🧳 โหมดเดินทาง</div><div class="t2">${tripNow() ? 'เปิดอยู่ ถึง ' + thDate(tripOf().to) : 'ไปต่างจังหวัด ไม่มีเครื่องชั่ง'}</div></div>${tripNow() ? `<button class="btn" onclick="setTrip({from:'${tripOf().from}',to:'${addDays(todayIso(), -1)}'})">ปิด</button>` : `<button class="btn" onclick="tripOpen=!tripOpen;render()">ตั้ง</button>`}${tripOpen && !tripNow() ? `<div style="flex-basis:100%">${tripPicker()}</div>` : ''}</div>
       <div class="flbl">เป้าหมาย</div>
       <div class="card fcard">${fr('น้ำหนักเป้า', 'goal_weight', 'กก.')}
@@ -3610,6 +3654,14 @@ function checkUpdate(manual) {
   // ลิงก์จากการแจ้งเตือน: ?if=start / ?if=end → เปิดการ์ด IF พร้อมตัวเลือกเวลา
   const ifq = (location.search.match(/[?&]if=(start|end)/) || [])[1];
   if (ifq) { tab = 'today'; ifMode = ifq; ifSel = selNow(); history.replaceState(null, '', location.pathname); setTimeout(() => { const el = document.getElementById('ifcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
+  // ลิงก์จาก Web Push: ?add=food[&meal=lunch] / ?add=weight → เปิดฟอร์มจดทันที (รอข้อมูลโหลดก่อน สูงสุด ~6 วิ)
+  const addq = location.search.match(/[?&]add=(food|weight)(?:&meal=(breakfast|lunch|dinner|snack))?/);
+  if (addq) {
+    tab = 'today'; history.replaceState(null, '', location.pathname);
+    let n = 0; const openAdd = () => { if (!D && n++ < 20) return setTimeout(openAdd, 300); try { openForm(addq[1], addq[2]); } catch (e) {} };
+    setTimeout(openAdd, 300);
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
   load();
   setTimeout(checkUpdate, 3000);

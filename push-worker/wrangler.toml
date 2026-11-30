@@ -1,0 +1,15 @@
+# เก็บไว้เป็นบันทึกการตั้งค่า (ตอนนี้ deploy ผ่านหน้าเว็บ Cloudflare ไม่ได้ใช้ wrangler)
+# ถ้าภายหลังจะ deploy ด้วย wrangler: npx wrangler deploy  แล้ว  npx wrangler secret put VAPID_PRIVATE / LP_KEY
+name = "lod-poong-push"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+# เวลา UTC → ไทย: 01:00=08:00 · 05:30=12:30 · 10:00=17:00 · 14:00=21:00
+crons = ["0 1 * * *", "30 5 * * *", "0 10 * * *", "0 14 * * *"]
+
+[vars]
+GAS_URL = "https://script.google.com/macros/s/AKfycbzh7rtLdGZsLiAxsb4vaAZrMLoRUB5jLt27X9tYF2GRJSmtFwJe61v-JlTqsIXpMc6y/exec"
+VAPID_SUBJECT = "https://beethayu.github.io/lod-poong/"
+VAPID_PUBLIC = ""   # ใส่หลังเปิด /keygen
+# Secrets (ห้ามใส่ในไฟล์นี้): VAPID_PRIVATE, LP_KEY
