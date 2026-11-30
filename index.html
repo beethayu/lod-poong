@@ -3344,7 +3344,7 @@ function gmCharts(td) {
 function kTip(i) { const d = CH.k[i]; document.getElementById('ck_tip').innerHTML = `<b>${thDate(d.d, true)}</b> · กิน ${fmt(d.kcal)} · โปรตีน ${fmt(d.protein)} ก.${d.ex ? ' · ออกกำลัง ' + fmt(d.ex) : ''}`; }
 
 // ---------- แจ้งเตือนให้จด (Web Push · ตัวส่ง = Cloudflare Worker lod-poong-push · โค้ดใน push-worker/) ----------
-const VAPID_PUBLIC = '';   // คีย์สาธารณะจาก /keygen ของ Worker (ไม่ใช่ความลับ) · ว่าง = ยังไม่ได้ตั้งเซิร์ฟเวอร์
+const VAPID_PUBLIC = 'BHeE7boc-NfE5eC13EFvV7YH-P9xYCWYZTYHDKfcTGUxd8Es4OeuaAFGqekF7S8UH7EsCBrkElgZeYxgthDEUqI';   // คีย์สาธารณะ (ไม่ใช่ความลับ) ต้องตรงกับ VAPID_PUBLIC ใน Cloudflare Worker lod-poong-push
 let PU = { st: '', chk: false };   // st: '' ยังไม่รู้ | 'on' | 'off'
 const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;

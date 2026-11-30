@@ -11,5 +11,6 @@ crons = ["0 1 * * *", "30 5 * * *", "0 10 * * *", "0 14 * * *"]
 [vars]
 GAS_URL = "https://script.google.com/macros/s/AKfycbzh7rtLdGZsLiAxsb4vaAZrMLoRUB5jLt27X9tYF2GRJSmtFwJe61v-JlTqsIXpMc6y/exec"
 VAPID_SUBJECT = "https://beethayu.github.io/lod-poong/"
-VAPID_PUBLIC = ""   # ใส่หลังเปิด /keygen
+VAPID_PUBLIC = "BHeE7boc-NfE5eC13EFvV7YH-P9xYCWYZTYHDKfcTGUxd8Es4OeuaAFGqekF7S8UH7EsCBrkElgZeYxgthDEUqI"
+# Worker: https://lod-poong-push.bee-prettyboy.workers.dev  (/health · /test?k=รหัส · /run?k=รหัส&slot=noon&dry=1)
 # Secrets (ห้ามใส่ในไฟล์นี้): VAPID_PRIVATE, LP_KEY

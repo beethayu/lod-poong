@@ -51,6 +51,11 @@ export default {
     const url = new URL(req.url);
     // /keygen: สร้างคู่คีย์ VAPID ใหม่ (ไม่เก็บอะไร) ใช้ครั้งเดียวตอนตั้งค่า
     if (url.pathname === '/keygen') return json(await vapidKeygen());
+    // /health: เช็กว่าคุยกับ Apps Script ได้ (ไม่ต้องใช้รหัส ไม่ส่งข้อมูลส่วนตัวกลับ)
+    if (url.pathname === '/health') {
+      try { const st = await gasStatus(env); return json({ ok: true, gas: 'ok', subscribed: !!st.sub, keys: !!(env.VAPID_PUBLIC && env.VAPID_PRIVATE) }); }
+      catch (e) { return json({ ok: false, gas: String(e.message || e).slice(0, 120) }, 502); }
+    }
     if (!env.LP_KEY || url.searchParams.get('k') !== env.LP_KEY) return json({ ok: false, error: 'AUTH' }, 403);
     // /test?k=รหัส → ส่งแจ้งเตือนทดสอบทันที
     if (url.pathname === '/test') {
