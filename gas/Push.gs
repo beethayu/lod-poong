@@ -32,14 +32,47 @@ function hm2_(t) {
   return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
 }
 
-// Worker: วันนี้จดอะไรไปแล้วบ้าง + subscription สำหรับส่ง
+// Worker: วันนี้จดอะไรไปแล้วบ้าง + ตัวเลขสำหรับฟีดแบ็ก + IF + สรุป 7 วัน + subscription สำหรับส่ง
 function pushStatus() {
-  const today = today_();
-  const logs = rows_(SH_.LOG).filter(l => String(l.date) === today);
+  const today = today_(), s = settings_();
+  const all = rows_(SH_.LOG);
+  const logs = all.filter(l => String(l.date) === today);
   const food = logs.filter(l => l.kind === 'food');
   const meals = {};
   MEALS_.forEach(m => { meals[m] = food.filter(l => l.meal === m).length; });
-  const trip = settings_().trip;
+  const trip = s.trip;
+
+  // ฟีดแบ็กวันนี้ (สูตรเดียวกับโค้ช: ออกกำลัง + ก้าวเกินฐาน บวกคืนครึ่งเดียว)
+  const tg = calcTarget_(s, all);
+  const sum = (list, k) => list.reduce((a, l) => a + num_(l[k]), 0);
+  let ex = sum(logs.filter(l => l.kind === 'exercise'), 'kcal');
+  try {
+    if (ss_().getSheetByName(SH_.DAILY.name)) {
+      const d = rows_(SH_.DAILY).find(r => String(r.date) === today);
+      if (d && d.steps !== '') ex += stepKcal_(d.steps, tg.weight, logs);
+    }
+  } catch (e) {}
+  const kcal = Math.round(sum(food, 'kcal')), protein = Math.round(sum(food, 'protein'));
+
+  // จดต่อเนื่องกี่วัน (นับถึงวันนี้ถ้าวันนี้จดแล้ว ไม่งั้นนับถึงเมื่อวาน)
+  const foodDays = {};
+  all.forEach(l => { if (l.kind === 'food') foodDays[String(l.date)] = (foodDays[String(l.date)] || 0) + 1; });
+  let streak = 0, d0 = foodDays[today] ? today : addDays_(today, -1);
+  while (foodDays[d0]) { streak++; d0 = addDays_(d0, -1); }
+
+  // สรุป 7 วันล่าสุด (รวมวันนี้)
+  const from = addDays_(today, -6);
+  const wk = all.filter(l => String(l.date) >= from && String(l.date) <= today);
+  const wkFood = wk.filter(l => l.kind === 'food');
+  const days = Object.keys(wkFood.reduce((o, l) => (o[String(l.date)] = 1, o), {}));
+  const ws = wk.filter(l => l.kind === 'weight' && num_(l.weight) > 0).sort((a, b) => (a.date + hm2_(a.time)) < (b.date + hm2_(b.time)) ? -1 : 1);
+  const week = {
+    from: from, to: today, days: days.length,
+    kcal: days.length ? Math.round(sum(wkFood, 'kcal') / days.length) : 0,
+    protein: days.length ? Math.round(sum(wkFood, 'protein') / days.length) : 0,
+    w0: ws.length ? num_(ws[0].weight) : null, w1: ws.length ? num_(ws[ws.length - 1].weight) : null, wn: ws.length
+  };
+
   return {
     sub: pushSub_(),
     today: today,
@@ -48,7 +81,14 @@ function pushStatus() {
     foodCount: food.length,
     foodTimes: food.map(l => hm2_(l.time)).filter(Boolean).sort(),
     weight: logs.some(l => l.kind === 'weight'),
-    trip: !!(trip && trip.from && trip.to && trip.from <= today && today <= trip.to)
+    trip: !!(trip && trip.from && trip.to && trip.from <= today && today <= trip.to),
+    target: { kcal: tg.kcal, protein: tg.protein },
+    eaten: { kcal: kcal, protein: protein, ex: Math.round(ex) },
+    left: Math.round(tg.kcal - kcal + ex / 2),
+    pLeft: Math.max(0, Math.round(tg.protein - protein)),
+    streak: streak,
+    ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '16:00', goal: num_(s.if_goal) || 16 },
+    week: week
   };
 }
 

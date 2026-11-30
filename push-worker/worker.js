@@ -9,43 +9,83 @@
 //   VAPID_SUBJECT  (ข้อความ) https://beethayu.github.io/lod-poong/
 //   VAPID_PRIVATE  (Secret) คีย์ลับ base64url 32 ไบต์ (สร้างตอนตั้งค่า)
 //   LP_KEY         (Secret) รหัสแอปลดพุง (ตัวเดียวกับที่ใช้เข้าแอป)
-// Cron (UTC): 0 1 * * * = 08:00 · 30 5 * * * = 12:30 · 0 10 * * * = 17:00 · 0 14 * * * = 21:00 (เวลาไทย)
+// Cron (UTC) ตัวเดียว: */30 0-15 * * * = ทุก 30 นาที 07:00–22:30 เวลาไทย → Worker ดูเวลาไทยเองว่ารอบนี้ต้องเตือนอะไร
+//   รอบประจำ 08:00 · 12:30 · 17:00 · 21:00 (อาทิตย์ 21:00 = สรุปสัปดาห์) + IF ตามเวลาในตั้งค่าแอป
+//   รอบเดียวกันมีหลายเรื่อง → รวมเป็นแจ้งเตือนเดียว (กันเด้งซ้อน)
 
-const SLOT_BY_CRON = { '0 1 * * *': 'morning', '30 5 * * *': 'noon', '0 10 * * *': 'evening', '0 14 * * *': 'night' };
+const SLOTS = { '08:00': 'morning', '12:30': 'noon', '17:00': 'evening', '21:00': 'night' };
 const APP = 'https://beethayu.github.io/lod-poong/';
+const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const hmOf = n => String(Math.floor(((n % 1440) + 1440) % 1440 / 60)).padStart(2, '0') + ':' + String(((n % 60) + 60) % 60).padStart(2, '0');
+const fmt = n => Math.round(n).toLocaleString('en-US');
+// เวลาไทยของรอบ (ปัดลงทีละ 30 นาที) + วันในสัปดาห์ (0 = อาทิตย์)
+function thaiSlot(ms) {
+  const d = new Date(ms + 7 * 3600e3 + 60e3);   // +1 นาที กันรอบที่มาช้าไม่กี่วินาที
+  const mins = Math.floor((d.getUTCHours() * 60 + d.getUTCMinutes()) / 30) * 30;
+  return { at: hmOf(mins), dow: d.getUTCDay(), date: d.toISOString().slice(0, 10) };
+}
 
 // ---------- กติกาว่าจะเตือนอะไร (แก้ตรงนี้ที่เดียว) ----------
-// st มาจาก pushStatus ใน Apps Script: { meals: {breakfast, lunch, dinner, snack}, foodTimes: ['08:10', ...], weight, trip, now }
-function decide(slot, st) {
-  const m = st.meals || {}, times = st.foodTimes || [], food = st.foodCount != null ? st.foodCount : Object.values(m).reduce((a, b) => a + b, 0);
+// st มาจาก pushStatus ใน Apps Script: meals, foodCount, foodTimes, weight, trip, target, eaten, left, pLeft, streak, ifs {on, at, goal}, week
+// at = เวลาไทยของรอบ 'HH:MM' · dow = 0 อาทิตย์ … 6 เสาร์ · คืน array ของเรื่องที่ต้องเตือน (ว่าง = ไม่ส่ง)
+function decide(at, dow, st) {
+  const out = [], slot = SLOTS[at];
+  const m = st.meals || {}, times = st.foodTimes || [], food = st.foodCount != null ? st.foodCount : times.length;
   const after = hm => times.some(t => t >= hm);
-  if (slot === 'morning') {
-    if (!st.weight && !st.trip) return msg('⚖️ ชั่งน้ำหนักเช้านี้หรือยัง', 'ชั่งก่อนกินแล้วจดไว้ เดี๋ยวกินมื้อแรกแล้วจดด้วยนะ', 'add=weight', 'morning');
-    return null;
+  const fb = feedback(st, food);
+
+  // IF: กำลังอด → เตือนรอบแรกที่ครบเป้า · ไม่ได้อด → เตือนก่อนเวลาเริ่มอดตามแผน 30 นาที
+  const ifs = st.ifs || {};
+  if (ifs.on) {
+    const end = Date.parse(ifs.on + ':00+07:00') + (ifs.goal || 16) * 3600e3;
+    const slotMs = Date.parse((st.today || '') + 'T' + at + ':00+07:00');
+    if (end <= slotMs && end > slotMs - 30 * 60e3) out.push(item(0, `⏱️ ครบ IF ${ifs.goal || 16} ชม. แล้ว`, 'เปิดหน้าต่างกินได้ กดจบ IF แล้วมื้อแรกจดไว้ด้วยนะ', 'if=end', 'if'));
+  } else if (ifs.at && toMin(at) === ((toMin(ifs.at) - 30) + 1440) % 1440) {
+    out.push(item(0, `⏱️ อีก 30 นาทีเริ่มอด (${ifs.at})`, 'มื้อสุดท้ายจดหรือยัง กินเสร็จแล้วกดเริ่ม IF ได้เลย', 'if=start', 'if'));
   }
-  if (slot === 'noon') {
-    if (!m.breakfast && !m.lunch) return msg('🍱 ยังไม่ได้จดมื้อเช้า/กลางวัน', 'กินอะไรไปแล้วบ้าง จดตอนนี้ยังจำได้', 'add=food&meal=lunch', 'noon');
-    return null;
-  }
-  if (slot === 'evening') {
-    if (!m.dinner && !after('13:30')) return msg('🍽️ มื้อบ่าย/เย็นจดหรือยัง', 'ยังไม่มีรายการหลังบ่ายโมงครึ่ง กินแล้วจดไว้ก่อนลืม', 'add=food&meal=dinner', 'evening');
-    return null;
-  }
+
+  if (slot === 'morning' && !st.weight && !st.trip) out.push(item(1, '⚖️ ชั่งน้ำหนักเช้านี้หรือยัง', 'ชั่งก่อนกินแล้วจดไว้ มื้อแรกกินแล้วจดด้วยนะ', 'add=weight', 'morning'));
+  if (slot === 'noon' && !m.breakfast && !m.lunch) out.push(item(1, '🍱 ยังไม่ได้จดมื้อเช้า/กลางวัน', 'กินอะไรไปแล้วบ้าง จดตอนนี้ยังจำได้', 'add=food&meal=lunch', 'noon'));
+  if (slot === 'evening' && !m.dinner && !after('13:30')) out.push(item(1, '🍽️ มื้อบ่าย/เย็นจดหรือยัง', 'ยังไม่มีรายการหลังบ่ายโมงครึ่ง' + (fb ? ' · ' + fb : ''), 'add=food&meal=dinner', 'evening'));
   if (slot === 'night') {
-    if (!food) return msg('📝 วันนี้ยังไม่ได้จดอะไรเลย', 'เก็บตกก่อนนอน จดคร่าวๆ ก็ยังดีกว่าไม่จด', 'add=food', 'night');
     const main = ['breakfast', 'lunch', 'dinner'].filter(k => m[k]).length;
-    if (main < 2) return msg('📝 เก็บตกก่อนนอน', `วันนี้จดมื้อหลักไป ${main} มื้อ มีมื้อไหนลืมไหม`, 'add=food', 'night');
-    return null;
+    if (dow === 0) out.push(item(1, '📊 สรุปสัปดาห์', weekly(st) + (!food ? ' · วันนี้ยังไม่ได้จด' : ''), food ? '' : 'add=food', 'week'));
+    else if (!food) out.push(item(1, '📝 วันนี้ยังไม่ได้จดอะไรเลย', 'เก็บตกก่อนนอน จดคร่าวๆ ก็ยังดีกว่าไม่จด', 'add=food', 'night'));
+    else if (main < 2) out.push(item(1, '📝 เก็บตกก่อนนอน', `วันนี้จดมื้อหลักไป ${main} มื้อ มีมื้อไหนลืมไหม` + (fb ? ' · ' + fb : ''), 'add=food', 'night'));
+    else if (inTarget(st)) out.push(item(2, '👏 วันนี้อยู่ในเป้า', `${fmt(st.eaten.kcal)}/${fmt(st.target.kcal)} แคล · โปรตีน ${fmt(st.eaten.protein)} ก.` + (st.streak >= 3 ? ` · จดต่อเนื่อง ${st.streak} วัน` : ''), '', 'night'));
   }
-  return null;
+  return out;
 }
-function msg(title, body, q, tag) { return { title, body, url: APP + '?' + q, tag: 'lp-' + tag }; }
+function item(pri, title, body, q, tag) { return { pri, title, body, url: APP + (q ? '?' + q : ''), tag: 'lp-' + tag }; }
+// รวมหลายเรื่องเป็นแจ้งเตือนเดียว: หัวข้อ + ลิงก์ของเรื่องสำคัญสุด เรื่องอื่นต่อท้ายในเนื้อความ
+function merge(list) {
+  if (!list.length) return null;
+  const s = list.slice().sort((a, b) => a.pri - b.pri), top = s[0];
+  return { title: top.title, body: [top.body].concat(s.slice(1).map(x => x.title + ' ' + x.body)).join('\n'), url: top.url, tag: top.tag };
+}
+// ตัวเลขจริงวันนี้ (ไม่ดุ) · ยังไม่จดอาหารเลย = ไม่ใส่ตัวเลข
+function feedback(st, food) {
+  if (!st.target || !food) return '';
+  const k = st.left >= 0 ? `เหลือกินได้ ~${fmt(st.left)} แคล` : `เกินเป้ามา ~${fmt(-st.left)} แคล ไม่เป็นไร มื้อหน้าเบาๆ`;
+  const p = st.pLeft > 0 ? `โปรตีนขาดอีก ${fmt(st.pLeft)} ก.` : 'โปรตีนถึงเป้าแล้ว 👍';
+  return k + ' · ' + p;
+}
+const inTarget = st => !!(st.target && st.eaten && st.eaten.kcal > 0 && st.left >= -100 && st.pLeft <= st.target.protein * 0.1);
+function weekly(st) {
+  const w = st.week || {}, t = st.target || {};
+  const parts = [`จด ${w.days || 0}/7 วัน`];
+  if (w.days) parts.push(`เฉลี่ย ${fmt(w.kcal)} แคล/วัน${t.kcal ? ' (เป้า ' + fmt(t.kcal) + ')' : ''}`, `โปรตีน ${fmt(w.protein)} ก./วัน`);
+  if (w.wn >= 2) { const d = Math.round((w.w1 - w.w0) * 10) / 10; parts.push(`น้ำหนัก ${w.w0}→${w.w1} (${d > 0 ? '+' : ''}${d} กก.)`); }
+  else if (w.wn === 1) parts.push(`ชั่ง 1 ครั้ง ${w.w1} กก.`);
+  if (w.days >= 6) parts.push('👏 จดเกือบทุกวัน');
+  return parts.join(' · ');
+}
 
 // ---------- ทางเข้า ----------
 export default {
   async scheduled(event, env, ctx) {
-    const slot = SLOT_BY_CRON[event.cron];
-    if (slot) ctx.waitUntil(runSlot(slot, env, false).then(r => console.log(slot, JSON.stringify(r))));
+    const t = thaiSlot(event.scheduledTime);
+    ctx.waitUntil(runSlot(t.at, t.dow, env, false).then(r => console.log(t.at, JSON.stringify(r)), e => console.log(t.at, 'error', String(e.message || e))));
   },
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -63,25 +103,25 @@ export default {
       if (!st.sub) return json({ ok: false, error: 'ยังไม่ได้กดเปิดแจ้งเตือนในแอป' });
       return json(await sendTo(st.sub, { title: '🔔 ทดสอบแจ้งเตือนลดพุง', body: 'ถ้าเห็นข้อความนี้ แปลว่าใช้ได้แล้ว', url: APP, tag: 'lp-test' }, env));
     }
-    // /run?k=รหัส&slot=noon[&dry=1] → ลองรอบเตือนเหมือนตามเวลา (dry=1 ดูผลอย่างเดียว ไม่ส่ง)
+    // /run?k=รหัส[&at=21:00][&dow=0][&dry=1] → ลองรอบเตือนเหมือนตามเวลา (ไม่ใส่ at = เวลาไทยตอนนี้ · dry=1 ดูผลอย่างเดียว ไม่ส่ง)
     if (url.pathname === '/run') {
-      const slot = url.searchParams.get('slot');
-      if (!['morning', 'noon', 'evening', 'night'].includes(slot)) return json({ ok: false, error: 'slot = morning|noon|evening|night' }, 400);
-      return json(await runSlot(slot, env, url.searchParams.get('dry') === '1'));
+      const now = thaiSlot(Date.now()), at = url.searchParams.get('at') || now.at, dw = url.searchParams.get('dow');
+      if (!/^\d\d:(00|30)$/.test(at)) return json({ ok: false, error: 'at = HH:00 หรือ HH:30' }, 400);
+      return json(await runSlot(at, dw == null ? now.dow : +dw, env, url.searchParams.get('dry') === '1'));
     }
     return json({ ok: true, app: 'lod-poong-push' });
   }
 };
 
-async function runSlot(slot, env, dry) {
+async function runSlot(at, dow, env, dry) {
   const st = await gasStatus(env);
-  if (!st.sub) return { ok: true, slot, sent: false, why: 'no-subscription' };
-  const n = decide(slot, st);
-  if (!n) return { ok: true, slot, sent: false, why: 'already-logged' };
-  if (dry) return { ok: true, slot, sent: false, dry: true, would: n };
+  if (!st.sub) return { ok: true, at, sent: false, why: 'no-subscription' };
+  const n = merge(decide(at, dow, st));
+  if (!n) return { ok: true, at, sent: false, why: 'nothing-due' };
+  if (dry) return { ok: true, at, dow, sent: false, dry: true, would: n };
   const r = await sendTo(st.sub, n, env);
   if (r.gone) await gasCall(env, 'pushGone', [st.sub.endpoint]);
-  return Object.assign({ slot }, r);
+  return Object.assign({ at }, r);
 }
 
 // ---------- คุยกับ Apps Script ----------
