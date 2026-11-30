@@ -44,7 +44,7 @@ function decide(at, dow, st) {
     if (end <= slotMs && end > slotMs - win * 60e3) out.push(item(0, `⏱️ ครบ IF ${ifs.goal || 16} ชม. แล้ว`, 'เปิดหน้าต่างกินได้ กดจบ IF แล้วมื้อแรกจดไว้ด้วยนะ', 'if=end', 'if'));
   } else if (ifs.at && toMin(ifs.at) != null) {
     const pre = Math.floor((((toMin(ifs.at) - 30) + 1440) % 1440) / 30) * 30;   // ปัดลงให้ตรงรอบครึ่งชั่วโมง (16:15 → 15:30)
-    if (toMin(at) === pre) out.push(item(0, `⏱️ อีกไม่ถึง ${toMin(ifs.at) - pre} นาทีเริ่มอด (${ifs.at})`, 'มื้อสุดท้ายจดหรือยัง กินเสร็จแล้วกดเริ่ม IF ได้เลย', 'if=start', 'if'));
+    if (toMin(at) === pre) out.push(item(0, `⏱️ อีก ${toMin(ifs.at) - pre} นาทีเริ่มอด (${ifs.at})`, 'มื้อสุดท้ายจดหรือยัง กินเสร็จแล้วกดเริ่ม IF ได้เลย', 'if=start', 'if'));
   }
 
   if (slot === 'morning' && !st.weight && !st.trip) out.push(item(1, '⚖️ ชั่งน้ำหนักเช้านี้หรือยัง', 'ชั่งก่อนกินแล้วจดไว้ มื้อแรกกินแล้วจดด้วยนะ', 'add=weight', 'morning'));
