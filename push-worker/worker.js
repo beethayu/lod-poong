@@ -5,9 +5,9 @@
 //
 // ตั้งค่าใน Cloudflare (Settings > Variables and Secrets):
 //   GAS_URL        (ข้อความ) URL /exec ของ Apps Script ลดพุง
-//   VAPID_PUBLIC   (ข้อความ) คีย์สาธารณะ base64url 65 ไบต์ (ได้จาก /keygen)
+//   VAPID_PUBLIC   (ข้อความ) คีย์สาธารณะ base64url 65 ไบต์ (สร้างตอนตั้งค่า)
 //   VAPID_SUBJECT  (ข้อความ) https://beethayu.github.io/lod-poong/
-//   VAPID_PRIVATE  (Secret) คีย์ลับ base64url 32 ไบต์ (ได้จาก /keygen)
+//   VAPID_PRIVATE  (Secret) คีย์ลับ base64url 32 ไบต์ (สร้างตอนตั้งค่า)
 //   LP_KEY         (Secret) รหัสแอปลดพุง (ตัวเดียวกับที่ใช้เข้าแอป)
 // Cron (UTC): 0 1 * * * = 08:00 · 30 5 * * * = 12:30 · 0 10 * * * = 17:00 · 0 14 * * * = 21:00 (เวลาไทย)
 
@@ -17,7 +17,7 @@ const APP = 'https://beethayu.github.io/lod-poong/';
 // ---------- กติกาว่าจะเตือนอะไร (แก้ตรงนี้ที่เดียว) ----------
 // st มาจาก pushStatus ใน Apps Script: { meals: {breakfast, lunch, dinner, snack}, foodTimes: ['08:10', ...], weight, trip, now }
 function decide(slot, st) {
-  const m = st.meals || {}, times = st.foodTimes || [], food = times.length || Object.values(m).reduce((a, b) => a + b, 0);
+  const m = st.meals || {}, times = st.foodTimes || [], food = st.foodCount != null ? st.foodCount : Object.values(m).reduce((a, b) => a + b, 0);
   const after = hm => times.some(t => t >= hm);
   if (slot === 'morning') {
     if (!st.weight && !st.trip) return msg('⚖️ ชั่งน้ำหนักเช้านี้หรือยัง', 'ชั่งก่อนกินแล้วจดไว้ เดี๋ยวกินมื้อแรกแล้วจดด้วยนะ', 'add=weight', 'morning');
@@ -49,14 +49,14 @@ export default {
   },
   async fetch(req, env) {
     const url = new URL(req.url);
-    // /keygen: สร้างคู่คีย์ VAPID ใหม่ (ไม่เก็บอะไร) ใช้ครั้งเดียวตอนตั้งค่า
-    if (url.pathname === '/keygen') return json(await vapidKeygen());
-    // /health: เช็กว่าคุยกับ Apps Script ได้ (ไม่ต้องใช้รหัส ไม่ส่งข้อมูลส่วนตัวกลับ)
+    // /health: เช็กว่าคุยกับ Apps Script ได้ ไม่ต้องใช้รหัส · เรียกแค่ pushInfo (อ่าน Script Properties เบาๆ ไม่อ่านชีต) ไม่ส่งรายละเอียด error
     if (url.pathname === '/health') {
-      try { const st = await gasStatus(env); return json({ ok: true, gas: 'ok', subscribed: !!st.sub, keys: !!(env.VAPID_PUBLIC && env.VAPID_PRIVATE) }); }
-      catch (e) { return json({ ok: false, gas: String(e.message || e).slice(0, 120) }, 502); }
+      try { const i = await gasCall(env, 'pushInfo'); return json({ ok: true, gas: 'ok', subscribed: !!i.on, keys: !!(env.VAPID_PUBLIC && env.VAPID_PRIVATE) }); }
+      catch (e) { return json({ ok: false, gas: e.auth ? 'auth' : 'error' }, 502); }
     }
-    if (!env.LP_KEY || url.searchParams.get('k') !== env.LP_KEY) return json({ ok: false, error: 'AUTH' }, 403);
+    // /test /run: ใส่รหัสใน header X-Key (หรือ ?k= สำหรับเปิดจากเบราว์เซอร์)
+    const k = req.headers.get('X-Key') || url.searchParams.get('k');
+    if (!env.LP_KEY || k !== env.LP_KEY) return json({ ok: false, error: 'AUTH' }, 403);
     // /test?k=รหัส → ส่งแจ้งเตือนทดสอบทันที
     if (url.pathname === '/test') {
       const st = await gasStatus(env);
@@ -80,16 +80,21 @@ async function runSlot(slot, env, dry) {
   if (!n) return { ok: true, slot, sent: false, why: 'already-logged' };
   if (dry) return { ok: true, slot, sent: false, dry: true, would: n };
   const r = await sendTo(st.sub, n, env);
-  if (r.gone) await gasCall(env, 'pushGone');
+  if (r.gone) await gasCall(env, 'pushGone', [st.sub.endpoint]);
   return Object.assign({ slot }, r);
 }
 
 // ---------- คุยกับ Apps Script ----------
-async function gasCall(env, fn) {
-  const u = env.GAS_URL + '?fn=' + fn + '&k=' + encodeURIComponent(env.LP_KEY);
-  const r = await fetch(u, { redirect: 'follow' });
-  const j = await r.json();
-  if (!j.ok) throw new Error('GAS ' + fn + ': ' + j.error);
+// POST JSON {fn, args, k} (รหัสไม่ติด URL) · timeout 15 วิ · GAS ตอบ HTML (429/500) ก็แจ้งเป็นข้อความอ่านออก
+async function gasCall(env, fn, args) {
+  const r = await fetch(env.GAS_URL, {
+    method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(15000),
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn, args: args || [], k: env.LP_KEY })
+  });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('GAS ' + fn + ': HTTP ' + r.status + ' ตอบไม่ใช่ JSON'); }
+  if (!j.ok) throw Object.assign(new Error('GAS ' + fn + ': ' + j.error), { auth: /^AUTH/.test(j.error || '') });
   return j.result;
 }
 const gasStatus = env => gasCall(env, 'pushStatus');
@@ -115,12 +120,8 @@ async function sendTo(sub, payload, env) {
 }
 
 // ---------- VAPID (RFC 8292) ----------
-async function vapidKeygen() {
-  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
-  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
-  return { VAPID_PUBLIC: b64u(pub), VAPID_PRIVATE: jwk.d, note: 'VAPID_PRIVATE ใส่เป็น Secret ใน Cloudflare เท่านั้น ห้ามส่งในแชต · VAPID_PUBLIC ใส่ใน Variables และในหน้าเว็บ' };
-}
+// คีย์สร้างครั้งเดียวตอนตั้งค่า (ไม่มี /keygen แล้ว) · เปลี่ยนคีย์ = สร้างคู่ใหม่ด้วย Web Crypto ECDSA P-256
+// แล้วแก้ VAPID_PUBLIC ทั้งใน Cloudflare และ index.html พร้อมกัน ผู้ใช้ต้องกดเปิดแจ้งเตือนใหม่
 async function vapidJwt(aud, subject, pubB64, privB64) {
   const pub = unb64u(pubB64);
   const key = await crypto.subtle.importKey('jwk', {

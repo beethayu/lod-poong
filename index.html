@@ -3349,10 +3349,14 @@ let PU = { st: '', chk: false };   // st: '' ยังไม่รู้ | 'on' 
 const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 function b64uBytes(s) { const t = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(t, c => c.charCodeAt(0)); }
+const keyMatch = s => { try { const a = new Uint8Array(s.options.applicationServerKey), b = b64uBytes(VAPID_PUBLIC); return a.length === b.length && a.every((x, i) => x === b[i]); } catch (e) { return true; } };
+// เปิดอยู่จริง = เครื่องมี subscription ที่ใช้คีย์ปัจจุบัน และหลังบ้านยังเก็บไว้ (Worker อาจลบไปแล้วเมื่อหมดอายุ)
 function pushRefresh() {
   if (!pushOk()) return;
-  navigator.serviceWorker.getRegistration().then(r => r ? r.pushManager.getSubscription() : null)
-    .then(s => { PU.st = s ? 'on' : 'off'; if (tab === 'set') render(); }).catch(() => {});
+  Promise.all([
+    navigator.serviceWorker.getRegistration().then(r => r ? r.pushManager.getSubscription() : null),
+    api('pushInfo').catch(() => null)
+  ]).then(([s, info]) => { PU.st = s && keyMatch(s) && (!info || info.on) ? 'on' : 'off'; if (tab === 'set') render(); }).catch(() => {});
 }
 function pushCardHtml() {
   if (!PU.chk) { PU.chk = true; pushRefresh(); }
@@ -3371,7 +3375,9 @@ function pushOn() {
     busy('กำลังเปิดแจ้งเตือน…');
     return navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready);
   })
-    .then(reg => reg.pushManager.getSubscription().then(s => s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLIC) })))
+    .then(reg => reg.pushManager.getSubscription()
+      .then(s => s && !keyMatch(s) ? s.unsubscribe().then(() => null) : s)   // คีย์เปลี่ยน → ทิ้งตัวเก่า
+      .then(s => s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLIC) })))
     .then(sub => api('savePushSub', [sub.toJSON()]))
     .then(() => { busy(false); PU.st = 'on'; toast('🔔 เปิดแจ้งเตือนแล้ว'); render(); })
     .catch(e => { busy(false); if (e) handleErr(e); });
@@ -3655,10 +3661,11 @@ function checkUpdate(manual) {
   const ifq = (location.search.match(/[?&]if=(start|end)/) || [])[1];
   if (ifq) { tab = 'today'; ifMode = ifq; ifSel = selNow(); history.replaceState(null, '', location.pathname); setTimeout(() => { const el = document.getElementById('ifcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
   // ลิงก์จาก Web Push: ?add=food[&meal=lunch] / ?add=weight → เปิดฟอร์มจดทันที (รอข้อมูลโหลดก่อน สูงสุด ~6 วิ)
-  const addq = location.search.match(/[?&]add=(food|weight)(?:&meal=(breakfast|lunch|dinner|snack))?/);
-  if (addq) {
+  const qs = new URLSearchParams(location.search), addK = qs.get('add'), addM = qs.get('meal');
+  if (addK === 'food' || addK === 'weight') {
     tab = 'today'; history.replaceState(null, '', location.pathname);
-    let n = 0; const openAdd = () => { if (!D && n++ < 20) return setTimeout(openAdd, 300); try { openForm(addq[1], addq[2]); } catch (e) {} };
+    const meal = ['breakfast', 'lunch', 'dinner', 'snack'].indexOf(addM) >= 0 ? addM : undefined;
+    let n = 0; const openAdd = () => { if (!D && n++ < 20) return setTimeout(openAdd, 300); if (!D || D.needsSetup) return; try { openForm(addK, meal); } catch (e) {} };
     setTimeout(openAdd, 300);
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
