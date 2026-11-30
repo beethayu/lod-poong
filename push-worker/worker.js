@@ -53,11 +53,21 @@ function decide(at, dow, st) {
   if (slot === 'night') {
     const main = ['breakfast', 'lunch', 'dinner'].filter(k => m[k]).length;
     if (dow === 0) out.push(item(1, '📊 สรุปสัปดาห์', weekly(st) + (!food ? ' · วันนี้ยังไม่ได้จด' : ''), food ? '' : 'add=food', 'week'));
-    else if (!food) out.push(item(1, '📝 วันนี้ยังไม่ได้จดอะไรเลย', 'เก็บตกก่อนนอน จดคร่าวๆ ก็ยังดีกว่าไม่จด', 'add=food', 'night'));
-    else if (main < 2) out.push(item(1, '📝 เก็บตกก่อนนอน', `วันนี้จดมื้อหลักไป ${main} มื้อ มีมื้อไหนลืมไหม` + (fb ? ' · ' + fb : ''), 'add=food', 'night'));
+    else if (!food) out.push(item(1, '😤 ทั้งวันไม่จดอะไรเลย', 'ไม่จดก็ไม่รู้ว่ากินไปเท่าไร แล้วจะลดได้ยังไง เปิดแอปจดเดี๋ยวนี้ คร่าวๆ ก็ได้ ห้ามข้าม', 'add=food', 'night'));
+    else if (main < 2) out.push(item(1, `😤 จดมื้อหลักแค่ ${main} มื้อ`, 'มื้อที่เหลือหายไปไหน จดให้ครบก่อนนอน ไม่งั้นตัวเลขทั้งวันใช้ไม่ได้' + (fb ? ' · ' + fb : ''), 'add=food', 'night'));
     else if (inTarget(st)) out.push(item(2, '👏 วันนี้อยู่ในเป้า', `${fmt(st.eaten.kcal)}/${fmt(st.target.kcal)} แคล · โปรตีน ${fmt(st.eaten.protein)} ก.` + (st.streak >= 3 ? ` · จดต่อเนื่อง ${st.streak} วัน` : ''), '', 'night'));
+    else if (st.target && st.eaten) out.push(strict(st));
   }
   return out;
+}
+// โค้ชดุ (ผู้ใช้ขอเอง): จดครบแต่หลุดเป้า → บอกตัวเลขตรงๆ + สั่งสิ่งที่ต้องทำ (ดุแต่ไม่ด่า ไม่ประจาน)
+function strict(st) {
+  const over = -st.left, pShort = st.pLeft > st.target.protein * 0.1;
+  const lines = [`วันนี้ ${fmt(st.eaten.kcal)}/${fmt(st.target.kcal)} แคล · โปรตีน ${fmt(st.eaten.protein)}/${fmt(st.target.protein)} ก.`];
+  if (over > 100) lines.push(`เกินไป ${fmt(over)} แคล พรุ่งนี้ต้องคุมกลับมา ไม่มีข้ออ้าง`);
+  if (pShort) lines.push(`โปรตีนขาดอีก ${fmt(st.pLeft)} ก. ขาดแบบนี้กล้ามหายก่อนไขมัน ยังกินได้ก็เติมไข่ นม หรืออกไก่`);
+  const title = over > 100 ? `🚨 เกินเป้า ${fmt(over)} แคล` : `💪 โปรตีนไม่ถึงเป้า`;
+  return item(1, title, lines.join(' · '), '', 'night');
 }
 function item(pri, title, body, q, tag) { return { pri, title, body, url: APP + (q ? '?' + q : ''), tag: 'lp-' + tag }; }
 // รวมหลายเรื่องเป็นแจ้งเตือนเดียว: หัวข้อ + ลิงก์ของเรื่องสำคัญสุด เรื่องอื่นต่อท้ายในเนื้อความ
@@ -66,7 +76,7 @@ function merge(list) {
   const s = list.slice().sort((a, b) => a.pri - b.pri), top = s[0];
   return { title: top.title, body: [top.body].concat(s.slice(1).map(x => x.title + ' ' + x.body)).join('\n'), url: top.url, tag: top.tag };
 }
-// ตัวเลขจริงวันนี้ (ไม่ดุ) · ยังไม่จดอาหารเลย = ไม่ใส่ตัวเลข
+// ตัวเลขจริงวันนี้ (ระหว่างวันยังไม่ดุ ดุตอน 21:00) · ยังไม่จดอาหารเลย = ไม่ใส่ตัวเลข
 function feedback(st, food) {
   if (!st.target || !food) return '';
   const k = st.left >= 0 ? `เหลือกินได้ ~${fmt(st.left)} แคล` : `เกินเป้ามา ~${fmt(-st.left)} แคล ไม่เป็นไร มื้อหน้าเบาๆ`;
@@ -81,6 +91,8 @@ function weekly(st) {
   if (w.wn >= 2) { const d = Math.round((w.w1 - w.w0) * 10) / 10; parts.push(`น้ำหนัก ${w.w0}→${w.w1} (${d > 0 ? '+' : ''}${d} กก.)`); }
   else if (w.wn === 1) parts.push(`ชั่ง 1 ครั้ง ${w.w1} กก.`);
   if (w.days >= 6) parts.push('👏 จดเกือบทุกวัน');
+  else if (w.days < 5) parts.push(`😤 จดแค่ ${w.days || 0} วัน ไม่พอ สัปดาห์หน้าต้องจดทุกวัน`);
+  if (w.days && t.kcal && w.kcal > t.kcal * 1.05) parts.push(`เฉลี่ยเกินเป้า ${fmt(w.kcal - t.kcal)} แคล/วัน ต้องคุมให้ได้`);
   return parts.join(' · ');
 }
 
