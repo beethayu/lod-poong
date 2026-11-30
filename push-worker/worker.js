@@ -14,6 +14,7 @@
 //   รอบเดียวกันมีหลายเรื่อง → รวมเป็นแจ้งเตือนเดียว (กันเด้งซ้อน)
 
 const SLOTS = { '08:00': 'morning', '12:30': 'noon', '17:00': 'evening', '21:00': 'night' };
+const FIRST = '07:00';   // รอบแรกของวันตาม cron
 const APP = 'https://beethayu.github.io/lod-poong/';
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
 const hmOf = n => String(Math.floor(((n % 1440) + 1440) % 1440 / 60)).padStart(2, '0') + ':' + String(((n % 60) + 60) % 60).padStart(2, '0');
@@ -36,12 +37,14 @@ function decide(at, dow, st) {
 
   // IF: กำลังอด → เตือนรอบแรกที่ครบเป้า · ไม่ได้อด → เตือนก่อนเวลาเริ่มอดตามแผน 30 นาที
   const ifs = st.ifs || {};
-  if (ifs.on) {
-    const end = Date.parse(ifs.on + ':00+07:00') + (ifs.goal || 16) * 3600e3;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ifs.on || '')) {
+    const end = Date.parse(ifs.on.slice(0, 16) + ':00+07:00') + (ifs.goal || 16) * 3600e3;
     const slotMs = Date.parse((st.today || '') + 'T' + at + ':00+07:00');
-    if (end <= slotMs && end > slotMs - 30 * 60e3) out.push(item(0, `⏱️ ครบ IF ${ifs.goal || 16} ชม. แล้ว`, 'เปิดหน้าต่างกินได้ กดจบ IF แล้วมื้อแรกจดไว้ด้วยนะ', 'if=end', 'if'));
-  } else if (ifs.at && toMin(at) === ((toMin(ifs.at) - 30) + 1440) % 1440) {
-    out.push(item(0, `⏱️ อีก 30 นาทีเริ่มอด (${ifs.at})`, 'มื้อสุดท้ายจดหรือยัง กินเสร็จแล้วกดเริ่ม IF ได้เลย', 'if=start', 'if'));
+    const win = at === FIRST ? 510 : 30;   // รอบแรกของวัน (07:00) เก็บตกที่ครบตอนกลางคืนตั้งแต่ 22:30 เมื่อคืน
+    if (end <= slotMs && end > slotMs - win * 60e3) out.push(item(0, `⏱️ ครบ IF ${ifs.goal || 16} ชม. แล้ว`, 'เปิดหน้าต่างกินได้ กดจบ IF แล้วมื้อแรกจดไว้ด้วยนะ', 'if=end', 'if'));
+  } else if (ifs.at && toMin(ifs.at) != null) {
+    const pre = Math.floor((((toMin(ifs.at) - 30) + 1440) % 1440) / 30) * 30;   // ปัดลงให้ตรงรอบครึ่งชั่วโมง (16:15 → 15:30)
+    if (toMin(at) === pre) out.push(item(0, `⏱️ อีกไม่ถึง ${toMin(ifs.at) - pre} นาทีเริ่มอด (${ifs.at})`, 'มื้อสุดท้ายจดหรือยัง กินเสร็จแล้วกดเริ่ม IF ได้เลย', 'if=start', 'if'));
   }
 
   if (slot === 'morning' && !st.weight && !st.trip) out.push(item(1, '⚖️ ชั่งน้ำหนักเช้านี้หรือยัง', 'ชั่งก่อนกินแล้วจดไว้ มื้อแรกกินแล้วจดด้วยนะ', 'add=weight', 'morning'));
@@ -114,11 +117,13 @@ export default {
 };
 
 async function runSlot(at, dow, env, dry) {
-  const st = await gasStatus(env);
+  const st = await gasCall(env, 'pushStatus', [{ week: dow === 0 && SLOTS[at] === 'night' }]);
   if (!st.sub) return { ok: true, at, sent: false, why: 'no-subscription' };
   const n = merge(decide(at, dow, st));
   if (!n) return { ok: true, at, sent: false, why: 'nothing-due' };
   if (dry) return { ok: true, at, dow, sent: false, dry: true, would: n };
+  // Cron ยิงซ้ำรอบเดิมได้ (at-least-once) → จองรอบไว้ที่ GAS ก่อนส่ง ซ้ำ = ข้าม
+  if (!(await gasCall(env, 'pushMark', [st.today + ' ' + at]))) return { ok: true, at, sent: false, why: 'duplicate-run' };
   const r = await sendTo(st.sub, n, env);
   if (r.gone) await gasCall(env, 'pushGone', [st.sub.endpoint]);
   return Object.assign({ at }, r);

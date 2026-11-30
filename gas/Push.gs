@@ -33,8 +33,11 @@ function hm2_(t) {
 }
 
 // Worker: วันนี้จดอะไรไปแล้วบ้าง + ตัวเลขสำหรับฟีดแบ็ก + IF + สรุป 7 วัน + subscription สำหรับส่ง
-function pushStatus() {
-  const today = today_(), s = settings_();
+// opt.week = true เฉพาะรอบสรุปสัปดาห์ · ปิดแจ้งเตือนอยู่ = ไม่อ่านชีตเลย
+function pushStatus(opt) {
+  const today = today_(), sub = pushSub_();
+  if (!sub) return { sub: null, today: today };
+  const s = settings_();
   const all = rows_(SH_.LOG);
   const logs = all.filter(l => String(l.date) === today);
   const food = logs.filter(l => l.kind === 'food');
@@ -60,21 +63,25 @@ function pushStatus() {
   let streak = 0, d0 = foodDays[today] ? today : addDays_(today, -1);
   while (foodDays[d0]) { streak++; d0 = addDays_(d0, -1); }
 
-  // สรุป 7 วันล่าสุด (รวมวันนี้)
-  const from = addDays_(today, -6);
-  const wk = all.filter(l => String(l.date) >= from && String(l.date) <= today);
-  const wkFood = wk.filter(l => l.kind === 'food');
-  const days = Object.keys(wkFood.reduce((o, l) => (o[String(l.date)] = 1, o), {}));
-  const ws = wk.filter(l => l.kind === 'weight' && num_(l.weight) > 0).sort((a, b) => (a.date + hm2_(a.time)) < (b.date + hm2_(b.time)) ? -1 : 1);
-  const week = {
-    from: from, to: today, days: days.length,
-    kcal: days.length ? Math.round(sum(wkFood, 'kcal') / days.length) : 0,
-    protein: days.length ? Math.round(sum(wkFood, 'protein') / days.length) : 0,
-    w0: ws.length ? num_(ws[0].weight) : null, w1: ws.length ? num_(ws[ws.length - 1].weight) : null, wn: ws.length
-  };
+  // สรุป 7 วันล่าสุด (รวมวันนี้) — คำนวณเฉพาะรอบสรุปสัปดาห์
+  let week = null;
+  if (opt && opt.week) {
+    const from = addDays_(today, -6);
+    const wk = all.filter(l => String(l.date) >= from && String(l.date) <= today);
+    const wkFood = wk.filter(l => l.kind === 'food');
+    const days = Object.keys(wkFood.reduce((o, l) => (o[String(l.date)] = 1, o), {}));
+    const key = l => String(l.date) + ' ' + hm2_(l.time);
+    const ws = wk.filter(l => l.kind === 'weight' && num_(l.weight) > 0).sort((a, b) => key(a).localeCompare(key(b)));
+    week = {
+      from: from, to: today, days: days.length,
+      kcal: days.length ? Math.round(sum(wkFood, 'kcal') / days.length) : 0,
+      protein: days.length ? Math.round(sum(wkFood, 'protein') / days.length) : 0,
+      w0: ws.length ? num_(ws[0].weight) : null, w1: ws.length ? num_(ws[ws.length - 1].weight) : null, wn: ws.length
+    };
+  }
 
   return {
-    sub: pushSub_(),
+    sub: sub,
     today: today,
     now: nowTime_(),
     meals: meals,
@@ -90,6 +97,16 @@ function pushStatus() {
     ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '16:00', goal: num_(s.if_goal) || 16 },
     week: week
   };
+}
+
+// Worker: จองรอบก่อนส่ง (Cron ยิงซ้ำได้) · คืน true = รอบใหม่ ส่งได้ · false = รอบนี้ส่งไปแล้ว
+function pushMark(key) {
+  return withLock_(() => {
+    const p = PropertiesService.getScriptProperties();
+    if (p.getProperty('PUSH_LAST') === String(key)) return false;
+    p.setProperty('PUSH_LAST', String(key));
+    return true;
+  });
 }
 
 // Worker: Apple ตอบว่า subscription หมดอายุ (404/410) → ลบเฉพาะเมื่อยังเป็นตัวเดิม (กันลบตัวใหม่ที่ผู้ใช้เพิ่งกดเปิด)
