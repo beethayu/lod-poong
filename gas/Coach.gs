@@ -102,7 +102,7 @@ function coachContext_(s, log, today, quote) {
   lines.push(`วันนี้กินแล้ว ${Math.round(tt.kcal)} แคล (โปรตีน ${Math.round(tt.protein)} คาร์บ ${Math.round(tt.carb)} ไขมัน ${Math.round(tt.fat)}) · ออกกำลัง ${Math.round(tt.ex)} แคล · น้ำ ${tt.water} มล. · เหลือกินได้ ${left} แคล โปรตีนขาดอีก ${Math.max(0, Math.round(tg.protein - tt.protein))} ก.`);
   lines.push('รายการวันนี้:');
   td.forEach(l => {
-    if (l.kind === 'food') lines.push(`- [${MEAL_TH_[l.meal] || l.meal} ${l.time}] ${l.name} ${l.qty || ''} ${l.kcal} แคล P${l.protein} C${l.carb} F${l.fat}`);
+    if (l.kind === 'food') lines.push(`- [${MEAL_TH_[l.meal] || l.meal} ${l.time}] ${l.name}${partsOf_(l).length ? ' (' + partsOf_(l).map(p => p.n + (p.q ? ' ' + p.q : '')).join(', ') + ')' : ''} ${l.qty || ''} ${l.kcal} แคล P${l.protein} C${l.carb} F${l.fat}`);
     else if (l.kind === 'exercise') lines.push(`- [ออกกำลัง ${l.time}] ${l.name} ${l.minutes} นาที ${l.kcal} แคล`);
     else if (l.kind === 'weight') lines.push(`- [น้ำหนัก] ${l.weight} กก.${l.fat_pct ? ' ไขมัน ' + l.fat_pct + '%' : ''}`);
   });
@@ -217,7 +217,8 @@ function coachSend(text, images, mime, quote) {
   const d = new Date(today + 'T12:00:00+07:00');
   // ตารางอ้างอิงเฉพาะเมนูที่น่าจะเกี่ยว (กัน prompt ยาวเกิน) · มีรูป = เพิ่มอาหารปรุงสำเร็จทั้งหมวด + ข้าวสุก
   // รวมชื่ออาหารที่เพิ่งจดด้วย: พิมพ์แก้สั้นๆ ("ไม่ใช่ 3 ช้อน 1 ทัพพี") จะยังเห็นรหัสของเมนูเดิม
-  const qRef = [text].concat(lastEntries.filter(l => l.kind === 'food').map(l => l.name)).join(' ');
+  const qRef = [text].concat(lastEntries.filter(l => l.kind === 'food').reduce((a, l) => {   // แถวรวม: ใช้ชื่อกับข้าวข้างใน (ได้รหัสตารางเดิม)
+    const ps = partsOf_(l); return a.concat(ps.length ? ps.map(p => p.n) : [l.name]); }, [])).join(' ');
   let refList = refCandidates_(qRef, 60);
   if (pages.length) { const seen = {}; refList.forEach(r => seen[r.code] = 1); refCandidates_('', 0).forEach(r => { if (!seen[r.code]) { seen[r.code] = 1; refList.push(r); } }); }
   const refLines = refPromptLines_(refList), unitLines = unitPromptLines_();
@@ -236,7 +237,8 @@ ${ctx.text}
 ${hist.join('\n') || '-'}
 
 == รายการที่จดจากข้อความล่าสุดของผู้ใช้ ==
-${lastEntries.map(l => `- ${l.kind} ${l.date} ${l.kind === 'food' ? (l.meal || '') + ' ' : ''}${l.name || ''} ${l.qty || ''} ${l.kcal || l.ml || l.weight || ''}`).join('\n') || '-'}
+${lastEntries.reduce((a, l) => { const ps = partsOf_(l);   // แถวรวม ข้าวราดแกง → แสดงรายการย่อย ให้ AI แก้/ส่งกลับเป็นรายการแยกได้
+  return a.concat(ps.length ? ps.map(p => `- food ${l.date} ${l.meal || ''} ${p.n} ${p.q || ''} ${p.k}`) : [`- ${l.kind} ${l.date} ${l.kind === 'food' ? (l.meal || '') + ' ' : ''}${l.name || ''} ${l.qty || ''} ${l.kcal || l.ml || l.weight || ''}`]); }, []).join('\n') || '-'}
 
 == ข้อความใหม่ของผู้ใช้ ==
 ${text || '(ส่งรูปอย่างเดียว)'}${pages.length ? `\n[แนบรูป ${pages.length} รูป]` : ''}
@@ -266,6 +268,7 @@ ${ingLines.join('\n') || '-'}
 - ข้อความเดียวหลายเรื่องได้ แยกเป็นหลาย entries · อาหารหลายอย่าง = หลาย entries
 - อาหาร: แยก "ข้าว/เส้น" กับ "กับข้าวแต่ละอย่าง" เป็นคนละ entry เสมอ (ข้าวราดกับข้าว 2 อย่าง = 3 entries) ยกเว้นเมนูจานเดียวที่ตารางมีทั้งจาน (เช่น ข้าวมันไก่ ก๋วยเตี๋ยว)
 - ref: เลือกรหัสจาก "ตารางอาหารอ้างอิง" ด้านล่างที่เป็นอาหารชนิดเดียวกันและวิธีปรุงใกล้กัน (แกงกะทิ↔แกงกะทิ ผัด↔ผัด ทอด↔ทอด) · ไม่มีที่ใกล้พอ ใส่ "" · ห้ามแต่งรหัสเอง · รหัสกับข้าวล้วน (ไม่มีคำว่า ข้าว/ข้าวราด) ใช้กับ entry กับข้าวเท่านั้น grams ไม่รวมข้าว · entry กับข้าว (หมูทอด ไข่เจียว ฯลฯ) ห้ามใช้รหัสที่ชื่อขึ้นต้นด้วย "ข้าว" (เช่น ข้าวหมูทอด = มีข้าวรวม) ให้ใช้รหัสเนื้อสัตว์/ไข่ปรุงสุกของชนิดนั้นแทน · ปลา/ไข่/เนื้อที่นับเป็นตัว/ฟอง/ชิ้น ให้ประมาณกรัมต่อชิ้นตามชนิดและขนาด แล้วบอกใน qty
+- qty กับข้าวที่ตักเป็นช้อน: เขียนหน่วย "ช้อนโต๊ะ" เสมอ (ผู้ใช้พูด ช้อน/ช้อนกินข้าว = ช้อนโต๊ะ ≈ 15 ก.) เช่น "2 ช้อนโต๊ะ" · ข้าวกับกับข้าวยังแยก entry ตามเดิม (ระบบรวมเป็นจานเดียวเอง)
 - grams: น้ำหนักส่วนที่กินจริง (กรัม) ใช้ "หน่วยตวง" ด้านล่างแปลง ทัพพี/ช้อน/ถ้วย/จาน · มีรูป: ประมาณจากรูปโดยเทียบขนาดจาน ช้อน มือ หรือของในรูป · conf = ความมั่นใจเรื่องปริมาณ (low ถ้าเดาจากรูปที่มองไม่ชัด/ไม่มีของเทียบ)
 - ของสำเร็จรูป/บรรจุห่อ/ของเซเว่น (ข้าวกล่อง แซนด์วิช นม โยเกิร์ต ขนมซอง เครื่องดื่ม ฯลฯ): packaged = true · brand = ยี่ห้อ · servings = กี่หน่วยบริโภคที่กิน (ทั้งซอง/กล่องตามฉลาก) · ตรงกับ "ของประจำ" ด้านบน ใส่รหัสในช่อง product · มีรูปฉลากโภชนาการ: อ่านตัวเลขจริงจากฉลากใส่ label (kcal/โปรตีน/ไขมัน/คาร์บ ต่อหน่วยบริโภค per="serving" หรือต่อ 100 ก. per="100g", serving_g = น้ำหนักหน่วยบริโภค) และ servings = จำนวนหน่วยบริโภคต่อซองที่กิน · ห้ามเดาตัวเลขฉลาก อ่านไม่ชัดใส่ label ว่าง · มีบาร์โค้ด (ในรูปหรือพิมพ์เลข 8–14 หลัก): ใส่ตัวเลขใน barcode · ระบบจะค้น Open Food Facts และจำเป็นของประจำเอง · ไม่ใช่ของสำเร็จรูป: packaged=false ช่องอื่นของสำเร็จรูปว่าง
 - ingredients: ใส่เฉพาะเมื่อ ref ว่าง (ไม่มีเมนูนี้หรือเมนูใกล้เคียงในตารางอ้างอิง) → แตกเมนูเป็นวัตถุดิบจากรายการ "วัตถุดิบ" (ใช้รหัสวัตถุดิบดิบ) พร้อมกรัมของแต่ละอย่างในส่วนที่กินจริง (ผลรวมกรัม ≈ grams) · ผัด/ทอด/เจียว ต้องใส่น้ำมัน (${OIL_REF_.join(' หรือ ')}) ตามที่ซึมในส่วนที่กิน (ผัดผักทั่วไปราว 1 ช้อนชา = 5 ก. ต่อ 100 ก.) · ตักจากจานกลางหลายคนกิน คิดเฉพาะส่วนที่ผู้ใช้ตัก · มีรหัสวัตถุดิบไม่ครบ ใส่ [] · ระบบบวกแคลจากวัตถุดิบเองและจำเป็นเมนูประจำบ้าน
@@ -323,7 +326,7 @@ reply:
       if (!ok) data.replace_last = false;
     }
     // สร้าง+ตรวจรายการใหม่ให้ครบก่อน แล้วค่อยลบของเดิม (เดิมลบก่อน ถ้าของใหม่ไม่ผ่านการตรวจ ข้อมูลหายทั้งก้อน)
-    const entries = [];
+    let entries = [];
     let dropped = 0;
     const plan = (settings_().plan || {}).days || [];
     const planEx = [].concat.apply([], plan.map(d => d.items || []));
@@ -373,7 +376,12 @@ reply:
     if (data.replace_last && lastUser) {
       // ตอบคำถามกลับแล้ว AI ส่งมาไม่ครบ (เช่น ส่งแค่ปลา) → แทนที่เฉพาะรายการชื่อใกล้กัน ที่เหลือเก็บไว้ (กันกับข้าวอื่นหาย)
       // ไม่ใช้ "ผิด" ตัดสิน: คนตอบคำถามกลับมักพิมพ์ "ผิด เป็นปลาสลิด" (ถ้าลบทั้งชุด กับข้าวอื่นหาย) · คำที่บอกว่าเหลือน้อยลงจริง = ลบทั้งชุดแบบเดิม
-      const partial = entries.length && entries.length < lastEntries.length && entries.every(e => e.kind === 'food') &&
+      // แถวรวม (ข้าวราดแกง) แตกเป็นรายการย่อยก่อนเทียบ: ตอบเรื่องปลา = แก้เฉพาะปลาในจานนั้น
+      const olds = [];
+      lastEntries.filter(l => l.kind === 'food').forEach(l => { const ps = partsOf_(l);
+        if (ps.length) ps.forEach((p, i) => olds.push({ key: l.log_id + '#' + i, parent: l, part: p, name: p.n, note: p.s }));
+        else olds.push({ key: l.log_id, name: l.name, note: l.note, log_id: l.log_id }); });
+      const partial = entries.length && entries.length < olds.length + lastEntries.filter(l => l.kind !== 'food').length && entries.every(e => e.kind === 'food') &&
         !/ลบ|ยกเลิก|ไม่ได้กิน|ไม่ได้ทำ|แค่|อย่างเดียว|ไม่มี|ไม่เอา/.test(text);
       if (partial) {
         // จับคู่ 1 ต่อ 1 (รายการใหม่ 1 ตัวแทนของเดิมได้ตัวเดียว ตัวที่ชื่อใกล้สุด) · ชื่อสั้น < 3 ตัว ใช้ "มีคำอยู่ในกัน"
@@ -382,30 +390,39 @@ reply:
         const sim = (a, b) => { a = norm(a); b = norm(b); if (!a || !b) return 0;
           if (a.length < 3 || b.length < 3) return (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) ? 1 : 0;
           return Math.max(sim1(a, b), sim1(b, a)); };
-        const olds = lastEntries.filter(l => l.kind === 'food'), used = {}, ids = [], miss = [];
+        const used = {}, hit = [], miss = [];
         entries.forEach(e => {
           let best = null, bestS = 0.34;
-          olds.forEach(l => { if (used[l.log_id]) return; const s = sim(l.name, e.name); if (s >= bestS) { bestS = s; best = l; } });
-          if (best) { used[best.log_id] = 1; ids.push(best.log_id); } else miss.push(e);
+          olds.forEach(l => { if (used[l.key]) return; const s = sim(l.name, e.name); if (s >= bestS) { bestS = s; best = l; } });
+          if (best) { used[best.key] = 1; hit.push(best); } else miss.push(e);
         });
         // ชื่อเปลี่ยนจนจับคู่ไม่ได้ (หมูทอด → หมูแดดเดียว) → แทนรายการ "ปริมาณไม่แน่ใจ" ที่เหลืออยู่ตัวเดียว (ตัวที่โค้ชถามกลับ)
         if (miss.length === 1) {
-          const low = olds.filter(l => !used[l.log_id] && /ปริมาณไม่แน่ใจ/.test(l.note || ''));
-          if (low.length === 1) ids.push(low[0].log_id);
+          const low = olds.filter(l => !used[l.key] && /ปริมาณไม่แน่ใจ/.test(l.note || ''));
+          if (low.length === 1) { used[low[0].key] = 1; hit.push(low[0]); }
         }
-        replaced = ids.length ? deleteWhere_(SH_.LOG, l => ids.indexOf(l.log_id) >= 0) : 0;
+        // ลบแถวเดิมที่โดนแทน · แถวรวมที่โดนแก้บางส่วน: ลบทั้งแถวแล้วใส่รายการย่อยที่ไม่ได้แก้กลับเข้าไป (รวมจานใหม่ด้านล่าง)
+        const ids = {};
+        hit.forEach(h => { if (h.parent) {
+          if (ids[h.parent.log_id]) return; ids[h.parent.log_id] = 1; const P = h.parent;
+          olds.filter(o => o.parent === P && !used[o.key]).forEach(o => entries.push(cleanLog_({ kind: 'food', date: P.date, time: P.time, meal: P.meal,
+            name: o.part.n, qty: o.part.q, kcal: o.part.k, protein: o.part.p, carb: o.part.c, fat: o.part.f, note: o.part.s,
+            source: 'chat', msg_id: msgId, photo_id: P.photo_id || '' })));
+        } else ids[h.log_id] = 1; });
+        replaced = Object.keys(ids).length ? deleteWhere_(SH_.LOG, l => !!ids[l.log_id]) : 0;
       } else {
         replaced = deleteWhere_(SH_.LOG, l => l.msg_id === lastUser.msg_id);
         deleteWhere_(SH_.SETS, x => x.msg_id === lastUser.msg_id);
       }
     }
+    entries = mergePlate_(entries);   // ข้าว + กับข้าว ≥ 2 อย่างในมื้อเดียว → แถวเดียว "ข้าวราดแกง"
     appendMany_(SH_.SETS, wSets.filter(x => x.reps > 0));
     appendMany_(SH_.LOG, entries);
     // ตัวเลขยอดวันนี้ ระบบคิดเอง (AI เคยบวกผิด: บอกเหลือ 153 ทั้งที่จริงเหลือ 703) — สูตรเดียวกับหัวแชตในแอป
     let reply = String(data.reply || 'จดแล้ว').trim();
     // รายการอาหารที่จด + แคลที่ระบบคิด + ที่มา (ตาราง/AI) — ตัวเลขชุดเดียวกับในไดอารี่
     const foods = entries.filter(e => e.kind === 'food');
-    if (foods.length) reply += '\n\n' + foods.map(e => `• ${e.name}${e.qty ? ' ' + e.qty : ''} — ${Number(e.kcal).toLocaleString('en-US')} แคล (${srcLabel_(e.note)})`).join('\n') +
+    if (foods.length) reply += '\n\n' + foods.map(e => `• ${e.name}${e.qty ? ' ' + e.qty : ''} — ${Number(e.kcal).toLocaleString('en-US')} แคล (${e.parts ? 'แตะในไดอารี่ดูว่าคิดจากอะไร' : srcLabel_(e.note)})`).join('\n') +
       (foods.length > 1 ? `\nรวม ${foods.reduce((a, e) => a + Number(e.kcal || 0), 0).toLocaleString('en-US')} แคล` : '');
     // รายการที่ AI ส่งมาแต่ข้อมูลไม่ครบ/ผิดช่วง → บอกผู้ใช้ตรง ๆ ไม่ให้เข้าใจว่าจดแล้ว
     if (dropped) reply += `\n\n⚠️ มี ${dropped} รายการที่จดไม่ได้ (ข้อมูลไม่ครบหรือค่าผิดช่วง) ลองพิมพ์ใหม่ให้ชัดขึ้น หรือเพิ่มเองที่ปุ่ม +` + (keptOld ? ' (ยังเก็บรายการเดิมไว้ ไม่ได้แก้)' : '');
@@ -429,6 +446,38 @@ reply:
     all.sent = { msg_id: msgId, entries: entries.length, model: geminiUsed_ };
     return all;
   });
+}
+
+// ===== รวมจาน: ข้าว 1 อย่าง + กับข้าว ≥ 2 อย่าง ในมื้อ/วันเดียวกัน → แถวเดียว "ข้าวราดแกง" =====
+// ค่าแต่ละอย่างเก็บใน parts (แตะแถวในไดอารี่ดูว่าคิดจากอะไร) · ไม่รวม: เครื่องดื่ม ของสำเร็จรูป/ฉลาก แถวที่รวมอยู่แล้ว
+const RICE_RE_ = /^ข้าว(\s*(สวย|เหนียว|กล้อง|ไรซ์เบอ(ร์)?รี่|หอมมะลิ|ขาว|เจ้า))?(\s*(หุง)?สุก|\s*นึ่ง)?$/;   // ข้าวเปล่าเท่านั้น (ข้าวเหนียวมะม่วง ≠)
+const DRINK_RE_ = /^(กาแฟ|ชา|นม|น้ำ(?!พริก|ตก|จิ้ม)|โกโก้|โอวัลติน|ไมโล|โยเกิร์ต|เบียร์|โซดา|เครื่องดื่ม)/;
+function partsOf_(l) {
+  if (!l || !l.parts) return [];
+  try { const a = JSON.parse(l.parts); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function mergePlate_(entries) {
+  const groups = {};
+  entries.forEach(e => {
+    if (e.kind !== 'food' || e.parts || DRINK_RE_.test(String(e.name || '')) || /ฉลากโภชนาการ|Open Food Facts|ของประจำ/.test(e.note || '')) return;
+    const g = e.date + '|' + e.meal; (groups[g] = groups[g] || []).push(e);
+  });
+  const merged = {};
+  Object.keys(groups).forEach(g => {
+    const list = groups[g], rice = list.filter(e => RICE_RE_.test(String(e.name || '').trim()));
+    if (rice.length !== 1 || list.length < 3) return;
+    const r = rice[0], items = [r].concat(list.filter(e => e !== r));
+    const sum = k => Math.round(items.reduce((a, e) => a + num_(e[k]), 0) * 10) / 10;
+    const low = items.some(e => /ปริมาณไม่แน่ใจ/.test(e.note || ''));
+    const m = cleanLog_(Object.assign({}, r, { name: 'ข้าวราดแกง', qty: (r.qty ? 'ข้าว ' + r.qty + ' · ' : '') + 'กับ ' + (items.length - 1) + ' อย่าง',
+      kcal: Math.round(sum('kcal')), protein: sum('protein'), carb: sum('carb'), fat: sum('fat'),
+      note: ['รวม ' + items.length + ' รายการ', low ? 'ปริมาณไม่แน่ใจ' : ''].filter(Boolean).join(' · '),
+      parts: items.map(e => ({ n: e.name, q: e.qty, k: e.kcal, p: e.protein, c: e.carb, f: e.fat, s: e.note })) }));
+    items.forEach(e => merged[e.log_id] = m);
+  });
+  const out = [], seen = {};
+  entries.forEach(e => { const m = merged[e.log_id]; if (!m) out.push(e); else if (!seen[m.log_id]) { seen[m.log_id] = 1; out.push(m); } });
+  return out;
 }
 
 // ปุ่ม "ยกเลิก" ในการ์ดแชต → ลบรายการที่จดจากข้อความนั้น

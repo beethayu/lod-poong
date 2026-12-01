@@ -3,7 +3,7 @@
 
 const SH_ = {
   LOG: { name: 'Log', head: ['log_id', 'date', 'time', 'kind', 'meal', 'name', 'qty', 'kcal', 'protein', 'carb', 'fat',
-    'ml', 'weight', 'fat_pct', 'muscle', 'minutes', 'source', 'msg_id', 'photo_id', 'note', 'created_at', 'waist'] },
+    'ml', 'weight', 'fat_pct', 'muscle', 'minutes', 'source', 'msg_id', 'photo_id', 'note', 'created_at', 'waist', 'parts'] },
   CHAT: { name: 'Chat', head: ['msg_id', 'at', 'role', 'text', 'photo_id', 'log_ids', 'undone'] },
   SET: { name: 'Settings', head: ['key', 'value'] },
   TIP: { name: 'Tips', head: ['date', 'text', 'created_at'] },
@@ -14,7 +14,7 @@ const SH_ = {
     'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness', 'vo2max', 'kcal_active', 'kcal_total',
     'int_min', 'floors', 'spo2', 'resp', 'garmin_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -246,7 +246,8 @@ function cleanLog_(o) {
     msg_id: o.msg_id || '',
     photo_id: o.photo_id || '',
     note: String(o.note || '').trim().slice(0, 300),
-    created_at: o.created_at || nowStr_()
+    created_at: o.created_at || nowStr_(),
+    parts: kind === 'food' ? cleanParts_(o.parts) : ''
   };
   if (kind === 'food') {
     if (!out.name) throw new Error('ใส่ชื่ออาหาร');
@@ -274,6 +275,17 @@ function cleanLog_(o) {
     out.name = 'รอบเอว';
   }
   return out;
+}
+
+// รายการย่อยของแถวรวม (ข้าวราดแกง) → JSON [{n ชื่อ, q ปริมาณ, k แคล, p, c, f, s ที่มา}] · ไม่มี/ผิดรูป = ''
+function cleanParts_(x) {
+  let a = x;
+  if (typeof a === 'string') { if (!a.trim()) return ''; try { a = JSON.parse(a); } catch (e) { return ''; } }
+  if (!Array.isArray(a)) return '';
+  const r1 = v => Math.max(0, Math.round(num_(v) * 10) / 10);
+  const out = a.filter(p => p && String(p.n || '').trim()).slice(0, 15).map(p => ({ n: String(p.n).trim().slice(0, 80), q: String(p.q || '').trim().slice(0, 40),
+    k: Math.max(0, Math.round(num_(p.k))), p: r1(p.p), c: r1(p.c), f: r1(p.f), s: String(p.s || '').trim().slice(0, 200) }));
+  return out.length >= 2 ? JSON.stringify(out) : '';
 }
 
 function mealOf_(hhmm) {

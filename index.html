@@ -1949,12 +1949,17 @@ function logRow(l, compact) {
   if (l.kind === 'water') { title = 'น้ำ'; right = `${fmt(num(l.ml))} <small>มล.</small>`; }
   if (l.kind === 'waist') { title = `รอบเอว ${num(l.waist)} ซม.`; }
   if (l.kind === 'weight') { title = `${num(l.weight)} กก.${num(l.fat_pct) ? ` <small>ไขมัน ${num(l.fat_pct)}%</small>` : ''}`; }
-  const on = openRow === l.log_id;
+  const on = openRow === l.log_id, ps = partsOf(l);
+  if (ps.length) title += ` <small style="color:var(--muted)">${on ? '▴' : '▾'}</small>`;
+  // แถวรวม (ข้าวราดแกง): แตะแล้วเห็นว่าคิดจากอะไรบ้าง ทีละอย่าง
+  const psHtml = on && ps.length ? `<div style="padding:0 12px 6px 56px">${ps.map(p => `<div class="t2" style="display:flex;gap:8px;white-space:normal;padding:3px 0"><span style="flex:1">${esc(p.n)}${p.q ? ' · ' + esc(p.q) : ''}${p.s ? `<br><small>${esc(p.s)}</small>` : ''}</span><b style="color:var(--ink)">${fmt(num(p.k))}</b></div>`).join('')}
+    ${Math.abs(ps.reduce((a, p) => a + num(p.k), 0) - num(l.kcal)) > 1 ? '<div class="t2">ยอดรวมถูกแก้เองหลังจด (รายการย่อยเป็นค่าเดิม)</div>' : ''}</div>` : '';
   return `<button class="row" onclick="toggleRow('${l.log_id}')"><div class="ico">${l.kind === 'food' ? (MEALS.find(m => m[0] === l.meal) || MEALS[3])[2] : k[1]}</div>
     <div class="grow"><div class="t1">${title}</div>${sub ? `<div class="t2">${sub}</div>` : ''}</div><div class="amt">${right}</div></button>
-    ${on ? `<div class="t2" style="padding:0 12px 6px 56px;white-space:normal">${esc(l.time || '')}${l.source === 'chat' ? ' · จดจากแชต' : l.source === 'shortcut' ? ' · Apple Health' : l.source === 'health' ? ' · จากนาฬิกา' : ''}${l.photo_id ? ` · <a class="lnk" onclick="showPhoto('${l.photo_id}')">ดูรูป</a>` : ''}${l.note ? ' · ' + esc(l.note) : ''}</div>
+    ${psHtml}${on ? `<div class="t2" style="padding:0 12px 6px 56px;white-space:normal">${esc(l.time || '')}${l.source === 'chat' ? ' · จดจากแชต' : l.source === 'shortcut' ? ' · Apple Health' : l.source === 'health' ? ' · จากนาฬิกา' : ''}${l.photo_id ? ` · <a class="lnk" onclick="showPhoto('${l.photo_id}')">ดูรูป</a>` : ''}${l.note ? ' · ' + esc(l.note) : ''}</div>
       <div class="acts" style="padding-left:56px"><button class="btn sm" onclick="editLog('${l.log_id}')">แก้</button><button class="btn sm red" onclick="delLog('${l.log_id}')">ลบ</button></div>` : ''}`;
 }
+function partsOf(l) { if (!l || !l.parts) return []; try { const a = typeof l.parts === 'string' ? JSON.parse(l.parts) : l.parts; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function macroTxt(l) { return `โปรตีน ${fmt(num(l.protein))} · คาร์บ ${fmt(num(l.carb))} · ไขมัน ${fmt(num(l.fat))} ก.`; }
 function toggleRow(id) { openRow = openRow === id ? '' : id; const sc = document.getElementById('app').scrollTop; render(); document.getElementById('app').scrollTop = sc; }
 function shiftDay(k) { const n = addDays(dDate, k); if (n > todayIso()) return; dDate = n; openRow = ''; render(); }
@@ -2056,7 +2061,7 @@ function pickTime() { return P.date === todayIso() ? nowHM() : { breakfast: '08:
 function quickAdd(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
   const o = { log_id: newLogId(), date: P.date, time: pickTime(), kind: 'food', meal: P.meal, name: l.name, qty: l.qty,
-    kcal: num(l.kcal), protein: num(l.protein), carb: num(l.carb), fat: num(l.fat), source: 'manual' };
+    kcal: num(l.kcal), protein: num(l.protein), carb: num(l.carb), fat: num(l.fat), source: 'manual', parts: l.parts || '' };
   const k = foodKey(l.name);
   P.added[k] = (P.added[k] || 0) + 1;
   sync('saveLog', [o], () => D.log.push(o));
@@ -2103,11 +2108,13 @@ function setField(n, v) { const el = document.getElementById('f_' + n); if (el) 
 function useFood(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
   ['name', 'qty', 'kcal', 'protein', 'carb', 'fat'].forEach(n => setField(n, l[n] === '' || l[n] == null ? '' : l[n]));
+  if (F) F.parts = l.parts || '';   // ใช้จานรวมเดิม = รายการย่อยตามไปด้วย · เมนูอื่น = ล้างของเก่า
   suggest(); toast('ใช้ค่าเดิมแล้ว แก้ปริมาณ/ตัวเลขได้');
 }
 function aiEstimate() {
   readForm();
   if (!F.name) return alert('ใส่ชื่ออาหารก่อน');
+  F.parts = '';   // AI ประมาณใหม่ทั้งจาน → รายการย่อยเดิมใช้ไม่ได้แล้ว
   if (!D.gemini) return alert('ยังไม่ได้ใส่รหัส Gemini — วันนี้ → ⚙️ ตั้งค่า');
   const btn = document.getElementById('aiBtn'), note = document.getElementById('aiNote');
   btn.disabled = true; btn.innerHTML = '<span class="spin sm"></span> AI กำลังประมาณ…'; note.textContent = '';
