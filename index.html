@@ -3624,7 +3624,7 @@ function setHtml() {
       <button class="btn pri full" style="margin-top:14px" onclick="saveSet()">บันทึกการตั้งค่า</button>
       <div class="flbl" style="margin-top:22px">อื่น ๆ</div>
       <div class="card">
-        <button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">ทางลัด Apple Health</div><div class="t2">น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา</div></div><span>›</span></button>
+        <button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">${hasGarmin() ? 'ทางลัดน้ำหนัก (เครื่องชั่ง)' : 'ทางลัด Apple Health'}</div><div class="t2">${hasGarmin() ? 'น้ำหนัก + % ไขมัน · ก้าว/นอนมาจาก Garmin แล้ว' : 'น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา'}</div></div><span>›</span></button>
         ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองวันละ 3 รอบ 07:17 · 12:17 · 16:47 (GitHub Actions อาจช้า 30–60 นาที) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}
         <button class="row" onclick="openGemini()"><div class="ico">✨</div><div class="grow"><div class="t1">รหัส Gemini</div><div class="t2">${D.gemini ? 'ใส่แล้ว' : 'ยังไม่ได้ใส่ — โค้ชยังใช้ไม่ได้'}</div></div><span>›</span></button>
         <button class="row" onclick="openChangeKey()"><div class="ico">🔑</div><div class="grow"><div class="t1">เปลี่ยนรหัสเข้าแอป</div>${D.weakKey ? `<div class="t2" style="color:#C0392B">⚠️ รหัสสั้นกว่า ${KEY_MIN} ตัว ควรเปลี่ยน</div>` : ''}</div><span>›</span></button>
@@ -3706,13 +3706,36 @@ function hkLast() {
   const h = (D.settings || {}).hk_last; if (!h || !h.at) return '';
   const vals = Object.keys(h.vals || {}).map(k => esc(k) + ' ' + h.vals[k]).join(' · ');
   return `<div class="hkst" style="display:block;font-size:12.5px;color:var(--t2,#6B7375)">ทางลัดส่งมาล่าสุด ${esc(String(h.at).slice(5))} · น้ำหนัก ${h.w || 0} · ก้าว ${h.s || 0} · นอน ${h.n || 0} · ออกกำลัง ${h.o || 0} บรรทัด
-    ${h.n ? '<br>ค่าการนอน: ' + vals : (h.s ? '<br>⚠️ ไม่มีบรรทัดการนอนเลย — Garmin ยังไม่ส่งเข้าแอปสุขภาพ หรือทางลัดส่วนนอนไม่ทำงาน' : '')}
-    ${h.n && (h.ex || [])[0] ? '<br><span style="word-break:break-all">' + esc(h.ex[0]) + '</span>' : ''}</div>`;
+    ${hasGarmin() ? '' : h.n ? '<br>ค่าการนอน: ' + vals : (h.s ? '<br>⚠️ ไม่มีบรรทัดการนอนเลย — Garmin ยังไม่ส่งเข้าแอปสุขภาพ หรือทางลัดส่วนนอนไม่ทำงาน' : '')}
+    ${!hasGarmin() && h.n && (h.ex || [])[0] ? '<br><span style="word-break:break-all">' + esc(h.ex[0]) + '</span>' : ''}</div>`;
 }
 function openShortcut() {
   const k = lsGet(KEY_STORE) || '';
   const rep = (lead, extra) => `เพิ่ม <b>ทำซ้ำกับแต่ละรายการ</b> (หมวด การเขียนสคริปต์) → ข้างในเพิ่ม <b>ข้อความ</b> (ค้นด้วย Text): พิมพ์ <code>${lead}</code> เว้นวรรค ${extra} → ต่อด้วย <b>เพิ่มไปยังตัวแปร</b> ชื่อ <code>ข้อมูล</code> (ยังอยู่ข้างในทำซ้ำ)`;
   const iso = n => `แทรก <b>รายการที่ทำซ้ำ › ${n}</b> (แตะแล้วเลือกรูปแบบ <b>ISO 8601</b>)`;
+  // ต่อ Garmin แล้ว: ก้าว/นอน/ออกกำลังมาจาก Garmin ทางเดียว (เซิร์ฟเวอร์ไม่รับจาก Apple Health) → ทางลัดเหลือแค่น้ำหนัก + ไขมัน
+  if (hasGarmin()) return openSheet('ทางลัดน้ำหนัก (เครื่องชั่ง)', `<div class="alert info" style="margin-top:0">ก้าว · การนอน · ออกกำลัง มาจากนาฬิกา Garmin ตรงแล้ว ทางลัดนี้ใช้ส่งแค่ <b>น้ำหนัก + % ไขมัน</b> จากเครื่องชั่ง Xiaomi</div>
+    ${hkStatus()}
+    <div class="flbl">มีทางลัดเดิมอยู่แล้ว: ตัดให้สั้นลง</div>
+    <ol class="steps">
+      <li>แอป <b>คำสั่งลัด</b> → แตะ ⋯ ที่ทางลัด <b>ส่งข้อมูลลดพุง</b></li>
+      <li>ลบ 3 ชุดนี้ (ชุดละ "ค้นหาตัวอย่างสุขภาพ" + "ทำซ้ำกับแต่ละรายการ" ที่อยู่ใต้มัน): <b>ก้าว</b> · <b>การวิเคราะห์การนอนหลับ</b> · <b>การออกกำลังกาย</b> — ปัดซ้ายที่แต่ละขั้น หรือแตะ ⓧ</li>
+      <li>เหลือไว้: น้ำหนัก · % ไขมัน · URL · รับเนื้อหาของ URL</li>
+      <li>แท็บ <b>ระบบอัตโนมัติ</b> → ลบอันที่สั่งตอน <b>Garmin Connect ถูกปิด</b> · อันเวลา 12:00 / 16:00 ลบได้ (เหลือ 08:00 กับ 20:00 พอ)</li>
+      <li>กด ▶ รันทดสอบ 1 ครั้ง → กล่องด้านบนต้องขึ้น "น้ำหนัก …" ส่วนก้าว/นอนเป็น 0 = ถูกต้อง</li>
+    </ol>
+    <p class="note">ไม่ตัดก็ได้ ไม่มีผลเสีย ระบบไม่เอาก้าว/นอนจากทางลัดแล้ว แค่รันช้ากว่า</p>
+    <div class="flbl">ยังไม่มีทางลัด: สร้างใหม่</div>
+    <ol class="steps">
+      <li>ตั้งค่า iPhone → สุขภาพ → การเข้าถึงข้อมูลและอุปกรณ์ → <b>Xiaomi Home</b> → เปิด น้ำหนัก + % ไขมันในร่างกาย</li>
+      <li>แอป <b>คำสั่งลัด</b> → ＋ → ตั้งชื่อ ${cpy('', 'ส่งข้อมูลลดพุง')}</li>
+      <li><b>น้ำหนัก</b>: เพิ่ม <b>ค้นหาตัวอย่างสุขภาพ</b> → ประเภท <b>น้ำหนัก</b> · หน่วย <b>กก.</b> · ตัวกรอง วันที่เริ่ม อยู่ใน <b>14 วันล่าสุด</b><br>${rep('w', iso('วันที่เริ่ม') + ' เว้นวรรค แทรก <b>รายการที่ทำซ้ำ › ค่า</b>')}</li>
+      <li><b>% ไขมัน</b>: ทำเหมือนข้อ 3 ประเภท <b>เปอร์เซ็นต์ไขมันในร่างกาย</b> (ระวัง: ไม่ใช่ "ไขมันทั้งหมด" ที่เป็นไขมันจากอาหาร) ใช้ <code>f</code> แทน <code>w</code></li>
+      <li>นอกทำซ้ำ เพิ่ม <b>URL</b> วาง ${cpy('', API_URL)} แล้วต่อด้วย <b>รับเนื้อหาของ URL</b> แตะ ⌄ ขยาย วิธีการ <b>POST</b> · ขอเนื้อหา <b>JSON</b> เพิ่ม 3 ช่องแบบ <b>ข้อความ</b>:<br>
+        <code>fn</code> = ${cpy('', 'importHealth')}<code>k</code> = ${k ? cpy('', k) : '<span class="code">(รหัสเข้าแอป)</span>'}<code>args</code> = แทรกตัวแปร <b>ข้อมูล</b></li>
+      <li>แท็บ <b>ระบบอัตโนมัติ</b> → ＋ → <b>เวลาของวัน</b> 08:00 ทุกวัน → เรียกใช้ทันที · ปิดแจ้งเตือน → เลือกทางลัดนี้ · ทำอีกอันเวลา 20:00</li>
+    </ol>
+    <p class="note">เครื่องชั่งขึ้น "ยังไม่ได้เชื่อมเกตเวย์ Bluetooth Mesh" ให้เปิด Xiaomi Home ใกล้เครื่องชั่งตอนชั่ง</p>`);
   openSheet('ทางลัด Apple Health', `<div class="alert info" style="margin-top:0">เครื่องชั่ง Xiaomi + นาฬิกา Garmin → Apple Health → ทางลัดนี้ → แอปลดพุง · ส่งซ้ำได้ ไม่ลงเบิ้ล</div>
     ${hkStatus()}
     <div class="flbl">ก่อนเริ่ม (ทำครั้งเดียว)</div>
@@ -3804,7 +3827,9 @@ function changeKey() {
 function load(force) {
   loadQuotes();
   const hadErr = !!netErr; netErr = '';   // เคยขึ้นแถบเน็ตหลุด → ต้องวาดใหม่ให้แถบหาย
-  return api('getAll').then(d => { setData(d, !force && !hadErr && !!D && !D.needsSetup);   // force = ต้องวาดใหม่ (คิวถูกปฏิเสธ/ลองใหม่) syncResume(); }).catch(e => {
+  // force = ต้องวาดใหม่ (คิวถูกปฏิเสธ/ลองใหม่)
+  // (1 ธ.ค.: คอมเมนต์นี้เคยอยู่กลางบรรทัด กลืน syncResume() กับ .catch ทิ้ง → โหลดพลาดแล้วแอปเงียบค้าง · คิวบันทึกไม่เดินต่อ)
+  return api('getAll').then(d => { setData(d, !force && !hadErr && !!D && !D.needsSetup); syncResume(); }).catch(e => {
     if (e.auth) { render(); return showKeyBox(); }
     if (e.setup) { D = { needsSetup: true }; render(); return showSetup(); }
     netErr = e.message; render();
