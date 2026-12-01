@@ -119,7 +119,7 @@
 
     /* แถบล่าง */
     .bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; background: #fff; border-top: 1px solid var(--line);
-      padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(5, 1fr); }
+      padding: 4px 6px max(6px, calc(env(safe-area-inset-bottom) - 16px)); display: grid;   /* เดิม 6 + เต็ม safe area = ช่องว่างใต้แท็บเยอะ (iPhone) · เหลือพอให้แถบโฮมไม่ทับ */ grid-template-columns: repeat(5, 1fr); }
     .bnav button { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11.5px; color: var(--faint); padding: 4px 0; }
     .bnav button span { font-size: 21px; line-height: 1.2; filter: grayscale(1); opacity: .75; }
     .bnav button.on { color: var(--brand); font-weight: 600; }
@@ -873,12 +873,33 @@ function mealOf(hm) {
   return x >= 4 && x < 10.5 ? 'breakfast' : x < 14.5 && x >= 10.5 ? 'lunch' : x >= 17 && x < 21 ? 'dinner' : 'snack';
 }
 
-function setData(d) {
+// โหลดข้อมูลเสร็จ (เปิดแอป/กลับเข้าแอป/กดจากแจ้งเตือน): วาดจอใหม่เฉพาะเมื่อข้อมูลเปลี่ยน
+// เดิมวาดใหม่ทุกครั้ง ~2–5 วิหลังเปิด → ปุ่มที่กำลังแตะหายใต้นิ้ว ฟอร์มที่เพิ่งเปิดถูกล้าง = รู้สึกว่าแอปค้าง (1 ธ.ค. 69)
+let touchAt = 0, touchOn = false, renderWait = null;
+document.addEventListener('touchstart', () => { touchOn = true; touchAt = Date.now(); }, { passive: true, capture: true });
+// touchcancel: iPhone ยิงแทน touchend เมื่อปัดขอบจอ/ดึงศูนย์ควบคุม — ไม่ปล่อยค่า = รอวาดไม่จบ
+const touchOff = e => { if (!e.touches || !e.touches.length) touchOn = false; touchAt = Date.now(); };
+document.addEventListener('touchend', touchOff, { passive: true, capture: true });
+document.addEventListener('touchcancel', touchOff, { passive: true, capture: true });
+function renderSoon() {
+  clearTimeout(renderWait);
+  if (touchOn || Date.now() - touchAt < 500) { renderWait = setTimeout(renderSoon, 300); return; }   // รอนิ้วปล่อยก่อน
+  // ฟอร์มจดเปิดอยู่ หรือกำลังพิมพ์ในจอ (ค้นหา/ตั้งค่า): ไม่วาดทับ (ข้อมูลใหม่อยู่ใน D แล้ว เห็นตอนแตะครั้งถัดไป)
+  const app = document.getElementById('app'), ae = document.activeElement;
+  if ((tab === 'add' && F) || (ae && app.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { renderWait = null; return; }
+  renderWait = null; const sc = app.scrollTop; render(); app.scrollTop = sc;
+}
+// soft = โหลดเบื้องหลัง (load) · ที่เหลือ (บันทึก/โค้ชตอบ/รูป) วาดทันทีแบบเดิม เพราะโค้ดต่อจากนั้นต้องใช้จอใหม่
+function setData(d, soft) {
   if (d.needsSetup) { D = d; render(); return showSetup(); }
+  // getAll ส่ง now (เวลาเครื่องเซิร์ฟเวอร์) เปลี่ยนทุกนาที → ตัดออกก่อนเทียบ ไม่งั้นนับว่า "เปลี่ยน" ทุกครั้ง
+  const noNow = s => String(s || '').replace(/"now":"[^"]*"/, '');
+  const js = JSON.stringify(d), same = D && !D.needsSetup && noNow(js) === noNow(lsGet(DATA_STORE));
   D = d;
-  lsSet(DATA_STORE, JSON.stringify(d));
+  lsSet(DATA_STORE, js);
   if (!dDate) dDate = d.today;
-  render();
+  if (!soft) { clearTimeout(renderWait); renderWait = null; render(); }
+  else if (!same) renderSoon();
 }
 const S = () => D.settings || {};
 const logs = () => D.log || [];
@@ -3672,8 +3693,8 @@ function changeKey() {
 // ===== เริ่ม =====
 function load(force) {
   loadQuotes();
-  netErr = '';
-  return api('getAll').then(d => { setData(d); syncResume(); }).catch(e => {
+  const hadErr = !!netErr; netErr = '';   // เคยขึ้นแถบเน็ตหลุด → ต้องวาดใหม่ให้แถบหาย
+  return api('getAll').then(d => { setData(d, !force && !hadErr && !!D && !D.needsSetup);   // force = ต้องวาดใหม่ (คิวถูกปฏิเสธ/ลองใหม่) syncResume(); }).catch(e => {
     if (e.auth) { render(); return showKeyBox(); }
     if (e.setup) { D = { needsSetup: true }; render(); return showSetup(); }
     netErr = e.message; render();
@@ -3719,21 +3740,36 @@ function checkUpdate(manual) {
   if (/[?&]v=/.test(location.search)) { const q = new URLSearchParams(location.search); q.delete('v'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
   if (from && from !== APP_BUILD) setTimeout(() => toast('✅ อัปเดตแล้ว · ' + buildTxt(APP_BUILD)), 600);
 })();
+// ลิงก์จากการแจ้งเตือน · live = แอปเปิดอยู่แล้ว (ส่งมาจาก SW) ต้องวาดจอเอง
+function openLink(search, live) {
+  if (live && /[?&](if|add)=/.test(String(search))) closeSheet();   // หน้าต่างค้างอยู่ จะบังฟอร์ม
+  // ?if=start / ?if=end → เปิดการ์ด IF พร้อมตัวเลือกเวลา
+  const ifq = (String(search).match(/[?&]if=(start|end)/) || [])[1];
+  if (ifq) { tab = 'today'; ifMode = ifq; ifSel = selNow(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('ifcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
+  // ?add=food[&meal=lunch] / ?add=weight → เปิดฟอร์มจดทันที (ไม่มีข้อมูลในเครื่อง = รอโหลด สูงสุด ~6 วิ)
+  const qs = new URLSearchParams(search), addK = qs.get('add'), addM = qs.get('meal');
+  if (addK === 'food' || addK === 'weight') {
+    history.replaceState(null, '', location.pathname);
+    const meal = ['breakfast', 'lunch', 'dinner', 'snack'].indexOf(addM) >= 0 ? addM : undefined;
+    if (!(live && tab === 'add')) tab = 'today';   // กำลังกรอกฟอร์มอยู่ = ไม่ทับของที่พิมพ์ค้าง
+    else return;
+    let n = 0; const openAdd = () => { if (!D && n++ < 20) return setTimeout(openAdd, 300); if (!D || D.needsSetup) return; try { openForm(addK, meal); } catch (e) {} };
+    if (D && !D.needsSetup) openAdd(); else setTimeout(openAdd, 300);
+  }
+}
 (function init() {
   try { const ui = JSON.parse(lsGet(UI_STORE) || '{}'); if (ui.tab && Date.now() - ui.at < 30 * 60e3) tab = ui.tab; } catch (e) {}
   try { const c = JSON.parse(lsGet(DATA_STORE) || 'null'); if (c && c.log) { D = c; dDate = todayIso(); } } catch (e) {}
-  // ลิงก์จากการแจ้งเตือน: ?if=start / ?if=end → เปิดการ์ด IF พร้อมตัวเลือกเวลา
-  const ifq = (location.search.match(/[?&]if=(start|end)/) || [])[1];
-  if (ifq) { tab = 'today'; ifMode = ifq; ifSel = selNow(); history.replaceState(null, '', location.pathname); setTimeout(() => { const el = document.getElementById('ifcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
-  // ลิงก์จาก Web Push: ?add=food[&meal=lunch] / ?add=weight → เปิดฟอร์มจดทันที (รอข้อมูลโหลดก่อน สูงสุด ~6 วิ)
-  const qs = new URLSearchParams(location.search), addK = qs.get('add'), addM = qs.get('meal');
-  if (addK === 'food' || addK === 'weight') {
-    tab = 'today'; history.replaceState(null, '', location.pathname);
-    const meal = ['breakfast', 'lunch', 'dinner', 'snack'].indexOf(addM) >= 0 ? addM : undefined;
-    let n = 0; const openAdd = () => { if (!D && n++ < 20) return setTimeout(openAdd, 300); if (!D || D.needsSetup) return; try { openForm(addK, meal); } catch (e) {} };
-    setTimeout(openAdd, 300);
+  openLink(location.search, false);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // แตะแจ้งเตือนตอนแอปเปิดอยู่: ตัว SW ส่งลิงก์มาให้ → เปิดฟอร์มเลย ไม่ต้องโหลดหน้าใหม่
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (!e.data || e.data.type !== 'open') return;
+      if (e.ports && e.ports[0]) e.ports[0].postMessage('ok');
+      try { openLink(new URL(e.data.url).search, true); } catch (err) {}
+    });
   }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
   load();
   setTimeout(checkUpdate, 3000);

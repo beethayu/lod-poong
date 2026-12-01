@@ -24,7 +24,15 @@ self.addEventListener('notificationclick', e => {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = list.find(w => w.url.startsWith(self.registration.scope));
     if (c) {
-      try { await c.focus(); await c.navigate(url); return; } catch (err) { /* ใช้หน้าต่างใหม่แทน */ }
+      try { await c.focus(); } catch (err) {}
+      // แอปเปิดอยู่: บอกหน้าเว็บให้เปิดฟอร์มเอง (ไม่โหลดหน้าใหม่ทั้งหน้า = ไม่ค้าง) · หน้าเว็บรุ่นเก่าไม่ตอบใน 1.5 วิ → โหลดหน้าแบบเดิม
+      const ok = await new Promise(res => {
+        const ch = new MessageChannel(), t = setTimeout(() => res(false), 1500);
+        ch.port1.onmessage = () => { clearTimeout(t); res(true); };
+        try { c.postMessage({ type: 'open', url }, [ch.port2]); } catch (err) { clearTimeout(t); res(false); }
+      });
+      if (ok) return;
+      try { await c.navigate(url); return; } catch (err) { /* ใช้หน้าต่างใหม่แทน */ }
     }
     await self.clients.openWindow(url);
   })());
