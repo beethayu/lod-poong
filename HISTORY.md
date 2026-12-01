@@ -344,3 +344,14 @@
 4. เป้าสัปดาห์: Settings.wk_goal {week (วันจันทร์), ids[], n} เลือก 1–2 จาก auto-track (จดครบ / โปรตีนถึง / ไม่เกินแคล / น้ำถึง / นอน ≥ 7 ชม. / ขยับครบเป้า) · การ์ดหน้าวันนี้ 🎯 + จุด 7 วัน · ยังไม่เลือก = ชิปให้เลือก · สัปดาห์ใหม่ = สรุปสัปดาห์ก่อน + เลือกใหม่ · บริบทโค้ช
 - ✅ ทำแล้ว 22 พ.ย. (รอบเดียวกัน): รอบเอว (waistMini ในการ์ดรูปหุ่น, waistCard ในแท็บรูปหุ่น เกณฑ์ชายเอเชีย ≤ 90 ซม. IDF 2006) · pcBlock/pcRun → comparePhotos (Coach.gs) ผล Settings.pc_last · โหมดเดินทาง (ปุ่ม "🧳 ไปต่างจังหวัด" ในการ์ดน้ำหนักวันที่ยังไม่ชั่ง + ตั้งค่า, tripCard แทนการ์ดน้ำหนัก, planCard เหลือแคล+โปรตีน, เตือนน้ำหนักนิ่งปิด, tripBackNote 3 วันหลังกลับ, บริบทโค้ช) · wkCard ใต้ planCard (WK 6 แบบ, เลือก ≤ 2, n = 5 วัน, สรุปสัปดาห์ก่อนตอนเลือกใหม่, บริบทโค้ช WK_NAMES_)
 - ทดสอบ playwright ข้อมูลจำลองทุกส่วน · ยังไม่ได้ลอง Gemini เทียบรูปจริง (รูปเต็ม 1600px 2 รูปต่อคำขอ)
+
+## 1 ธ.ค. 69 — รอบรีวิวทีม (commit 322d004)
+- ย้ายจาก PROJECT.md: รอบ 22 พ.ย. 69 "จัดไปทุกหัวข้อ" (รอบเอว · AI เทียบรูป · โหมดเดินทาง · เป้าสัปดาห์) — รอบเอวทำแล้ว Gemini เทียบรูปจริงยังไม่ได้ลอง
+- รีวิวโดย Lead-Claude + Reviewer-Gemini + Research-Advisor + Tester-UX
+- Api.gs: เลิก globalThis[fn] (เรียก eval ได้ + สคริปต์มีสิทธิ์ Drive ทั้งบัญชี) → API_ALLOW_ 26 ชื่อ (เก็บเป็นชื่อ เพราะ GAS โหลดไฟล์ทีละไฟล์) · นับรหัสผิดใน CacheService 'auth_fail' ครบ 20 → ตอบ LOCK: ทุกคำขอ 10 นาที (ไม่รู้ IP ผู้เรียก จึงล็อกทั้งสคริปต์) · KEY_MIN_ 12 (รหัสเดิมยังใช้ได้ getAll.weakKey เตือนในตั้งค่า)
+- getPhoto: photoIdKnown_ เช็ก BodyPhotos.file_id / Log.photo_id / Chat.photo_id · changeApiKey(newKey, oldKey)
+- coachSend: อ่านแชตใหม่ในล็อก (ข้อความเดิมซ้ำ = dup, มีข้อความแทรก = ไม่ replace) · สร้าง+ตรวจ entries ก่อนลบของเดิม · นับ dropped แล้วต่อท้ายคำตอบ
+- calcTarget_: activity ใช้ Number ไม่ผ่าน num_ (เดิม 1.375→1.4) · deleteWhere_ แปลง Date แบบ rows_
+- index.html: FORM_KINDS 4 ชนิดในปุ่มสลับ, ฟอร์มแก้ fast/waist, pumpSync ทิ้งเฉพาะรายการผิด (LOCK หยุดคิว), หน้าเปลี่ยนรหัสมีรหัสเดิม + เตือน LP_KEY 3 ที่, หมายเหตุวันถึงเป้า (Hall 2011)
+- MET ตาม 2024 Compendium: เดินเร็ว 4.8 (17200), ขึ้นบันได 6.8 (17131), บอดี้เวท 3.0 (02056) · Health.gs นาฬิกา walk คง 4.3 (ไม่ใช่เดินเร็วเสมอ) · รายละเอียด Shared\research\lod-poong-health-formulas-audit.md
+- ทดสอบ: ตัวจำลองบริการ Google ในเบราว์เซอร์ (allowlist/LOCK/getPhoto/coachSend 6 กรณี/ฟอร์ม/คิว) · ยังไม่ทดสอบบน iPhone จริง
