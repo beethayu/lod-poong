@@ -2,7 +2,19 @@
 // ต้นฉบับอยู่ที่ GitHub beethayu/lod-poong โฟลเดอร์ gas/ — ห้ามแก้ในหน้า Apps Script ตรง ๆ (deploy อัตโนมัติจาก GitHub)
 // รหัสผ่านเก็บใน Script Properties: API_KEY (ตั้งครั้งแรกจากหน้าเว็บด้วย initSetup)
 const APP_VERSION = '1.0';
-const API_BLOCK_ = ['doGet', 'doPost', 'authorizeAll'];
+// เรียกจากภายนอกได้เฉพาะฟังก์ชันในรายการนี้ (เดิมใช้ globalThis[fn] → เรียก eval/ฟังก์ชันอะไรก็ได้)
+// ผู้เรียก: หน้าเว็บ · Cloudflare Worker (push*) · Garmin sync.py (garmin*/importGarmin) · ทางลัด iOS (importHealth)
+// เพิ่มฟังก์ชันใหม่ที่หน้าเว็บเรียก → ต้องเพิ่มชื่อที่นี่ด้วย
+// (เก็บเป็นชื่อ ไม่อ้างฟังก์ชันตรง ๆ เพราะ Apps Script โหลดไฟล์ทีละไฟล์ ฟังก์ชันในไฟล์อื่นอาจยังไม่ถูกนิยามตอนนี้)
+const API_ALLOW_ = [
+  'initSetup', 'getAll', 'saveSettings', 'saveLog', 'deleteLog', 'saveWorkout', 'setGeminiKey', 'changeApiKey',
+  'coachSend', 'coachUndo', 'clearChat', 'getTip', 'getPhoto', 'estimateFood', 'savePhoto', 'deletePhoto', 'aiPlan', 'comparePhotos',
+  'savePushSub', 'pushInfo', 'pushStatus', 'pushMark', 'pushGone',
+  'garminTokens', 'importGarmin', 'importHealth'
+];
+const KEY_MIN_ = 12;            // รหัสใหม่ต้องยาวอย่างน้อยเท่านี้ (รหัสเดิมที่สั้นกว่ายังใช้ได้ แต่แอปจะเตือนให้เปลี่ยน)
+const AUTH_MAX_FAIL_ = 20;      // ใส่รหัสผิดเกินนี้ภายใน AUTH_WINDOW_ วินาที → ปิดรับชั่วคราว
+const AUTH_WINDOW_ = 600;
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
@@ -28,21 +40,30 @@ function apiKey_() {
   return PropertiesService.getScriptProperties().getProperty('API_KEY') || '';
 }
 
+// นับครั้งที่ใส่รหัสผิด (CacheService ทั้งสคริปต์) — กันสุ่มเดารหัสผ่าน URL สาธารณะ
+function authFails_() { return Number(CacheService.getScriptCache().get('auth_fail') || 0); }
+function authFail_() {
+  const c = CacheService.getScriptCache();
+  c.put('auth_fail', String(authFails_() + 1), AUTH_WINDOW_);
+}
+
 function apiRun_(fn, args, k) {
   try {
     const key = apiKey_();
     // ยังไม่ตั้งรหัส: เรียกได้แค่ initSetup / getAll (เพื่อให้หน้าเว็บรู้ว่าต้องตั้งค่า)
     if (!key) {
       if (fn !== 'initSetup' && fn !== 'getAll') throw new Error('SETUP: ยังไม่ได้ตั้งรหัส');
-    } else if (String(k || '') !== key) {
-      Utilities.sleep(800);
-      return apiOut_({ ok: false, error: 'AUTH: รหัสผ่านไม่ถูกต้อง' });
+    } else {
+      // ผิดเกินกำหนด → ปฏิเสธทุกคำขอจนหมดช่วงเวลา (ไม่เช็กรหัส ผู้สุ่มจะไม่รู้ว่าเดาถูกหรือไม่)
+      if (authFails_() >= AUTH_MAX_FAIL_) return apiOut_({ ok: false, error: 'LOCK: ใส่รหัสผิดหลายครั้ง ปิดรับชั่วคราว ลองใหม่ใน 10 นาที' });
+      if (String(k || '') !== key) {
+        authFail_();
+        Utilities.sleep(800);
+        return apiOut_({ ok: false, error: 'AUTH: รหัสผ่านไม่ถูกต้อง' });
+      }
     }
-    if (!fn || typeof fn !== 'string' || /_$/.test(fn) || API_BLOCK_.indexOf(fn) >= 0) {
-      throw new Error('ไม่อนุญาตให้เรียก: ' + fn);
-    }
-    const f = globalThis[fn];
-    if (typeof f !== 'function') throw new Error('ไม่พบฟังก์ชัน: ' + fn);
+    const f = typeof fn === 'string' && API_ALLOW_.indexOf(fn) >= 0 ? globalThis[fn] : null;
+    if (typeof f !== 'function') throw new Error('ไม่อนุญาตให้เรียก: ' + String(fn).slice(0, 40));
     const result = f.apply(null, Array.isArray(args) ? args : [args]);
     return apiOut_({ ok: true, result: result === undefined ? null : result });
   } catch (err) {
@@ -59,7 +80,7 @@ function apiOut_(obj) {
 function initSetup(apiKey, geminiKey) {
   if (apiKey_()) throw new Error('ตั้งรหัสไปแล้ว');
   apiKey = String(apiKey || '').trim();
-  if (apiKey.length < 4) throw new Error('รหัสสั้นเกินไป (อย่างน้อย 4 ตัว)');
+  if (apiKey.length < KEY_MIN_) throw new Error('รหัสสั้นเกินไป (อย่างน้อย ' + KEY_MIN_ + ' ตัว)');
   const props = PropertiesService.getScriptProperties();
   if (geminiKey) props.setProperty('GEMINI_KEY', String(geminiKey).trim());
   props.setProperty('API_KEY', apiKey);

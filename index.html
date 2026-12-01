@@ -721,6 +721,7 @@
 // ===== เชื่อมกับ Apps Script =====
 const API_URL = 'https://script.google.com/macros/s/AKfycbzh7rtLdGZsLiAxsb4vaAZrMLoRUB5jLt27X9tYF2GRJSmtFwJe61v-JlTqsIXpMc6y/exec';
 const KEY_STORE = 'lp_key', DATA_STORE = 'lp_data', UI_STORE = 'lp_ui';
+const KEY_MIN = 12;   // ตรงกับ KEY_MIN_ ใน gas/Api.gs
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 (function () {
@@ -747,7 +748,7 @@ function api1(fn, args) {
     .catch(e => { const x = new Error(e.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ สัญญาณอาจอ่อน ลองใหม่' : 'เชื่อมต่อไม่ได้ ตรวจสอบเน็ต'); x.net = true; throw x; })
     .then(r => r.json().catch(() => { throw new Error('เซิร์ฟเวอร์ตอบผิดรูปแบบ (สคริปต์อาจยังไม่ได้อนุญาตสิทธิ์)'); }))
     .then(j => {
-      if (!j.ok) { const e = new Error(j.error || 'เกิดข้อผิดพลาด'); e.auth = /^AUTH/.test(j.error || ''); e.setup = /^SETUP/.test(j.error || ''); throw e; }
+      if (!j.ok) { const e = new Error(j.error || 'เกิดข้อผิดพลาด'); e.auth = /^AUTH/.test(j.error || ''); e.setup = /^SETUP/.test(j.error || ''); e.lock = /^LOCK/.test(j.error || ''); throw e; }
       return j.result;
     })
     .finally(() => clearTimeout(timer));
@@ -783,10 +784,13 @@ function pumpSync() {
       setTimeout(() => { dot.textContent = 'กำลังบันทึก…'; pumpSync(); }, [2000, 4000, 8000, 15000][pumpSync.tries - 1]);
       return;
     }
-    pumpSync.tries = 0; syncQ = []; dot.style.display = 'none';
-    if (e.auth || e.setup) return handleErr(e);
-    alert('บันทึกไม่สำเร็จ: ' + e.message + '\nโหลดข้อมูลล่าสุดจากชีตใหม่');
-    load(true);
+    pumpSync.tries = 0;
+    // LOCK = เซิร์ฟเวอร์ปิดรับชั่วคราว ทุกคำสั่งในคิวจะโดนเหมือนกัน → หยุดคิว แจ้งครั้งเดียว (ไม่เด้งหน้าใส่รหัส)
+    if (e.lock) { syncQ = []; dot.style.display = 'none'; alert(e.message + '\nรายการที่เพิ่งจดยังไม่ถูกบันทึก จดใหม่หลังครบเวลา'); return load(true); }
+    if (e.auth || e.setup || e.net) { syncQ = []; dot.style.display = 'none'; if (e.net) { alert('บันทึกไม่สำเร็จ: ' + e.message + '\nโหลดข้อมูลล่าสุดจากชีตใหม่'); return load(true); } return handleErr(e); }
+    // รายการนี้รายการเดียวถูกปฏิเสธ (เช่นค่าผิดช่วง) → ทิ้งเฉพาะตัวนี้ ส่งที่เหลือในคิวต่อ (เดิมล้างทั้งคิว รายการอื่นหายเงียบ)
+    alert('บันทึกไม่สำเร็จ 1 รายการ: ' + e.message + (syncQ.length ? '\nรายการอื่นกำลังส่งต่อ' : '\nโหลดข้อมูลล่าสุดจากชีตใหม่'));
+    if (syncQ.length) pumpSync(); else { dot.style.display = 'none'; load(true); }
   });
 }
 function newLogId() { return 'L' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase(); }
@@ -801,6 +805,7 @@ let D = null, tab = 'today', dDate = '', openRow = '', sumRange = 90, netErr = '
 const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const TH_D = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 const MEALS = [['breakfast', 'เช้า', '🌅'], ['lunch', 'กลางวัน', '☀️'], ['dinner', 'เย็น', '🌙'], ['snack', 'ของว่าง', '🍪']];
+const FORM_KINDS = ['food', 'exercise', 'water', 'weight'];
 const KIND = { food: ['อาหาร', '🍚'], exercise: ['ออกกำลัง', '🏃'], water: ['น้ำ', '💧'], weight: ['น้ำหนัก', '⚖️'], fast: ['อดอาหาร', '⏱️'], waist: ['รอบเอว', '📏'] };
 // สัดส่วนแมโคร: โปรตีนคงที่ 2 ก./กก. มวลไม่รวมไขมัน · เปลี่ยนแค่ % ไขมัน ที่เหลือเป็นคาร์บ (ตรงกับ SPLIT_ ใน GAS)
 const SPLIT = [['bal', 'สมดุล', 0.30], ['low', 'คาร์บต่ำ', 0.40], ['high', 'คาร์บสูง', 0.20]];
@@ -1934,8 +1939,10 @@ function editLog(id) {
 }
 function addHtml() {
   const k = F.kind, isNew = !F.log_id;
-  const seg = isNew ? `<div class="seg-dk">${Object.keys(KIND).map(x => `<button class="${k === x ? 'on' : ''}" onclick="readForm();F.kind='${x}';render()">${KIND[x][0]}</button>`).join('')}</div>` : '';
-  const big = { food: ['kcal', 'แคล', '0'], exercise: ['minutes', 'นาที', '0'], water: ['ml', 'มล.', '250'], weight: ['weight', 'กก.', F.placeholder || '0.0'] }[k];
+  // ปุ่มสลับชนิดตอนเพิ่มใหม่: 4 ชนิดหลัก (อดอาหาร/รอบเอว มีหน้ากรอกของตัวเอง แต่แก้จากไดอารี่ได้ที่ฟอร์มนี้)
+  const seg = isNew ? `<div class="seg-dk">${FORM_KINDS.map(x => `<button class="${k === x ? 'on' : ''}" onclick="readForm();F.kind='${x}';render()">${KIND[x][0]}</button>`).join('')}</div>` : '';
+  const big = { food: ['kcal', 'แคล', '0'], exercise: ['minutes', 'นาที', '0'], water: ['ml', 'มล.', '250'], weight: ['weight', 'กก.', F.placeholder || '0.0'],
+    fast: ['minutes', 'นาที', '0'], waist: ['waist', 'ซม.', '0.0'] }[k] || ['kcal', 'แคล', '0'];
   const v = n => esc(F[n] === 0 ? 0 : F[n] || '');
   const row = (label, name, type, sfx, extra) => `<label class="frow"><span>${label}</span><input id="f_${name}" ${type === 'num' ? 'type="text" inputmode="decimal"' : `type="${type}"`} value="${v(name)}" ${extra || ''}>${sfx ? `<span class="sfx">${sfx}</span>` : ''}</label>`;
   let rows = '';
@@ -1953,7 +1960,7 @@ function addHtml() {
       <p class="note" style="margin:8px 2px">จำนาทีไม่ได้? ใส่ประมาณก็พอ หรือบอกโค้ช เช่น "เดินไปตลาดกลับ 2 กม." ให้ AI คิดให้</p>`;
   } else if (k === 'water') {
     rows = `<div class="flbl">ปริมาณ</div><div class="hscroll">${[[250, '1 แก้ว'], [500, '2 แก้ว'], [600, 'ขวดเล็ก'], [1500, 'ขวดใหญ่']].map(([m, n]) => `<button class="chip ${num(F.ml) === m ? 'on' : ''}" onclick="readForm();F.ml=${m};render()">${n} ${m}</button>`).join('')}</div>`;
-  } else {
+  } else if (k === 'weight') {
     rows = `<div class="flbl">จากเครื่องชั่ง (ไม่ใส่ก็ได้)</div><div class="card fcard">${row('ไขมัน', 'fat_pct', 'num', '%')}${row('มวลกล้ามเนื้อ', 'muscle', 'num', 'กก.')}</div>`;
   }
   rows += `<div class="flbl">เมื่อไร</div><div class="card fcard">${row('วันที่', 'date', 'date', '', `max="${todayIso()}"`)}${row('เวลา', 'time', 'time')}
@@ -2081,7 +2088,7 @@ function aiEstimate() {
     alert(e.message);
   });
 }
-const EX_MET = [['เดินเร็ว', 4.3], ['เดินชิล', 3], ['เดินขึ้นบันได', 8], ['ปั่นจักรยาน', 6], ['วิ่ง', 8], ['ว่ายน้ำ', 6], ['เวทเทรนนิ่ง', 5], ['บอดี้เวท/วิดพื้น', 3.8],
+const EX_MET = [['เดินเร็ว', 4.8], ['เดินชิล', 3], ['เดินขึ้นบันได', 6.8], ['ปั่นจักรยาน', 6], ['วิ่ง', 8], ['ว่ายน้ำ', 6], ['เวทเทรนนิ่ง', 5], ['บอดี้เวท/วิดพื้น', 3.0],
   ['แอโรบิก', 6.5], ['แบดมินตัน', 5.5], ['ฟุตบอล', 7], ['งานไร่/งานสวน', 5], ['งานบ้าน', 3], ['โยคะ/ยืดเหยียด', 2.5]];
 function exMet(name) { const e = EX_MET.find(x => name && (name.indexOf(x[0]) >= 0 || x[0].indexOf(name) >= 0)); return e ? e[1] : 4; }
 function exKcal(name, min) { return Math.round(exMet(name) * (latestW() || { weight: 100 }).weight * num(min) / 60); }
@@ -2094,7 +2101,7 @@ function exPrevTxt() {
 }
 function exPrev() { readForm(); const el = document.getElementById('exPrev'); if (el) el.innerHTML = exPrevTxt(); }
 function readForm() {
-  ['name', 'qty', 'kcal', 'protein', 'carb', 'fat', 'minutes', 'ml', 'weight', 'fat_pct', 'muscle', 'date', 'time', 'note'].forEach(n => {
+  ['name', 'qty', 'kcal', 'protein', 'carb', 'fat', 'minutes', 'ml', 'weight', 'fat_pct', 'muscle', 'waist', 'date', 'time', 'note'].forEach(n => {
     const el = document.getElementById('f_' + n); if (el) F[n] = el.value.trim();
   });
 }
@@ -2103,6 +2110,7 @@ function saveForm() {
   const o = Object.assign({}, F); delete o.back; delete o.placeholder;
   if (o.kind === 'food' && !o.name) return alert('ใส่ชื่ออาหาร');
   if (o.kind === 'weight' && !num(o.weight)) return alert('ใส่น้ำหนัก');
+  if (o.kind === 'waist' && !num(o.waist)) return alert('ใส่รอบเอว');
   if (o.kind === 'exercise') {
     if (!o.name) return alert('ใส่ชื่อการออกกำลัง');
     if (!num(o.kcal) && num(o.minutes)) {
@@ -2114,7 +2122,7 @@ function saveForm() {
   delete o.back;
   if (!o.log_id) o.log_id = newLogId();
   if (o.kind === 'food' && !o.meal) o.meal = mealOf(o.time);
-  ['kcal', 'protein', 'carb', 'fat', 'minutes', 'ml', 'weight'].forEach(k => { if (o[k] !== '' && o[k] != null) o[k] = num(o[k]); });
+  ['kcal', 'protein', 'carb', 'fat', 'minutes', 'ml', 'weight', 'waist'].forEach(k => { if (o[k] !== '' && o[k] != null) o[k] = num(o[k]); });
   sync('saveLog', [o], () => {
     const i = D.log.findIndex(l => l.log_id === o.log_id);
     if (i >= 0) D.log[i] = Object.assign({}, D.log[i], o); else D.log.push(o);
@@ -2384,7 +2392,8 @@ function sumHtml() {
       <div class="float"><div class="big2"><b>−${lost > 0 ? lost : 0} กก.</b><span>ลดไปแล้ว ตั้งแต่ ${first ? thDate(first.date) : '-'}</span></div>
         <div class="coach" style="margin:0;box-shadow:none;border-radius:0;background:none"><div class="goal" style="background:none;border:0"><div class="gl"><span>เริ่ม ${first ? first.w : '-'}</span><b>ล่าสุด ${lw ? lw.weight : '-'} · ${Math.round(pct * 100)}%</b><span>เป้า ${g}</span></div>
           <div class="gbar"><i style="width:${pct * 100}%"></i><em style="left:${pct * 100}%"></em></div>
-          <div class="gl"><span>เหลือ ${lw ? Math.max(0, r1(lw.weight - g)) : '-'} กก.</span><span>${tg.days ? 'ถึงเป้าราว ' + thDate(addDays(td, tg.days)) : ''}</span></div></div></div></div>
+          <div class="gl"><span>เหลือ ${lw ? Math.max(0, r1(lw.weight - g)) : '-'} กก.</span><span>${tg.days ? 'ถึงเป้าราว ' + thDate(addDays(td, tg.days)) : ''}</span></div>
+          ${tg.days ? `<p class="note" style="margin:6px 0 0">วันถึงเป้าเป็นค่าประมาณแบบเส้นตรง ช่วงหลังอาจลดช้าลงเพราะร่างกายปรับการเผาผลาญตามน้ำหนักที่ลด (Hall 2011)</p>` : ''}</div></div></div>
       <div class="ccard c-w"><div class="ch"><div class="mi">⚖️</div><b>น้ำหนัก</b><span>เส้น = เฉลี่ย 7 วัน</span></div>
         <div class="chart">${lineChart('cw', dwr, 'w', 'var(--c-w)', '#9cc0ea', g)}<div class="ctip" id="cw_tip">แตะกราฟเพื่อดูค่า</div></div></div>
       <div class="ccard c-f"><div class="ch"><div class="mi">🔥</div><b>% ไขมัน</b><span>${lw && lw.fat_pct ? 'ล่าสุด ' + lw.fat_pct + '%' : ''}</span></div>
@@ -3437,7 +3446,7 @@ function setHtml() {
         <button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">ทางลัด Apple Health</div><div class="t2">น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา</div></div><span>›</span></button>
         ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองทุกเช้า 07:17 (GitHub Actions) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}
         <button class="row" onclick="openGemini()"><div class="ico">✨</div><div class="grow"><div class="t1">รหัส Gemini</div><div class="t2">${D.gemini ? 'ใส่แล้ว' : 'ยังไม่ได้ใส่ — โค้ชยังใช้ไม่ได้'}</div></div><span>›</span></button>
-        <button class="row" onclick="openChangeKey()"><div class="ico">🔑</div><div class="grow"><div class="t1">เปลี่ยนรหัสเข้าแอป</div></div><span>›</span></button>
+        <button class="row" onclick="openChangeKey()"><div class="ico">🔑</div><div class="grow"><div class="t1">เปลี่ยนรหัสเข้าแอป</div>${D.weakKey ? `<div class="t2" style="color:#C0392B">⚠️ รหัสสั้นกว่า ${KEY_MIN} ตัว ควรเปลี่ยน</div>` : ''}</div><span>›</span></button>
         <a class="row" href="${esc(D.sheetUrl || '#')}" target="_blank" style="color:inherit;text-decoration:none"><div class="ico">📄</div><div class="grow"><div class="t1">เปิด Google Sheets</div></div><span>›</span></a>
       </div>
       <p class="note" style="text-align:center;margin-top:14px">ลดพุง v${esc(D.version || '')}</p>
@@ -3572,14 +3581,14 @@ function showKeyBox() {
 }
 function showSetup() {
   openSheet('เริ่มใช้ลดพุง', `<div class="alert info" style="margin-top:0">ตั้งครั้งเดียว ข้อมูลเก็บใน Google Sheets "ลดพุง" ของบัญชี bee.prettyboy</div>
-    <div class="fld"><label>ตั้งรหัสเข้าแอป (จำไว้ ใช้ตอนเปิดในเครื่องใหม่)</label><input class="inp" id="suKey" autocomplete="new-password"></div>
+    <div class="fld"><label>ตั้งรหัสเข้าแอป อย่างน้อย ${KEY_MIN} ตัว (จำไว้ ใช้ตอนเปิดในเครื่องใหม่)</label><input class="inp" id="suKey" autocomplete="new-password"></div>
     <div class="fld"><label>รหัส Gemini (โค้ช AI) — ใส่ทีหลังได้</label><input class="inp" id="suGem" placeholder="AQ.… หรือ AIza…"></div>
     <p class="note">ใช้ตัวเดียวกับแอปเก็บตังค์: Apps Script เก็บตังค์ → ⚙️ ตั้งค่าโปรเจกต์ → คุณสมบัติของสคริปต์ → GEMINI_KEY</p>`,
     `<button class="btn pri" onclick="doSetup()">เริ่มใช้</button>`);
 }
 function doSetup() {
   const k = document.getElementById('suKey').value.trim(), g = document.getElementById('suGem').value.trim();
-  if (k.length < 4) return alert('รหัสอย่างน้อย 4 ตัว');
+  if (k.length < KEY_MIN) return alert('รหัสอย่างน้อย ' + KEY_MIN + ' ตัว');
   lsSet(KEY_STORE, k);
   run('initSetup', [k, g], 'กำลังสร้างชีต…', () => { closeSheet(); toast('พร้อมใช้แล้ว'); });
 }
@@ -3595,14 +3604,19 @@ function saveGemini() {
     .catch(e => { busy(false); handleErr(e); });
 }
 function openChangeKey() {
-  openSheet('เปลี่ยนรหัสเข้าแอป', `<div class="fld"><label>รหัสใหม่ (อย่างน้อย 4 ตัว)</label><input class="inp" id="nkIn" autocomplete="new-password"></div>
-    <p class="note">ทางลัด Xiaomi ต้องแก้ช่อง k เป็นรหัสใหม่ด้วย</p>`, `<button class="btn pri" onclick="changeKey()">เปลี่ยน</button>`);
+  openSheet('เปลี่ยนรหัสเข้าแอป', `${D && D.weakKey ? `<div class="alert info" style="margin-top:0">รหัสตอนนี้สั้นกว่า ${KEY_MIN} ตัว คนอื่นสุ่มเดาได้ ควรเปลี่ยน</div>` : ''}
+    <div class="fld"><label>รหัสเดิม</label><input class="inp" id="okIn" type="password" autocomplete="current-password"></div>
+    <div class="fld"><label>รหัสใหม่ (อย่างน้อย ${KEY_MIN} ตัว)</label><input class="inp" id="nkIn" type="password" autocomplete="new-password"></div>
+    <div class="alert info"><b>เปลี่ยนแล้วต้องแก้รหัสอีก 3 ที่ ไม่งั้นหยุดทำงานเงียบ ๆ:</b><br>
+    1) Cloudflare › Worker lod-poong-push › Settings › Variables and Secrets › <b>LP_KEY</b> (แจ้งเตือนให้จด)<br>
+    2) GitHub › beethayu/lod-poong › Settings › Secrets and variables › Actions › <b>LP_KEY</b> (ข้อมูล Garmin)<br>
+    3) ทางลัด iOS (Xiaomi / Apple Health) ช่อง <b>k</b></div>`, `<button class="btn pri" onclick="changeKey()">เปลี่ยน</button>`);
 }
 function changeKey() {
-  const k = document.getElementById('nkIn').value.trim();
-  if (k.length < 4) return alert('รหัสสั้นเกินไป');
+  const o = document.getElementById('okIn').value.trim(), k = document.getElementById('nkIn').value.trim();
+  if (k.length < KEY_MIN) return alert('รหัสใหม่อย่างน้อย ' + KEY_MIN + ' ตัว');
   busy('กำลังเปลี่ยน…');
-  api('changeApiKey', [k]).then(() => { busy(false); lsSet(KEY_STORE, k); closeSheet(); toast('เปลี่ยนรหัสแล้ว'); }).catch(e => { busy(false); handleErr(e); });
+  api('changeApiKey', [k, o]).then(() => { busy(false); lsSet(KEY_STORE, k); if (D) D.weakKey = false; closeSheet(); alert('เปลี่ยนรหัสแล้ว อย่าลืมแก้ LP_KEY ใน Cloudflare, GitHub และทางลัด iOS'); render(); }).catch(e => { busy(false); handleErr(e); });
 }
 
 // ===== เริ่ม =====

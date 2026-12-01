@@ -241,7 +241,7 @@ ${text || '(ส่งรูปอย่างเดียว)'}${pages.length ? 
 - meal: ดูคำว่า เช้า/เที่ยง/กลางวัน/บ่าย/เย็น/ดึก ไม่บอกให้เดาจากเวลา (ก่อน 10:30 เช้า, 10:30–14:30 กลางวัน, 17–21 เย็น, อื่น ๆ ของว่าง) · กาแฟ/ขนมระหว่างมื้อ = snack
 - วันที่: "เมื่อวาน" = ${addDays_(today, -1)} · "เมื่อวานซืน" = ${addDays_(today, -2)} · ไม่บอก = ${today} · time ไม่รู้ใส่ ""
 - น้ำ: 1 แก้ว = 250 มล. · ขวดเล็ก 600 · ขวดใหญ่ 1500 · กาแฟ/ชา/นม ให้จดเป็นอาหาร ไม่ใช่น้ำ
-- ออกกำลัง: kcal = MET × น้ำหนัก ${ctx.target.weight} กก. × ชั่วโมง (เดินเร็ว 4.3, เดินชิล 3, ปั่นจักรยาน 6, ว่ายน้ำ 6, เวท 5, วิ่ง 8, งานไร่หนัก 5)
+- ออกกำลัง: kcal = MET × น้ำหนัก ${ctx.target.weight} กก. × ชั่วโมง (เดินเร็ว 4.8, เดินชิล 3, ปั่นจักรยาน 6, ว่ายน้ำ 6, เวท 5, วิ่ง 8, งานไร่หนัก 5)
 - น้ำหนัก: fat_pct ใส่ถ้าบอก ไม่งั้น null
 - ท่าเวท/บอดี้เวทที่บอกเซ็ต/ครั้ง (เช่น "วิดพื้นครบ 4 เซ็ต", "สควอท 3x12 ดัมเบล 8") → kind "workout" 1 entry ต่อท่า, sets ตามจำนวนเซ็ต (ไม่บอกครั้ง ใช้ช่วงในแผน) · ชื่อท่าใช้ชื่อในแผนถ้าตรง: ${(ctx.planNames || []).join(', ') || '-'}
 - คำถามเรื่องฝึก: ตอบจากอุปกรณ์/แผน/ประวัติฝึกด้านบน · เน้นท่าไม่กระแทกเข่า · เจ็บ/ปวดผิดปกติ → หยุดท่านั้น หาหมอ
@@ -266,6 +266,16 @@ reply:
 
   return withLock_(() => {
     let replaced = 0;
+    // อ่านแชตใหม่ในล็อก: ระหว่างรอ Gemini อาจมีคำขอเดียวกันส่งซ้ำ (เน็ตสะดุด) และจดไปแล้ว → ไม่จดเบิ้ล
+    const chatNow = rows_(SH_.CHAT).filter(c => c.role === 'user' && !isTrue_(c.undone));
+    const latestU = chatNow[chatNow.length - 1];
+    if (latestU && (!lastUser || latestU.msg_id !== lastUser.msg_id)) {
+      if (String(latestU.text).trim() === text && !pages.length) {
+        const all = getAll(); all.sent = { msg_id: latestU.msg_id, entries: 0, dup: true }; return all;
+      }
+      // มีข้อความใหม่แทรกเข้ามา → "ข้อความล่าสุด" ที่ AI เห็นไม่ใช่ตัวล่าสุดแล้ว ห้ามแทนที่
+      data.replace_last = false;
+    }
     // กัน AI สั่งลบของข้อความก่อนผิด ๆ (3 พ.ย.: จดมื้อเย็น แล้วข้าวกลางวันหายไป) — ยอมแทนที่เฉพาะเมื่อ
     // ของใหม่เป็นชนิด/มื้อ/วันเดียวกับของเดิม หรือผู้ใช้สั่งลบชัด ๆ
     if (data.replace_last && lastUser) {
@@ -275,11 +285,9 @@ reply:
       const ok = ne.length ? ne.some(e => oldSig.indexOf(sig(e)) >= 0) : /ลบ|ผิด|ยกเลิก|ไม่ได้กิน|ไม่ได้ทำ/.test(text);
       if (!ok) data.replace_last = false;
     }
-    if (data.replace_last && lastUser) {
-      replaced = deleteWhere_(SH_.LOG, l => l.msg_id === lastUser.msg_id);
-    }
+    // สร้าง+ตรวจรายการใหม่ให้ครบก่อน แล้วค่อยลบของเดิม (เดิมลบก่อน ถ้าของใหม่ไม่ผ่านการตรวจ ข้อมูลหายทั้งก้อน)
     const entries = [];
-    if (data.replace_last && lastUser) deleteWhere_(SH_.SETS, x => x.msg_id === lastUser.msg_id);
+    let dropped = 0;
     const plan = (settings_().plan || {}).days || [];
     const planEx = [].concat.apply([], plan.map(d => d.items || []));
     const wSets = [];
@@ -292,18 +300,27 @@ reply:
       entries.push(cleanLog_({ kind: 'exercise', date: date, time: date === today ? now : '18:00', name: 'เวท: ' + e.name, minutes: min,
         kcal: Math.round(5 * ctx.target.weight * min / 60), source: 'chat', msg_id: msgId, note: (e.sets || []).length + ' เซ็ต' }));
     });
-    appendMany_(SH_.SETS, wSets.filter(x => x.reps > 0));
     (data.entries || []).filter(e => e.kind !== 'workout').forEach(e => {
       try {
         const o = Object.assign({}, e, { source: 'chat', msg_id: msgId, photo_id: e.kind === 'food' ? photoIds : '' });
         if (!o.time) o.time = (o.date && o.date !== today) ? '' : now;
         if (!o.time) o.time = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[o.meal] || '12:00';
         entries.push(cleanLog_(o));
-      } catch (err) {}
+      } catch (err) { dropped++; }
     });
+    // AI สั่งแทนที่ แต่ของใหม่ไม่ผ่านการตรวจเลยสักรายการ → เก็บของเดิมไว้ (ลบทิ้งอย่างเดียว = entries ว่างตั้งแต่ต้น ยังลบได้)
+    let keptOld = false;
+    if (data.replace_last && (data.entries || []).length && !entries.length) { data.replace_last = false; keptOld = true; }
+    if (data.replace_last && lastUser) {
+      replaced = deleteWhere_(SH_.LOG, l => l.msg_id === lastUser.msg_id);
+      deleteWhere_(SH_.SETS, x => x.msg_id === lastUser.msg_id);
+    }
+    appendMany_(SH_.SETS, wSets.filter(x => x.reps > 0));
     appendMany_(SH_.LOG, entries);
     // ตัวเลขยอดวันนี้ ระบบคิดเอง (AI เคยบวกผิด: บอกเหลือ 153 ทั้งที่จริงเหลือ 703) — สูตรเดียวกับหัวแชตในแอป
     let reply = String(data.reply || 'จดแล้ว').trim();
+    // รายการที่ AI ส่งมาแต่ข้อมูลไม่ครบ/ผิดช่วง → บอกผู้ใช้ตรง ๆ ไม่ให้เข้าใจว่าจดแล้ว
+    if (dropped) reply += `\n\n⚠️ มี ${dropped} รายการที่จดไม่ได้ (ข้อมูลไม่ครบหรือค่าผิดช่วง) ลองพิมพ์ใหม่ให้ชัดขึ้น หรือเพิ่มเองที่ปุ่ม +` + (keptOld ? ' (ยังเก็บรายการเดิมไว้ ไม่ได้แก้)' : '');
     if (entries.some(e => e.date === today && (e.kind === 'food' || e.kind === 'exercise')) || replaced) {
       const c2 = coachContext_(s, rows_(SH_.LOG), today);
       reply += '\n\n📊 วันนี้กินแล้ว ' + c2.eaten.toLocaleString('en-US') + ' แคล · ' +
@@ -392,8 +409,20 @@ function discardPhotos_(ids) {
 }
 
 // รูปอาหาร → base64 (ย่อแล้วตอนส่ง)
+// เปิดได้เฉพาะไฟล์ที่แอปบันทึกไว้ในชีต (รูปอาหาร Log/Chat.photo_id · รูปหุ่น BodyPhotos.file_id)
+// กันใช้รหัสแอปเปิดไฟล์อื่นใน Drive ของเจ้าของ (สคริปต์มีสิทธิ์ Drive ทั้งบัญชี)
+function photoIdKnown_(fid) {
+  if (!/^[\w-]{10,200}$/.test(fid)) return false;
+  const has = list => list.some(v => String(v || '').split(',').map(x => x.trim()).indexOf(fid) >= 0);
+  if (has(rows_(SH_.BODY).map(p => p.file_id))) return true;
+  if (has(rows_(SH_.LOG).map(l => l.photo_id))) return true;
+  return has(rows_(SH_.CHAT).map(c => c.photo_id));
+}
 function getPhoto(id, page) {
-  const f = DriveApp.getFileById(String(id).split(',')[Number(page) || 0].trim());
+  const fid = String(id || '').split(',')[Number(page) || 0];
+  const clean = String(fid || '').trim();
+  if (!photoIdKnown_(clean)) throw new Error('ไม่พบรูปนี้ในบันทึก');
+  const f = DriveApp.getFileById(clean);
   const b = f.getBlob();
   return { mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) };
 }

@@ -116,7 +116,13 @@ function deleteWhere_(def, pred) {
   const head = v[0];
   let n = 0;
   for (let i = v.length - 1; i >= 1; i--) {
-    const o = {}; head.forEach((h, k) => o[h] = v[i][k]);
+    // แปลง Date เป็นข้อความแบบเดียวกับ rows_ (ชีตแปลงวันที่เองเมื่อเกินช่วงที่ตั้งฟอร์แมตข้อความไว้ → เทียบ t.date === today พลาด)
+    const o = {};
+    head.forEach((h, k) => {
+      let x = v[i][k];
+      if (x instanceof Date) x = Utilities.formatDate(x, 'Asia/Bangkok', h === 'time' ? 'HH:mm' : 'yyyy-MM-dd');
+      o[h] = x;
+    });
     if (v[i][0] !== '' && pred(o)) { sh.deleteRow(i + 1); n++; }
   }
   return n;
@@ -200,6 +206,7 @@ function getAll() {
     sets: rows_(SH_.SETS).filter(x => String(x.date) >= addDays_(t, -180)),
     daily: ss_().getSheetByName(SH_.DAILY.name) ? rows_(SH_.DAILY).filter(x => String(x.date) >= addDays_(t, -120)) : [],
     gemini: !!props.getProperty('GEMINI_KEY'),
+    weakKey: String(props.getProperty('API_KEY') || '').length < KEY_MIN_,   // รหัสเดิมสั้น → หน้าตั้งค่าเตือนให้เปลี่ยน
     sheetUrl: ss_().getUrl()
   };
 }
@@ -370,7 +377,9 @@ function calcTarget_(s, log) {
   let bmr;
   if (f > 0) bmr = 370 + 21.6 * w * (1 - f / 100);
   else bmr = 10 * w + 6.25 * num_(s.height || 170) - 5 * (ageOf_(s) || 40) + (s.sex === 'female' ? -161 : 5);
-  const tdee = bmr * (num_(s.activity) || 1.2) + num_(s.tdee_adj);  // ค่าปรับจาก "เช็กแผน" ในแท็บสรุป
+  // activity ไม่ผ่าน num_ (num_ ปัดทศนิยม 1 ตำแหน่ง: 1.375 → 1.4 ทำให้เป้าเพี้ยนจากหน้าเว็บ ~50–100 แคล)
+  const act = Number(s.activity);
+  const tdee = bmr * (isFinite(act) && act > 0 ? act : 1.2) + num_(s.tdee_adj);  // ค่าปรับจาก "เช็กแผน" ในแท็บสรุป
   const rate = num_(s.rate) || 2;
   let kcal = tdee - rate * 7700 / 30;
   // ขั้นต่ำ: ขาดไม่เกิน 25% ของ TDEE และไม่ต่ำกว่า 1,500 ชาย / 1,200 หญิง (Jensen 2013 AHA/ACC/TOS) — ตรงกับหน้าเว็บ
@@ -394,9 +403,11 @@ function setGeminiKey(k) {
   return geminiCheck();
 }
 
-function changeApiKey(newKey) {
+// ต้องใส่รหัสเดิมยืนยัน (กันคนหยิบเครื่องที่ปลดล็อกอยู่ไปเปลี่ยนรหัสล็อกเจ้าของ)
+function changeApiKey(newKey, oldKey) {
+  if (String(oldKey || '').trim() !== apiKey_()) throw new Error('รหัสเดิมไม่ถูกต้อง');
   newKey = String(newKey || '').trim();
-  if (newKey.length < 4) throw new Error('รหัสสั้นเกินไป');
+  if (newKey.length < KEY_MIN_) throw new Error('รหัสสั้นเกินไป (อย่างน้อย ' + KEY_MIN_ + ' ตัว)');
   PropertiesService.getScriptProperties().setProperty('API_KEY', newKey);
   return true;
 }
