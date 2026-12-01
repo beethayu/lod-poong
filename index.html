@@ -1037,6 +1037,19 @@ function gmBtn() {
 }
 // ===== Body Battery: กราฟทั้งวัน (แตะวงแบต) — เส้นแบต + แท่งความเครียดทุก 15 นาที แบบหน้า Body Battery ของ Garmin =====
 let bbOpen = false, bbDay = 0;   // bbDay 0 = วันนี้ · -1 = เมื่อวาน
+// กาง/ซ่อนกราฟ: วาดใหม่แค่การ์ดนี้ (เดิม keepScroll วาดทั้งหน้า บน iPhone ช้า · ผู้ใช้ 1 ธ.ค.)
+function bbRedraw() {
+  const el = document.getElementById('bodyc');
+  if (!el) return keepScroll();
+  const box = document.createElement('div'); box.innerHTML = bodyCardToday(todayIso());
+  if (box.firstElementChild) el.replaceWith(box.firstElementChild);
+}
+// เวลานาฬิกาส่งขึ้น Garmin ล่าสุด เก่ากว่า 60 นาที (เฉพาะวันนี้) → ข้อมูลยังไม่สด
+function devOld(x) {
+  const m = /^(\d{2}):(\d{2})/.exec(String((x && x.gm_dev_at) || '')); if (!m || x.date !== todayIso()) return false;
+  const n = new Date(Date.now() + 7 * 3600e3), now = n.getUTCHours() * 60 + n.getUTCMinutes();   // เวลาไทย ตรงกับ gm_dev_at
+  return now - (+m[1] * 60 + +m[2]) > 60;
+}
 const bbCol = v => v > 50 ? '#1E7B4D' : v > 25 ? '#C98A00' : '#B3261E';
 // bb_tl 'v1;แบต,เครียด;...' 96 ช่อง → [{b, s}] (s: เลข · 'a' ออกกำลัง · null วัดไม่ได้)
 function bbTl(x) {
@@ -1068,7 +1081,7 @@ function bbChart(tl, isToday) {
 }
 function bbPanel(td) {
   const d = addDays(td, bbDay), x = dailyOf(d), tl = bbTl(x), isToday = bbDay === 0;
-  const tabs = `<div class="bbtabs">${[[0, 'วันนี้'], [-1, 'เมื่อวาน']].map(t => `<button class="${bbDay === t[0] ? 'on' : ''}" onclick="event.stopPropagation();bbDay=${t[0]};keepScroll()">${t[1]}</button>`).join('')}</div>`;
+  const tabs = `<div class="bbtabs">${[[0, 'วันนี้'], [-1, 'เมื่อวาน']].map(t => `<button class="${bbDay === t[0] ? 'on' : ''}" onclick="event.stopPropagation();bbDay=${t[0]};bbRedraw()">${t[1]}</button>`).join('')}</div>`;
   const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn'), hi = gv(x, 'bb_high'), lo = gv(x, 'bb_low'), st = gv(x, 'stress'), stm = gv(x, 'stress_max');
   // ข้อความสรุปจากกราฟ: แบตตั้งแต่เที่ยง (แบบที่ Garmin บอก) หรือจากค่าแรกถึงค่าล่าสุด
   let note = '';
@@ -1121,8 +1134,8 @@ function bodyCardToday(td) {
   const bbTxt = main == null ? '' : nw ? (main > 50 ? 'แบตยังเหลือดี' : main > 25 ? 'แบตเหลือปานกลาง' : 'แบตต่ำ ควรพัก') : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
   const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn');
   const sub = [nw && bb != null ? 'ตอนตื่น ' + bb : '', chg != null ? 'ชาร์จ +' + chg : '', drn != null ? 'ใช้ไป −' + drn : ''].filter(Boolean).join(' · ');
-  const ring = main == null ? '' : `<div class="bbrow" onclick="bbOpen=!bbOpen;keepScroll()"><div class="bbring big" style="background:conic-gradient(${col} 0 ${main}%,#EEF0EC ${main}% 100%)"><div><b>${main}</b><small>${nw ? 'ตอนนี้' : 'ตอนตื่น'}</small></div></div>
-      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2">${sub}</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
+  const ring = main == null ? '' : `<div class="bbrow" onclick="bbOpen=!bbOpen;bbRedraw()"><div class="bbring big" style="background:conic-gradient(${col} 0 ${main}%,#EEF0EC ${main}% 100%)"><div><b>${main}</b><small>${nw ? 'ตอนนี้' : 'ตอนตื่น'}</small></div></div>
+      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2">${sub}</div>` : ''}${devOld(x) ? `<div class="t2" style="color:var(--warn);white-space:normal">นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${esc(String(x.gm_dev_at).slice(0, 5))} · เปิด Garmin Connect ให้ซิงก์ แล้วกด ↻</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
       <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${bbOpen ? bbPanel(td) : ''}`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
@@ -1139,7 +1152,7 @@ function bodyCardToday(td) {
   const two = `<div class="two"><div><div class="k">ชีพจรขณะพัก</div><b>${rhr || '–'}</b> <small class="t2">ครั้ง/นาที</small><div class="s">${rhr ? rhrS : ''}</div></div>
       <div><div class="k">ความเครียดเมื่อวาน</div><b>${st == null ? '–' : st}</b> <small class="t2">/ 100</small><div class="s" style="color:${st != null && st > 50 ? 'var(--warn)' : 'var(--ok)'}">${stS}</div></div></div>`;
   const tip = r ? `<div class="rdy ${r.lv}">${r.cause ? `<b>${esc(r.cause)}</b><br>` : '✓ '}${esc(r.act)}</div>` : '';
-  return `<div class="bodyc">${ring}${slp}${two}${tip}</div>`;
+  return `<div class="bodyc" id="bodyc">${ring}${slp}${two}${tip}</div>`;
 }
 // ----- รอบ 2: เตือนจากข้อมูลร่างกาย (ไม่ใช้ AI) -----
 // วันพักที่ผู้ใช้กดเอง (จากการ์ดชีพจรสูง) — แท็บฝึกขึ้นวันพัก แผนไม่เลื่อน
