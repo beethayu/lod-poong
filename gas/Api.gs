@@ -41,10 +41,17 @@ function apiKey_() {
 }
 
 // นับครั้งที่ใส่รหัสผิด (CacheService ทั้งสคริปต์) — กันสุ่มเดารหัสผ่าน URL สาธารณะ
-function authFails_() { return Number(CacheService.getScriptCache().get('auth_fail') || 0); }
+// หน้าต่างเวลาคงที่: เริ่มนับจากครั้งแรกที่ผิด ครบ AUTH_WINDOW_ แล้วรีเซ็ต (เดิมต่ออายุทุกครั้งที่ผิด ล็อกยาวเกินข้อความที่แจ้ง)
+function authState_() {
+  try { const s = JSON.parse(CacheService.getScriptCache().get('auth_fail') || 'null'); if (s && Date.now() < s.exp) return s; } catch (e) {}
+  return { n: 0, exp: Date.now() + AUTH_WINDOW_ * 1000 };
+}
+function authFails_() { return authState_().n; }
 function authFail_() {
-  const c = CacheService.getScriptCache();
-  c.put('auth_fail', String(authFails_() + 1), AUTH_WINDOW_);
+  const s = authState_();
+  s.n++;
+  const ttl = Math.max(1, Math.ceil((s.exp - Date.now()) / 1000));
+  CacheService.getScriptCache().put('auth_fail', JSON.stringify(s), ttl);
 }
 
 function apiRun_(fn, args, k) {

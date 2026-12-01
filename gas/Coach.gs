@@ -25,6 +25,12 @@ function geminiCheck() {
   return { ok: res.getResponseCode() === 200, code: res.getResponseCode() };
 }
 
+// แปลงคำตอบ AI เป็น JSON: ตัด ```json / ``` / ช่องว่างหัวท้าย · พังเป็นข้อความไทย (เดิมผู้ใช้เห็น "Unexpected token…")
+function aiJson_(txt) {
+  try { return JSON.parse(String(txt || '').replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi, '')); }
+  catch (e) { throw new Error('โค้ชตอบผิดรูปแบบ ลองใหม่อีกครั้ง'); }
+}
+
 var geminiUsed_ = '';
 // json = true → บังคับตอบ JSON
 function geminiCall_(parts, json) {
@@ -257,7 +263,7 @@ reply:
   const parts = [{ text: prompt }].concat(pages.map(p => ({ inline_data: { mime_type: mime, data: p } })));
   try {
     const txt = geminiCall_(parts, true);
-    data = JSON.parse(txt.replace(/^```json\s*|```\s*$/g, ''));
+    data = aiJson_(txt);
     if (Array.isArray(data)) data = data[0] || {};
   } catch (e) {
     if (photoIds) discardPhotos_(photoIds);
@@ -389,7 +395,7 @@ body = 1 อย่างที่ทำได้วันนี้ เจาะ�
 ${ctx.text}`;
   let text;
   try {
-    const d = JSON.parse(geminiCall_([{ text: prompt }], true).replace(/^```json\s*|```\s*$/g, ''));
+    const d = aiJson_(geminiCall_([{ text: prompt }], true));
     text = JSON.stringify({ head: String(d.head || '').replace(/\*\*/g, '').trim(), body: String(d.body || '').replace(/\*\*/g, '').trim() });
   } catch (e) {
     if (/Gemini/.test(String(e.message))) throw e;
@@ -436,7 +442,7 @@ function estimateFood(name, qty) {
 ปริมาณ: ${qty || '1 ที่ (ขนาดปกติ)'}
 ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
 protein/carb/fat เป็นกรัม ตัวเลขเต็ม`;
-  const d = JSON.parse(geminiCall_([{ text: prompt }], true).replace(/^```json\s*|```\s*$/g, ''));
+  const d = aiJson_(geminiCall_([{ text: prompt }], true));
   return { qty: String(d.qty || qty || ''), kcal: Math.round(num_(d.kcal)), protein: Math.round(num_(d.protein)),
     carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: String(d.note || '').slice(0, 80) };
 }
@@ -490,7 +496,7 @@ function aiPlan(lib, daysPerWeek, note) {
 ${(lib || []).map(x => `${x.id} | ${x.n} | ${x.g}`).join('\n')}
 ตอบ JSON อย่างเดียว: {"days":[{"name":"ชื่อวันสั้น ๆ เช่น A · ทั้งตัว","items":[{"id":"...","sets":3,"lo":8,"hi":12}]}]}
 - ${n} วัน แต่ละวัน 5–7 ท่า ครอบคลุม ดัน/ดึง/ขา(สะโพก)/หน้าท้อง · ท่าจับเวลา (แพลงก์ ห้อยบาร์ นั่งพิงผนัง แบก/ถือเดิน) lo/hi เป็นวินาที · ถ้ามีแซนด์แบ็ก ผู้ใช้ชอบแบกเดิน/ลันจ์ ใส่ท่าแบกเดินในแผนด้วย`;
-  const d = JSON.parse(geminiCall_([{ text: prompt }], true).replace(/^```json\s*|```\s*$/g, ''));
+  const d = aiJson_(geminiCall_([{ text: prompt }], true));
   const ids = (lib || []).map(x => x.id);
   return { days: (d.days || []).slice(0, 5).map((day, i) => ({
     name: String(day.name || ('วัน ' + (i + 1))).slice(0, 40),
@@ -517,8 +523,8 @@ function comparePhotos(idA, idB, info) {
 กฎ: พูดเฉพาะสิ่งที่เห็นในรูปจริง ภาษาไทย ให้กำลังใจแบบไม่อวยเกิน · ห้ามเดา % ไขมัน ห้ามบอกกล้าม/ไขมันกี่กิโล · ถ้ายังไม่เห็นต่างชัดให้บอกตรง ๆ (ห่างกันไม่กี่สัปดาห์เป็นเรื่องปกติ) และชี้ตัวเลขจริงแทน
 ถ้าแสง มุม ระยะ ท่า หรือเสื้อผ้าต่างกันมากจนเทียบไม่ได้ → comparable=false, head บอกว่าเทียบไม่ได้เพราะอะไร, changes = []
 ห้ามพูดถึงใบหน้า/ตัวตน ไม่ใช้ markdown`;
-  const raw = geminiCall_([{ text: prompt }, img(a), img(b)], true).replace(/^```json\s*|```\s*$/g, '');
-  let d; try { d = JSON.parse(raw); } catch (e) { throw new Error('โค้ชตอบผิดรูปแบบ ลองใหม่'); }
+  const raw = geminiCall_([{ text: prompt }, img(a), img(b)], true);
+  const d = aiJson_(raw);
   const res = { a: idA, b: idB, pose: a.pose, dA: a.date, dB: b.date, comparable: d.comparable !== false,
     head: String(d.head || '').replace(/\*\*/g, '').slice(0, 100), changes: (d.changes || []).slice(0, 4).map(x => String(x).replace(/\*\*/g, '').slice(0, 120)),
     tip: String(d.photo_tip || '').slice(0, 120), at: nowStr_() };

@@ -355,3 +355,8 @@
 - index.html: FORM_KINDS 4 ชนิดในปุ่มสลับ, ฟอร์มแก้ fast/waist, pumpSync ทิ้งเฉพาะรายการผิด (LOCK หยุดคิว), หน้าเปลี่ยนรหัสมีรหัสเดิม + เตือน LP_KEY 3 ที่, หมายเหตุวันถึงเป้า (Hall 2011)
 - MET ตาม 2024 Compendium: เดินเร็ว 4.8 (17200), ขึ้นบันได 6.8 (17131), บอดี้เวท 3.0 (02056) · Health.gs นาฬิกา walk คง 4.3 (ไม่ใช่เดินเร็วเสมอ) · รายละเอียด Shared\research\lod-poong-health-formulas-audit.md
 - ทดสอบ: ตัวจำลองบริการ Google ในเบราว์เซอร์ (allowlist/LOCK/getPhoto/coachSend 6 กรณี/ฟอร์ม/คิว) · ยังไม่ทดสอบบน iPhone จริง
+## 1 ธ.ค. 69 — รอบ 2 (หลังรีวิวทีม)
+- index.html: syncQ เก็บใน localStorage 'lp_q' ลบเมื่อส่งสำเร็จ/ถูกปฏิเสธเท่านั้น · เน็ตหลุดเกิน 4 ครั้ง = เก็บไว้ ลองทุก 60 วิ + visibilitychange/online/หลัง load() · LOCK = เก็บคิว รอ 10 นาที · sync() เก็บ D ลง lp_data ด้วย · sendChat คืนรูป+ข้อความ เช็กซ้ำด้วย msg_id ที่ไม่เคยมี · todayIso = max(bkkToday(), D.today) · num รับเลขไทย/คอมมาทศนิยม · newLogId มีลำดับ+สุ่ม 4 หลัก · ::after inset -4px ขยายพื้นที่แตะปุ่มเล็ก
+- GAS: newId_ ลำดับ+สุ่ม · numStr_ · importWeight_ ใช้ ISO_RE_/isoMs_/bkk_ · ตัวนับรหัสผิด {n, exp} หน้าต่างคงที่ · dateCell_ (*_at/at = วัน+เวลา, time/steps_at/sleep_from/sleep_to = HH:mm) · aiJson_ แทน JSON.parse+regex 5 จุด
+- ตรวจแล้วไม่ใช่บั๊ก: mojibake/'?' ที่ Tester-UX รายงาน (ไม่มีในไฟล์) · IF นับถอยหลังติดลบใน worker (cron ไม่มีรอบ 23:30)
+- รีวิวโดย Reviewer-Gemini (แก้ 🟠 steps_at, เก็บ D ตอนจด, syncdot ตอนออฟไลน์ แล้ว)

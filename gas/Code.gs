@@ -67,6 +67,13 @@ function sheetInit_(def) {
   return sh;
 }
 
+// ค่า Date ที่ชีตแปลงเอง → ข้อความ (คอลัมน์เวลาประทับ เช่น created_at เก็บวัน+เวลา ไม่ตัดเหลือแค่วัน)
+function dateCell_(h, x) {
+  // คอลัมน์ที่เก็บแค่เวลา HH:mm (steps_at ลงท้าย _at แต่ไม่ใช่วัน+เวลา)
+  if (h === 'time' || h === 'steps_at' || h === 'sleep_from' || h === 'sleep_to') return Utilities.formatDate(x, 'Asia/Bangkok', 'HH:mm');
+  return Utilities.formatDate(x, 'Asia/Bangkok', /(_at|^at)$/.test(h) ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd');
+}
+
 function rows_(def) {
   const sh = sheet_(def);
   const v = sh.getDataRange().getValues();
@@ -75,7 +82,7 @@ function rows_(def) {
     const o = {};
     head.forEach((h, i) => {
       let x = r[i];
-      if (x instanceof Date) x = Utilities.formatDate(x, 'Asia/Bangkok', h === 'time' ? 'HH:mm' : 'yyyy-MM-dd');
+      if (x instanceof Date) x = dateCell_(h, x);
       o[h] = x;
     });
     return o;
@@ -120,7 +127,7 @@ function deleteWhere_(def, pred) {
     const o = {};
     head.forEach((h, k) => {
       let x = v[i][k];
-      if (x instanceof Date) x = Utilities.formatDate(x, 'Asia/Bangkok', h === 'time' ? 'HH:mm' : 'yyyy-MM-dd');
+      if (x instanceof Date) x = dateCell_(h, x);
       o[h] = x;
     });
     if (v[i][0] !== '' && pred(o)) { sh.deleteRow(i + 1); n++; }
@@ -128,11 +135,23 @@ function deleteWhere_(def, pred) {
   return n;
 }
 
-function newId_(p) { return p + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase(); }
+// เวลา + ลำดับในรอบเรียก + สุ่ม 4 หลัก (เดิมสุ่ม 0–1295 ไม่เติม 0 → สร้าง 20 เซ็ตในมิลลิวินาทีเดียวกันมีโอกาสชน)
+var idSeq__ = 0;
+function newId_(p) {
+  idSeq__ = (idSeq__ + 1) % 1296;
+  return p + Date.now().toString(36).toUpperCase() + idSeq__.toString(36).toUpperCase().padStart(2, '0') +
+    Math.floor(Math.random() * 1679616).toString(36).toUpperCase().padStart(4, '0');
+}
 function today_() { return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'); }
 function nowTime_() { return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HH:mm'); }
 function nowStr_() { return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss'); }
-function num_(x) { const n = Number(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(n) ? Math.round(n * 10) / 10 : 0; }
+// แปลงข้อความเป็นตัวเลข: เลขไทย ๐–๙ ได้ · "75,5" (คอมมา + 1–2 หลัก) = ทศนิยม · "1,500" = หลักพัน — ตรงกับ num ในหน้าเว็บ
+function numStr_(x) {
+  let s = String(x == null ? '' : x).trim().replace(/[๐-๙]/g, d => String(d.charCodeAt(0) - 0x0E50));
+  s = /^-?\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
+  return Number(s);
+}
+function num_(x) { const n = numStr_(x); return isFinite(n) ? Math.round(n * 10) / 10 : 0; }
 function addDays_(iso, k) {
   const d = new Date(iso + 'T12:00:00+07:00'); d.setDate(d.getDate() + k);
   return Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM-dd');
@@ -307,9 +326,13 @@ function importWeight_(lines) {
   {
     const day = {};
     lines.forEach(line => {
-      const m = line.match(/(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}):(\d{2}))?/);
-      if (!m) return;
-      const rest = line.slice(line.indexOf(m[0]) + m[0].length).replace(/[+-]\d{2}:?\d{2}\b/, '').replace(/:\d{2}(\.\d+)?/, '');
+      // ใช้ตัวอ่านวันที่เดียวกับ Health.gs: มีเวลา+เขตเวลา (เช่น ...T23:30:00Z) → แปลงเป็นเวลาไทยก่อน (เดิมตัดข้อความตรงๆ วันชั่งเพี้ยนเป็นเมื่อวาน)
+      ISO_RE_.lastIndex = 0;
+      const mm = ISO_RE_.exec(line);
+      if (!mm) return;
+      const ms = mm[2] ? isoMs_(mm) : null;
+      const m = [mm[0], ms != null ? bkk_(ms, 'yyyy-MM-dd') : mm[1], ms != null ? bkk_(ms, 'HH') : null, ms != null ? bkk_(ms, 'mm') : null];
+      const rest = line.slice(mm.index + mm[0].length);
       const nm = rest.match(/(\d+(?:[.,]\d+)?)/);
       if (!nm) return;
       let v = Number(nm[1].replace(',', '.'));
