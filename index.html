@@ -15,7 +15,7 @@
   <title>ลดพุง</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <style>
     :root {
       --brand: #1E4D45; --brand-d: #143630; --brand-soft: #E2EEEA;
@@ -711,7 +711,8 @@
     .spin { width: 34px; height: 34px; border: 4px solid var(--brand-soft); border-top-color: var(--brand); border-radius: 50%; animation: sp 0.8s linear infinite; margin: 0 auto 10px; }
     .spin.sm { width: 16px; height: 16px; border-width: 2px; margin: 0; display: inline-block; vertical-align: -3px; }
     @keyframes sp { to { transform: rotate(360deg); } }
-    .netbar { background: var(--warn-soft); color: #6B3C00; font-size: 14px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; }
+    #app.chat ~ #updbar { bottom: auto; top: calc(env(safe-area-inset-top) + 8px); }   /* แท็บโค้ช: ไม่ทับช่องพิมพ์ */
+    .netbar { position: sticky; top: 0; z-index: 5; background: var(--warn-soft); color: #6B3C00; font-size: 14px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; }
   </style>
 </head>
 <body>
@@ -904,7 +905,8 @@ document.addEventListener('touchend', touchOff, { passive: true, capture: true }
 document.addEventListener('touchcancel', touchOff, { passive: true, capture: true });
 function renderSoon() {
   clearTimeout(renderWait);
-  if (touchOn || Date.now() - touchAt < 500) { renderWait = setTimeout(renderSoon, 300); return; }   // รอนิ้วปล่อยก่อน
+  // touchOn ค้างได้ถ้า iOS ไม่ยิง touchend (ปัดขอบจอ/สลับแอป) → รอไม่เกิน 4 วิ
+  if ((touchOn && Date.now() - touchAt < 4000) || Date.now() - touchAt < 500) { renderWait = setTimeout(renderSoon, 300); return; }   // รอนิ้วปล่อยก่อน
   // ฟอร์มจดเปิดอยู่ หรือกำลังพิมพ์ในจอ (ค้นหา/ตั้งค่า): ไม่วาดทับ (ข้อมูลใหม่อยู่ใน D แล้ว เห็นตอนแตะครั้งถัดไป)
   const app = document.getElementById('app'), ae = document.activeElement;
   if ((tab === 'add' && F) || (ae && app.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { renderWait = null; return; }
@@ -1135,7 +1137,7 @@ function bodyCardToday(td) {
   const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn');
   const sub = [nw && bb != null ? 'ตอนตื่น ' + bb : '', chg != null ? 'ชาร์จ +' + chg : '', drn != null ? 'ใช้ไป −' + drn : ''].filter(Boolean).join(' · ');
   const ring = main == null ? '' : `<div class="bbrow" onclick="bbOpen=!bbOpen;bbRedraw()"><div class="bbring big" style="background:conic-gradient(${col} 0 ${main}%,#EEF0EC ${main}% 100%)"><div><b>${main}</b><small>${nw ? 'ตอนนี้' : 'ตอนตื่น'}</small></div></div>
-      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2">${sub}</div>` : ''}${devOld(x) ? `<div class="t2" style="color:var(--warn);white-space:normal">นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${esc(String(x.gm_dev_at).slice(0, 5))} · เปิด Garmin Connect ให้ซิงก์ แล้วกด ↻</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
+      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2" style="white-space:normal">${sub}</div>` : ''}${devOld(x) ? `<div class="t2" style="color:var(--warn);white-space:normal">นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${esc(String(x.gm_dev_at).slice(0, 5))} · เปิด Garmin Connect ให้ซิงก์ แล้วกด ↻</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
       <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${bbOpen ? bbPanel(td) : ''}`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
@@ -1340,11 +1342,19 @@ function render() {
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.t === (PARENT[tab] || tab)));
   document.getElementById('compose').style.display = tab === 'coach' && D && !D.needsSetup ? 'block' : 'none';
   app.classList.toggle('chat', tab === 'coach');
-  if (!D) { app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="empty">กำลังโหลด…</div>'; return; }
+  // ยังไม่มีข้อมูลในเครื่อง: เน็ตหลุด/ไม่มีรหัส/รหัสผิด ต้องมีปุ่มไปต่อ (เดิมค้าง "กำลังโหลด…" ตลอด · Tester-UX 1 ธ.ค.)
+  if (!D) {
+    const noKey = !lsGet(KEY_STORE), btn = noKey ? ['showKeyBox()', 'ใส่รหัสเข้าแอป'] : netErr ? ['load(true)', 'ลองใหม่'] : null;
+    app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="wrap"><div class="empty">'
+      + (noKey ? 'ยังไม่ได้ใส่รหัสเข้าแอป' : netErr ? '⚠️ ' + esc(netErr) : 'กำลังโหลด…') + '</div>'
+      + (btn ? `<button class="btn pri full" onclick="${btn[0]}">${btn[1]}</button>` : '') + '</div>';
+    return;
+  }
   if (D.needsSetup) { app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="wrap"><div class="empty">ตั้งค่าครั้งแรกก่อนใช้</div><button class="btn pri full" onclick="showSetup()">เริ่มตั้งค่า</button></div>'; return; }
   const net = netErr ? `<div class="netbar"><span>⚠️ ${esc(netErr)} (ข้อมูลล่าสุดที่จำไว้)</span><button class="lnk" onclick="load(true)">ลองใหม่</button></div>` : '';
   const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml }[tab] || todayHtml;
-  app.innerHTML = net + f();
+  try { app.innerHTML = net + f(); }
+  catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
   if (tab === 'today') maybeTip();
   if (D && D.settings && D.settings.if_on && !syncQ.length) setTimeout(ifAutoEnd, 0);
 }
@@ -3843,7 +3853,7 @@ function load(force) {
   // force = ต้องวาดใหม่ (คิวถูกปฏิเสธ/ลองใหม่)
   // (1 ธ.ค.: คอมเมนต์นี้เคยอยู่กลางบรรทัด กลืน syncResume() กับ .catch ทิ้ง → โหลดพลาดแล้วแอปเงียบค้าง · คิวบันทึกไม่เดินต่อ)
   return api('getAll').then(d => { setData(d, !force && !hadErr && !!D && !D.needsSetup); syncResume(); }).catch(e => {
-    if (e.auth) { render(); return showKeyBox(); }
+    if (e.auth) { if (!D) netErr = 'รหัสเข้าแอปไม่ถูกต้อง'; render(); return showKeyBox(); }
     if (e.setup) { D = { needsSetup: true }; render(); return showSetup(); }
     netErr = e.message; render();
     if (syncQ.length) syncLater(60000, 'ยังไม่ได้ส่ง ' + syncQ.length + ' รายการ · จะส่งเองเมื่อเน็ตกลับ');
@@ -3925,7 +3935,7 @@ function openLink(search, live) {
   setInterval(checkUpdate, 10 * 60e3);
   window.addEventListener('pageshow', e => { if (e.persisted) checkUpdate(); });
   if (tab === 'coach') scrollChat();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (D && !pending && !syncing && !syncQ.length) load(); checkUpdate(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; touchOn = false; if (D && !pending && !syncing && !syncQ.length && !apiLive) load(); checkUpdate(); });
 })();
 </script>
 </body>
