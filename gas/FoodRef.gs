@@ -91,7 +91,8 @@ function applyRef_(e) {
     const tc = num_(r.carb) * g / 100, tp = num_(r.protein) * g / 100, ac = num_(e.carb), ap = num_(e.protein);
     const odd = (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) ||
       (ac >= 20 && tc * 4 < ac) ||          // AI ว่ามีแป้งเยอะ (มีข้าว/เส้น) แต่รหัสเป็นกับข้าวล้วน
-      (ap > 0 && tp >= 20 && tp > ap * 3);   // โปรตีนจากตารางเกินจริงหลายเท่า
+      (ap > 0 && tp >= 20 && tp > ap * 3) ||   // โปรตีนจากตารางเกินจริงหลายเท่า
+      (/^ข้าว/.test(refName_(r)) && r.group === 'T' && !/ข้าว/.test(String(e.name || '')));   // กับข้าว (เช่น หมูทอด) ห้ามใช้รหัสข้าวราด (ข้าวหมูทอด)
     if (odd) return `AI ประมาณ · ~${Math.round(g)} ก. (ไม่ใช้ตาราง ${r.code} เพราะสัดส่วนต่างกันมาก)`;
     const f = k => Math.round(num_(r[k]) * g / 100 * 10) / 10;
     e.kcal = kcal;
