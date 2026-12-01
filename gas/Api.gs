@@ -12,7 +12,8 @@ const API_ALLOW_ = [
   'savePushSub', 'pushInfo', 'pushStatus', 'pushMark', 'pushGone',
   'garminTokens', 'importGarmin', 'importHealth',
   'saveFoodRef',   // โหลดตารางอาหารอ้างอิง (Thai FCD) เข้าชีตส่วนตัว — Lead-Claude เรียกผ่าน API
-  'saveHouseMenu'  // โหลดสูตรเมนูประจำบ้าน (คำนวณจากวัตถุดิบ Thai FCD)
+  'saveHouseMenu', // โหลดสูตรเมนูประจำบ้าน (คำนวณจากวัตถุดิบ Thai FCD)
+  'lookupBarcode'  // หน้าเว็บ/ทดสอบ: ดูข้อมูลสินค้าจากบาร์โค้ด (ของประจำ หรือ Open Food Facts) ไม่บันทึก
 ];
 const KEY_MIN_ = 12;            // รหัสใหม่ต้องยาวอย่างน้อยเท่านี้ (รหัสเดิมที่สั้นกว่ายังใช้ได้ แต่แอปจะเตือนให้เปลี่ยน)
 const AUTH_MAX_FAIL_ = 20;      // ใส่รหัสผิดเกินนี้ภายใน AUTH_WINDOW_ วินาที → ปิดรับชั่วคราว

@@ -194,6 +194,10 @@ function saveHouseMenu(rows) {
 // ป้ายที่มาสั้นๆ สำหรับคำตอบแชต (อ่านจาก note)
 function srcLabel_(note) {
   note = String(note || '');
+  if (/^ฉลากโภชนาการ|· ฉลากโภชนาการ/.test(note)) return 'ฉลากโภชนาการ';
+  if (/Open Food Facts \(ค้นชื่อ/.test(note)) return 'Open Food Facts (ใกล้เคียง)';
+  if (/Open Food Facts/.test(note)) return 'Open Food Facts';
+  let p = note.match(/ของประจำ (PRD\d+)/); if (p && !/จำเป็นของประจำ/.test(note)) return 'ของประจำ ' + p[1];
   if (/คิดจากวัตถุดิบ/.test(note)) return 'บวกจากวัตถุดิบ';
   let m = note.match(/เมนูประจำบ้าน (\S+)/); if (m) return 'เมนูประจำบ้าน ' + m[1];
   m = note.match(/Thai FCD (\S+)/); if (m) return 'ตาราง ' + m[1];

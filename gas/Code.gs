@@ -14,7 +14,7 @@ const SH_ = {
     'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness', 'vo2max', 'kcal_active', 'kcal_total',
     'int_min', 'floors', 'spo2', 'resp', 'garmin_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at'];
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 

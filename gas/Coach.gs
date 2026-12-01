@@ -221,6 +221,7 @@ function coachSend(text, images, mime, quote) {
   if (pages.length) { const seen = {}; refList.forEach(r => seen[r.code] = 1); refCandidates_('', 0).forEach(r => { if (!seen[r.code]) { seen[r.code] = 1; refList.push(r); } }); }
   const refLines = refPromptLines_(refList), unitLines = unitPromptLines_();
   const ingLines = refPromptLines_(ingredientCandidates_(qRef, 50));   // วัตถุดิบดิบสำหรับเมนูที่ไม่มีในตาราง
+  const prodLines = productPromptLines_(productCandidates_(qRef, 30));   // ของสำเร็จรูปที่เคยจำไว้
 
   const prompt = `คุณคือ "โค้ชลดพุง" ผู้ช่วยลดน้ำหนักส่วนตัวของผู้ชายไทยคนหนึ่ง (คุยภาษาไทย) ตอนนี้ วัน${DOW_TH_[d.getDay()]} ${today} เวลา ${now}
 หน้าที่: (1) จดสิ่งที่ผู้ใช้บอก/ส่งรูป ลงบันทึก (2) ตอบคำถามโดยดูข้อมูลจริงด้านล่าง
@@ -245,12 +246,15 @@ ${refLines.join('\n') || '(ยังไม่มีตาราง — ref ใ�
 == หน่วยตวง (กรัม) ==
 ${unitLines.join('\n') || '(ยังไม่มี — ประมาณเอง)'}
 
+== ของประจำ (ของสำเร็จรูปที่เคยจด — ใช้รหัสในช่อง product) ==
+${prodLines.join('\n') || '-'}
+
 == วัตถุดิบ (Thai FCD ต่อ 100 ก. — ใช้ในช่อง ingredients เมื่อเมนูไม่มีในตาราง) ==
 ${ingLines.join('\n') || '-'}
 
 ตอบเป็น JSON อย่างเดียว:
 {"reply":"ข้อความตอบ","replace_last":false,"entries":[
- {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
+ {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"packaged":false,"brand":"","product":"","barcode":"","servings":1,"label":{"kcal":0,"protein":0,"fat":0,"carb":0,"serving_g":0,"per":"serving|100g"},"conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
  {"kind":"weight","date":"yyyy-mm-dd","weight":0,"fat_pct":null},
  {"kind":"water","date":"yyyy-mm-dd","ml":0},
  {"kind":"exercise","date":"yyyy-mm-dd","time":"HH:MM","name":"ชื่อ","minutes":0,"kcal":0},
@@ -262,6 +266,7 @@ ${ingLines.join('\n') || '-'}
 - อาหาร: แยก "ข้าว/เส้น" กับ "กับข้าวแต่ละอย่าง" เป็นคนละ entry เสมอ (ข้าวราดกับข้าว 2 อย่าง = 3 entries) ยกเว้นเมนูจานเดียวที่ตารางมีทั้งจาน (เช่น ข้าวมันไก่ ก๋วยเตี๋ยว)
 - ref: เลือกรหัสจาก "ตารางอาหารอ้างอิง" ด้านล่างที่เป็นอาหารชนิดเดียวกันและวิธีปรุงใกล้กัน (แกงกะทิ↔แกงกะทิ ผัด↔ผัด ทอด↔ทอด) · ไม่มีที่ใกล้พอ ใส่ "" · ห้ามแต่งรหัสเอง · รหัสกับข้าวล้วน (ไม่มีคำว่า ข้าว/ข้าวราด) ใช้กับ entry กับข้าวเท่านั้น grams ไม่รวมข้าว · entry กับข้าว (หมูทอด ไข่เจียว ฯลฯ) ห้ามใช้รหัสที่ชื่อขึ้นต้นด้วย "ข้าว" (เช่น ข้าวหมูทอด = มีข้าวรวม) ให้ใช้รหัสเนื้อสัตว์/ไข่ปรุงสุกของชนิดนั้นแทน · ปลา/ไข่/เนื้อที่นับเป็นตัว/ฟอง/ชิ้น ให้ประมาณกรัมต่อชิ้นตามชนิดและขนาด แล้วบอกใน qty
 - grams: น้ำหนักส่วนที่กินจริง (กรัม) ใช้ "หน่วยตวง" ด้านล่างแปลง ทัพพี/ช้อน/ถ้วย/จาน · มีรูป: ประมาณจากรูปโดยเทียบขนาดจาน ช้อน มือ หรือของในรูป · conf = ความมั่นใจเรื่องปริมาณ (low ถ้าเดาจากรูปที่มองไม่ชัด/ไม่มีของเทียบ)
+- ของสำเร็จรูป/บรรจุห่อ/ของเซเว่น (ข้าวกล่อง แซนด์วิช นม โยเกิร์ต ขนมซอง เครื่องดื่ม ฯลฯ): packaged = true · brand = ยี่ห้อ · servings = กี่หน่วยบริโภคที่กิน (ทั้งซอง/กล่องตามฉลาก) · ตรงกับ "ของประจำ" ด้านบน ใส่รหัสในช่อง product · มีรูปฉลากโภชนาการ: อ่านตัวเลขจริงจากฉลากใส่ label (kcal/โปรตีน/ไขมัน/คาร์บ ต่อหน่วยบริโภค per="serving" หรือต่อ 100 ก. per="100g", serving_g = น้ำหนักหน่วยบริโภค) และ servings = จำนวนหน่วยบริโภคต่อซองที่กิน · ห้ามเดาตัวเลขฉลาก อ่านไม่ชัดใส่ label ว่าง · มีบาร์โค้ด (ในรูปหรือพิมพ์เลข 8–14 หลัก): ใส่ตัวเลขใน barcode · ระบบจะค้น Open Food Facts และจำเป็นของประจำเอง · ไม่ใช่ของสำเร็จรูป: packaged=false ช่องอื่นของสำเร็จรูปว่าง
 - ingredients: ใส่เฉพาะเมื่อ ref ว่าง (ไม่มีเมนูนี้หรือเมนูใกล้เคียงในตารางอ้างอิง) → แตกเมนูเป็นวัตถุดิบจากรายการ "วัตถุดิบ" (ใช้รหัสวัตถุดิบดิบ) พร้อมกรัมของแต่ละอย่างในส่วนที่กินจริง (ผลรวมกรัม ≈ grams) · ผัด/ทอด/เจียว ต้องใส่น้ำมัน (${OIL_REF_.join(' หรือ ')}) ตามที่ซึมในส่วนที่กิน (ผัดผักทั่วไปราว 1 ช้อนชา = 5 ก. ต่อ 100 ก.) · ตักจากจานกลางหลายคนกิน คิดเฉพาะส่วนที่ผู้ใช้ตัก · มีรหัสวัตถุดิบไม่ครบ ใส่ [] · ระบบบวกแคลจากวัตถุดิบเองและจำเป็นเมนูประจำบ้าน
 - kcal/protein/carb/fat: ยังต้องประมาณเองเสมอ (ใช้เมื่อ ref ว่าง) ตามขนาดจานไทยทั่วไป / สินค้า 7-Eleven ใช้ค่าตามฉลากที่รู้ · ห้ามปัดเป็น 0 ถ้ากินจริง · ระบบจะคิดใหม่จากตารางเองถ้ามี ref + grams
 - meal: ดูคำว่า เช้า/เที่ยง/กลางวัน/บ่าย/เย็น/ดึก ไม่บอกให้เดาจากเวลา (ก่อน 10:30 เช้า, 10:30–14:30 กลางวัน, 17–21 เย็น, อื่น ๆ ของว่าง) · กาแฟ/ขนมระหว่างมื้อ = snack
@@ -289,6 +294,8 @@ reply:
     if (photoIds) discardPhotos_(photoIds);
     throw e;
   }
+  // ดึง Open Food Facts ก่อนเข้าล็อก (เว็บนอกช้า/503 ได้ ไม่ให้คำขออื่นต้องรอ)
+  try { prefetchOff_(data.entries); } catch (e) {}
 
   return withLock_(() => {
     let replaced = 0;
@@ -333,7 +340,10 @@ reply:
         if (!o.time) o.time = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[o.meal] || '12:00';
         if (o.kind === 'food') {
           // มี ref ในตาราง + grams → คิดสารอาหารจาก Thai FCD แทนตัวเลขที่ AI เดา · หมายเหตุบอกที่มาให้ผู้ใช้เห็น
-          let src = applyRef_(o);
+          // ของสำเร็จรูป: ของประจำ > ฉลากจากรูป > บาร์โค้ด Open Food Facts > ค้นชื่อ Open Food Facts · ไม่เจอ = ไปทางตาราง/วัตถุดิบ/AI ต่อ
+          let src = '', prod = null;
+          if (o.packaged || o.product || o.barcode || (o.label && num_(o.label.kcal) > 0)) { try { const ps = packagedSource_(o); src = ps.src; prod = ps.save; } catch (err) { src = ''; } }
+          if (!src) src = applyRef_(o);
           const conf = { low: 'ปริมาณไม่แน่ใจ', mid: '', high: '' }[String(o.conf || '').toLowerCase()] || '';
           // ไม่มีในตาราง → บวกจากวัตถุดิบ Thai FCD แล้วจำเป็นเมนูประจำบ้าน (ครั้งหน้าได้ค่าเดิม)
           let ing = null;
@@ -345,6 +355,8 @@ reply:
             let code = ''; try { code = saveHouse_(o.name, ing); } catch (err) {}   // จำเมนูบ้านไม่ได้ ไม่ทำให้รายการหลุด
             if (code) clean.note = String(clean.note + ` · บันทึกเป็นเมนูประจำบ้าน ${code}`).slice(0, 300);
           }
+          // จำของสำเร็จรูปเป็นของประจำ หลังรายการผ่านการตรวจแล้วเท่านั้น
+          if (prod) { let code = ''; try { code = saveProduct_(prod); } catch (err) {} if (code) clean.note = String(clean.note + ` · จำเป็นของประจำ ${code}`).slice(0, 300); }
           entries.push(clean);
           return;
         }
@@ -487,10 +499,16 @@ ${refLines.join('\n') || '-'}
 หน่วยตวง: ${unitLines.join(' · ') || '-'}
 วัตถุดิบ (Thai FCD ต่อ 100 ก. — ใช้เมื่อ ref ว่าง):
 ${ingLines.join('\n') || '-'}
-ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","grams":0,"ref":"รหัสในตารางที่เป็นอาหารชนิดเดียวกัน หรือ \\"\\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
-grams = น้ำหนักส่วนที่กิน (ใช้หน่วยตวงแปลง) · protein/carb/fat เป็นกรัม ตัวเลขเต็ม · ห้ามแต่งรหัส ref เอง · ถ้าอาหารนี้มีข้าวรวมอยู่ (เช่น กะเพราไก่ 1 จาน = ข้าวราด) ห้ามใช้รหัสกับข้าวล้วน ใช้รหัสข้าวราดที่ตรง หรือ ref "" · ref ว่าง = แตกเป็น ingredients (รหัสวัตถุดิบดิบ + กรัมในส่วนที่กิน ผัด/ทอดใส่น้ำมัน ${OIL_REF_.join('/')})`;
+ของประจำ (ของสำเร็จรูปที่เคยจด):
+${productPromptLines_(productCandidates_(name, 20)).join('\n') || '-'}
+ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","grams":0,"ref":"รหัสในตารางที่เป็นอาหารชนิดเดียวกัน หรือ \\"\\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"packaged":false,"brand":"","product":"รหัสของประจำ หรือ \\"\\"","barcode":"","servings":1,"kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
+grams = น้ำหนักส่วนที่กิน (ใช้หน่วยตวงแปลง) · protein/carb/fat เป็นกรัม ตัวเลขเต็ม · ห้ามแต่งรหัส ref เอง · ถ้าอาหารนี้มีข้าวรวมอยู่ (เช่น กะเพราไก่ 1 จาน = ข้าวราด) ห้ามใช้รหัสกับข้าวล้วน ใช้รหัสข้าวราดที่ตรง หรือ ref "" · ref ว่าง = แตกเป็น ingredients (รหัสวัตถุดิบดิบ + กรัมในส่วนที่กิน ผัด/ทอดใส่น้ำมัน ${OIL_REF_.join('/')}) · ของสำเร็จรูป/บรรจุห่อ/ของเซเว่น: packaged=true, brand=ยี่ห้อ, servings=กี่หน่วยบริโภค, ตรงของประจำใส่ product · ชื่อเป็นตัวเลขบาร์โค้ด 8–14 หลัก ใส่ใน barcode`;
   const d = aiJson_(geminiCall_([{ text: prompt }], true));
-  let src = applyRef_(d);   // มี ref + grams → แคล/สารอาหารจากตาราง
+  if (/^\d{8,14}$/.test(name.replace(/\s/g, ''))) { d.barcode = name.replace(/\s/g, ''); d.packaged = true; }   // พิมพ์เลขบาร์โค้ดในช่องชื่อ
+  let src = '';
+  // ปุ่มประมาณ: ดึง Open Food Facts ได้ (ไม่อยู่ในล็อก) แต่ไม่จำของประจำ (ยังไม่ได้จด)
+  if (d.packaged || d.product || d.barcode) { try { d.kind = 'food'; prefetchOff_([d]); src = packagedSource_(d).src; } catch (err) { src = ''; } }
+  if (!src) src = applyRef_(d);   // มี ref + grams → แคล/สารอาหารจากตาราง
   if (/^AI ประมาณ/.test(src)) { const ing = applyIngredients_(d); if (ing) src = ing.note; }   // ไม่บันทึกเมนูบ้านจากปุ่มประมาณ (ยังไม่ได้จด)
   return { qty: String(d.qty || qty || ''), kcal: Math.round(num_(d.kcal)), protein: Math.round(num_(d.protein)),
     carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: [String(d.note || '').slice(0, 60), src].filter(Boolean).join(' · ').slice(0, 120) };
