@@ -6,13 +6,17 @@
 
 const REF_ = { name: 'FoodRef', head: ['code', 'group', 'th', 'en', 'kcal', 'protein', 'fat', 'carb', 'fibre', 'sugar', 'sodium', 'alias', 'source'] };
 const UNIT_ = { name: 'FoodUnits', head: ['unit', 'grams', 'applies', 'source'] };
+// เมนูประจำบ้าน: ค่าต่อ 100 ก. ที่คิดจากวัตถุดิบ Thai FCD (recipe = สูตรที่ใช้คิด แก้ในชีตได้) · รหัส BAN1, BAN2, …
+const HOME_ = { name: 'HouseMenu', head: ['code', 'group', 'th', 'en', 'kcal', 'protein', 'fat', 'carb', 'fibre', 'sugar', 'sodium', 'alias', 'source', 'recipe', 'updated'] };
+const OIL_REF_ = ['K34', 'K41'];   // น้ำมันปาล์มโอเลอิน / น้ำมันถั่วเหลือง (ค่าต่อ 100 ก.) — น้ำมันผัด/ทอดใช้รหัสนี้
 
 var refCache__ = null;
 function foodRef_() {
   if (refCache__) return refCache__;
-  if (!ss_().getSheetByName(REF_.name)) return (refCache__ = { list: [], byCode: {} });
   // kcal ต้องเป็นตัวเลขจริง ("-" / "ND" / ว่าง = ตัดทิ้ง ไม่ให้กลายเป็น 0 แคล)
-  const list = rows_(REF_).filter(r => r.code && String(r.kcal).trim() !== '' && isFinite(numStr_(r.kcal)) && num_(r.kcal) >= 0);
+  const ok = r => r.code && String(r.kcal).trim() !== '' && isFinite(numStr_(r.kcal)) && num_(r.kcal) >= 0;
+  const list = (ss_().getSheetByName(REF_.name) ? rows_(REF_).filter(ok) : [])
+    .concat(ss_().getSheetByName(HOME_.name) ? rows_(HOME_).filter(ok).map(r => Object.assign(r, { group: 'HOME' })) : []);
   const byCode = {}; list.forEach(r => byCode[String(r.code).toUpperCase()] = r);
   return (refCache__ = { list: list, byCode: byCode });
 }
@@ -53,7 +57,7 @@ function refCandidates_(text, n) {
   if (!ref.length) return [];
   const t = tri_(text);
   const keys = Object.keys(t);
-  if (!keys.length) return ref.filter(r => r.group === 'T' || riceRef_(r));
+  if (!keys.length) return ref.filter(r => r.group === 'T' || r.group === 'HOME' || riceRef_(r));
   const scored = ref.map(r => {
     const names = [r.th].concat(String(r.alias || '').split('|'));
     let best = 0;
@@ -97,7 +101,101 @@ function applyRef_(e) {
     const f = k => Math.round(num_(r[k]) * g / 100 * 10) / 10;
     e.kcal = kcal;
     e.protein = f('protein'); e.fat = f('fat'); e.carb = f('carb');
-    return `Thai FCD ${r.code} ${refName_(r)} · ${Math.round(g)} ก.`;
+    return (r.group === 'HOME' ? `เมนูประจำบ้าน ${r.code} ` : `Thai FCD ${r.code} `) + `${refName_(r)} · ${Math.round(g)} ก.`;
   }
   return g > 0 ? `AI ประมาณ · ~${Math.round(g)} ก.` : 'AI ประมาณ';
+}
+
+// ===== บวกจากวัตถุดิบ (เมนูที่ไม่มีในตาราง) =====
+// e.ingredients = [{ref, grams}] (กรัมของแต่ละวัตถุดิบในส่วนที่กินจริง) → รวมแคล/สารอาหารจาก Thai FCD
+// คืน { note, per100, recipe } ถ้าคิดได้ · null ถ้าคิดไม่ได้ (รหัสผิด/ไม่ครบ) → ใช้ค่า AI ประมาณตามเดิม
+function applyIngredients_(e) {
+  const list = Array.isArray(e.ingredients) ? e.ingredients.slice(0, 12) : [];
+  if (!list.length) return null;
+  const by = foodRef_().byCode, used = [];
+  let g = 0, kcal = 0, p = 0, f = 0, c = 0;
+  for (const it of list) {
+    const r = by[String(it && it.ref || '').toUpperCase().trim()], w = num_(it && it.grams);
+    if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) return null;   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
+    g += w; kcal += num_(r.kcal) * w / 100; p += num_(r.protein) * w / 100; f += num_(r.fat) * w / 100; c += num_(r.carb) * w / 100;
+    used.push(`${refName_(r)} ${Math.round(w)} ก.`);
+  }
+  if (!(g > 0) || kcal / g * 100 > 700) return null;   // เกิน 700 แคล/100 ก. = สูตรผิดแน่ (เช่น น้ำมันเยอะเกินจริง)
+  // กันสูตรแหว่ง/เพี้ยน: กรัมรวมวัตถุดิบต่างจากส่วนที่กินเกิน 2 เท่า หรือแคลต่างจากที่ AI ประมาณเกิน 4 เท่า = ไม่ใช้
+  const eg = num_(e.grams), ai = num_(e.kcal);
+  if (eg > 0 && (g < eg * 0.5 || g > eg * 2)) return null;
+  if (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) return null;
+  const r1 = x => Math.round(x * 10) / 10;
+  e.kcal = Math.round(kcal); e.protein = r1(p); e.fat = r1(f); e.carb = r1(c);
+  if (!(num_(e.grams) > 0)) e.grams = g;
+  const recipe = list.map(it => `${String(it.ref).toUpperCase()}:${Math.round(num_(it.grams))}`).join(' ');
+  return {
+    note: `คิดจากวัตถุดิบ Thai FCD: ${used.join(' + ')}`,
+    per100: { kcal: r1(kcal / g * 100), protein: r1(p / g * 100), fat: r1(f / g * 100), carb: r1(c / g * 100) },
+    recipe: recipe + ` (รวม ${Math.round(g)} ก.)`
+  };
+}
+
+// วัตถุดิบที่น่าจะเกี่ยว (ไม่รวมอาหารปรุงสำเร็จ T) + น้ำมันผัด/ทอด + ไข่ไก่ เสมอ
+function ingredientCandidates_(text, n) {
+  const all = foodRef_().list.filter(r => r.group !== 'T' && r.group !== 'HOME' && r.group !== 'S');
+  if (!all.length) return [];
+  // ให้คะแนนตามต้นชื่อวัตถุดิบที่อยู่ในข้อความ: "บวบเหลี่ยม" → ต้นชื่อ "บวบ" เจอใน "บวบผัดไข่" (อย่างน้อย 3 ตัวอักษร)
+  const txt = String(text || '').replace(/\s+/g, '');
+  const scored = all.map(r => {
+    const head = refName_(r).replace(/\s+/g, '');
+    let k = head.length; while (k >= 3 && txt.indexOf(head.slice(0, k)) < 0) k--;
+    return [k >= 3 ? k : 0, r];
+  }).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]);
+  const out = scored.slice(0, n || 50).map(x => x[1]);
+  const by = foodRef_().byCode;
+  OIL_REF_.concat(['H19']).forEach(c => { const r = by[c]; if (r && out.indexOf(r) < 0) out.push(r); });
+  return out;
+}
+
+// จำเป็นเมนูประจำบ้าน (ครั้งหน้าได้ค่าเดิม) · มีชื่อนี้แล้ว = ไม่ทับ (ให้แก้สูตรเองในชีต HouseMenu) · คืนรหัสเฉพาะตอนสร้างใหม่
+function saveHouse_(name, res) {
+  name = String(name || '').trim().slice(0, 80);
+  if (!name || !res) return '';
+  const rows = rows_(HOME_);
+  const norm = s => String(s || '').replace(/\s+/g, '');
+  const have = rows.find(r => norm(r.th) === norm(name) || String(r.alias || '').split('|').some(a => norm(a) === norm(name)));
+  if (have) return '';
+  const n = rows.reduce((m, r) => Math.max(m, Number(String(r.code).replace(/\D/g, '')) || 0), 0) + 1;
+  const code = 'BAN' + n;
+  appendMany_(HOME_, [{ code: code, group: 'HOME', th: name, en: '', kcal: res.per100.kcal, protein: res.per100.protein, fat: res.per100.fat,
+    carb: res.per100.carb, fibre: '', sugar: '', sodium: '', alias: '', source: 'คิดจากวัตถุดิบ Thai FCD (INMU 2025)', recipe: res.recipe, updated: nowStr_() }]);
+  refCache__ = null;
+  return code;
+}
+
+// โหลดเมนูประจำบ้านหลายรายการ (เช่น สูตรมาตรฐานที่ทีมคำนวณ) · ชื่อซ้ำ = เขียนทับค่า
+// rows = [{th, kcal, protein, fat, carb, alias, source, recipe}] ค่าต่อ 100 ก.
+function saveHouseMenu(rows) {
+  return withLock_(() => {
+    if (!Array.isArray(rows)) return { saved: 0 };
+    const cur = rows_(HOME_);   // อ่านครั้งเดียว แล้วอัปเดตในหน่วยความจำ
+    let n = cur.reduce((m, r) => Math.max(m, Number(String(r.code).replace(/\D/g, '')) || 0), 0), saved = 0;
+    const norm = s => String(s || '').replace(/\s+/g, '');
+    rows.forEach(o => {
+      if (!o || !o.th || !isFinite(numStr_(o.kcal))) return;
+      const have = cur.find(r => norm(r.th) === norm(o.th));
+      const x = { code: have ? have.code : 'BAN' + (++n), group: 'HOME', th: String(o.th).slice(0, 80), en: '', kcal: num_(o.kcal), protein: num_(o.protein),
+        fat: num_(o.fat), carb: num_(o.carb), fibre: '', sugar: '', sodium: '', alias: String(o.alias || '').slice(0, 200),
+        source: String(o.source || '').slice(0, 200), recipe: String(o.recipe || '').slice(0, 300), updated: nowStr_() };
+      upsert_(HOME_, x); saved++;
+      if (!have) cur.push(x); else Object.assign(have, x);
+    });
+    refCache__ = null;
+    return { saved: saved };
+  });
+}
+
+// ป้ายที่มาสั้นๆ สำหรับคำตอบแชต (อ่านจาก note)
+function srcLabel_(note) {
+  note = String(note || '');
+  if (/คิดจากวัตถุดิบ/.test(note)) return 'บวกจากวัตถุดิบ';
+  let m = note.match(/เมนูประจำบ้าน (\S+)/); if (m) return 'เมนูประจำบ้าน ' + m[1];
+  m = note.match(/Thai FCD (\S+)/); if (m) return 'ตาราง ' + m[1];
+  return 'AI ประมาณ';
 }

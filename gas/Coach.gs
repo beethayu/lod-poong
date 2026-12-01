@@ -220,6 +220,7 @@ function coachSend(text, images, mime, quote) {
   let refList = refCandidates_(qRef, 60);
   if (pages.length) { const seen = {}; refList.forEach(r => seen[r.code] = 1); refCandidates_('', 0).forEach(r => { if (!seen[r.code]) { seen[r.code] = 1; refList.push(r); } }); }
   const refLines = refPromptLines_(refList), unitLines = unitPromptLines_();
+  const ingLines = refPromptLines_(ingredientCandidates_(qRef, 50));   // วัตถุดิบดิบสำหรับเมนูที่ไม่มีในตาราง
 
   const prompt = `คุณคือ "โค้ชลดพุง" ผู้ช่วยลดน้ำหนักส่วนตัวของผู้ชายไทยคนหนึ่ง (คุยภาษาไทย) ตอนนี้ วัน${DOW_TH_[d.getDay()]} ${today} เวลา ${now}
 หน้าที่: (1) จดสิ่งที่ผู้ใช้บอก/ส่งรูป ลงบันทึก (2) ตอบคำถามโดยดูข้อมูลจริงด้านล่าง
@@ -244,9 +245,12 @@ ${refLines.join('\n') || '(ยังไม่มีตาราง — ref ใ�
 == หน่วยตวง (กรัม) ==
 ${unitLines.join('\n') || '(ยังไม่มี — ประมาณเอง)'}
 
+== วัตถุดิบ (Thai FCD ต่อ 100 ก. — ใช้ในช่อง ingredients เมื่อเมนูไม่มีในตาราง) ==
+${ingLines.join('\n') || '-'}
+
 ตอบเป็น JSON อย่างเดียว:
 {"reply":"ข้อความตอบ","replace_last":false,"entries":[
- {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
+ {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
  {"kind":"weight","date":"yyyy-mm-dd","weight":0,"fat_pct":null},
  {"kind":"water","date":"yyyy-mm-dd","ml":0},
  {"kind":"exercise","date":"yyyy-mm-dd","time":"HH:MM","name":"ชื่อ","minutes":0,"kcal":0},
@@ -258,6 +262,7 @@ ${unitLines.join('\n') || '(ยังไม่มี — ประมาณเ�
 - อาหาร: แยก "ข้าว/เส้น" กับ "กับข้าวแต่ละอย่าง" เป็นคนละ entry เสมอ (ข้าวราดกับข้าว 2 อย่าง = 3 entries) ยกเว้นเมนูจานเดียวที่ตารางมีทั้งจาน (เช่น ข้าวมันไก่ ก๋วยเตี๋ยว)
 - ref: เลือกรหัสจาก "ตารางอาหารอ้างอิง" ด้านล่างที่เป็นอาหารชนิดเดียวกันและวิธีปรุงใกล้กัน (แกงกะทิ↔แกงกะทิ ผัด↔ผัด ทอด↔ทอด) · ไม่มีที่ใกล้พอ ใส่ "" · ห้ามแต่งรหัสเอง · รหัสกับข้าวล้วน (ไม่มีคำว่า ข้าว/ข้าวราด) ใช้กับ entry กับข้าวเท่านั้น grams ไม่รวมข้าว · entry กับข้าว (หมูทอด ไข่เจียว ฯลฯ) ห้ามใช้รหัสที่ชื่อขึ้นต้นด้วย "ข้าว" (เช่น ข้าวหมูทอด = มีข้าวรวม) ให้ใช้รหัสเนื้อสัตว์/ไข่ปรุงสุกของชนิดนั้นแทน · ปลา/ไข่/เนื้อที่นับเป็นตัว/ฟอง/ชิ้น ให้ประมาณกรัมต่อชิ้นตามชนิดและขนาด แล้วบอกใน qty
 - grams: น้ำหนักส่วนที่กินจริง (กรัม) ใช้ "หน่วยตวง" ด้านล่างแปลง ทัพพี/ช้อน/ถ้วย/จาน · มีรูป: ประมาณจากรูปโดยเทียบขนาดจาน ช้อน มือ หรือของในรูป · conf = ความมั่นใจเรื่องปริมาณ (low ถ้าเดาจากรูปที่มองไม่ชัด/ไม่มีของเทียบ)
+- ingredients: ใส่เฉพาะเมื่อ ref ว่าง (ไม่มีเมนูนี้หรือเมนูใกล้เคียงในตารางอ้างอิง) → แตกเมนูเป็นวัตถุดิบจากรายการ "วัตถุดิบ" (ใช้รหัสวัตถุดิบดิบ) พร้อมกรัมของแต่ละอย่างในส่วนที่กินจริง (ผลรวมกรัม ≈ grams) · ผัด/ทอด/เจียว ต้องใส่น้ำมัน (${OIL_REF_.join(' หรือ ')}) ตามที่ซึมในส่วนที่กิน (ผัดผักทั่วไปราว 1 ช้อนชา = 5 ก. ต่อ 100 ก.) · ตักจากจานกลางหลายคนกิน คิดเฉพาะส่วนที่ผู้ใช้ตัก · มีรหัสวัตถุดิบไม่ครบ ใส่ [] · ระบบบวกแคลจากวัตถุดิบเองและจำเป็นเมนูประจำบ้าน
 - kcal/protein/carb/fat: ยังต้องประมาณเองเสมอ (ใช้เมื่อ ref ว่าง) ตามขนาดจานไทยทั่วไป / สินค้า 7-Eleven ใช้ค่าตามฉลากที่รู้ · ห้ามปัดเป็น 0 ถ้ากินจริง · ระบบจะคิดใหม่จากตารางเองถ้ามี ref + grams
 - meal: ดูคำว่า เช้า/เที่ยง/กลางวัน/บ่าย/เย็น/ดึก ไม่บอกให้เดาจากเวลา (ก่อน 10:30 เช้า, 10:30–14:30 กลางวัน, 17–21 เย็น, อื่น ๆ ของว่าง) · กาแฟ/ขนมระหว่างมื้อ = snack
 - วันที่: "เมื่อวาน" = ${addDays_(today, -1)} · "เมื่อวานซืน" = ${addDays_(today, -2)} · ไม่บอก = ${today} · time ไม่รู้ใส่ ""
@@ -328,8 +333,20 @@ reply:
         if (!o.time) o.time = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[o.meal] || '12:00';
         if (o.kind === 'food') {
           // มี ref ในตาราง + grams → คิดสารอาหารจาก Thai FCD แทนตัวเลขที่ AI เดา · หมายเหตุบอกที่มาให้ผู้ใช้เห็น
-          const src = applyRef_(o), conf = { low: 'ปริมาณไม่แน่ใจ', mid: '', high: '' }[String(o.conf || '').toLowerCase()] || '';
+          let src = applyRef_(o);
+          const conf = { low: 'ปริมาณไม่แน่ใจ', mid: '', high: '' }[String(o.conf || '').toLowerCase()] || '';
+          // ไม่มีในตาราง → บวกจากวัตถุดิบ Thai FCD แล้วจำเป็นเมนูประจำบ้าน (ครั้งหน้าได้ค่าเดิม)
+          let ing = null;
+          if (/^AI ประมาณ/.test(src)) { ing = applyIngredients_(o); if (ing) src = ing.note; }
           o.note = [o.note, src, conf].filter(Boolean).join(' · ');
+          const clean = cleanLog_(o);   // ผ่านการตรวจก่อน แล้วค่อยจำเมนูบ้าน (กันเขียนชีตค้างถ้ารายการไม่ลง Log)
+          // จำเป็นเมนูบ้านเฉพาะเมื่อมั่นใจพอ (ไม่ใช่ low) และมีวัตถุดิบ ≥ 2 อย่าง
+          if (ing && String(o.conf || '').toLowerCase() !== 'low' && o.ingredients.length >= 2) {
+            let code = ''; try { code = saveHouse_(o.name, ing); } catch (err) {}   // จำเมนูบ้านไม่ได้ ไม่ทำให้รายการหลุด
+            if (code) clean.note = String(clean.note + ` · บันทึกเป็นเมนูประจำบ้าน ${code}`).slice(0, 300);
+          }
+          entries.push(clean);
+          return;
         }
         entries.push(cleanLog_(o));
       } catch (err) { dropped++; }
@@ -347,7 +364,7 @@ reply:
     let reply = String(data.reply || 'จดแล้ว').trim();
     // รายการอาหารที่จด + แคลที่ระบบคิด + ที่มา (ตาราง/AI) — ตัวเลขชุดเดียวกับในไดอารี่
     const foods = entries.filter(e => e.kind === 'food');
-    if (foods.length) reply += '\n\n' + foods.map(e => `• ${e.name}${e.qty ? ' ' + e.qty : ''} — ${Number(e.kcal).toLocaleString('en-US')} แคล (${/Thai FCD/.test(e.note) ? 'ตาราง ' + (e.note.match(/Thai FCD (\S+)/) || [])[1] : 'AI ประมาณ'})`).join('\n') +
+    if (foods.length) reply += '\n\n' + foods.map(e => `• ${e.name}${e.qty ? ' ' + e.qty : ''} — ${Number(e.kcal).toLocaleString('en-US')} แคล (${srcLabel_(e.note)})`).join('\n') +
       (foods.length > 1 ? `\nรวม ${foods.reduce((a, e) => a + Number(e.kcal || 0), 0).toLocaleString('en-US')} แคล` : '');
     // รายการที่ AI ส่งมาแต่ข้อมูลไม่ครบ/ผิดช่วง → บอกผู้ใช้ตรง ๆ ไม่ให้เข้าใจว่าจดแล้ว
     if (dropped) reply += `\n\n⚠️ มี ${dropped} รายการที่จดไม่ได้ (ข้อมูลไม่ครบหรือค่าผิดช่วง) ลองพิมพ์ใหม่ให้ชัดขึ้น หรือเพิ่มเองที่ปุ่ม +` + (keptOld ? ' (ยังเก็บรายการเดิมไว้ ไม่ได้แก้)' : '');
@@ -461,17 +478,20 @@ function getPhoto(id, page) {
 function estimateFood(name, qty) {
   name = String(name || '').trim().slice(0, 200); qty = String(qty || '').trim().slice(0, 60);
   if (!name) throw new Error('ใส่ชื่ออาหารก่อน');
-  const refLines = refPromptLines_(refCandidates_(name, 30)), unitLines = unitPromptLines_();
+  const refLines = refPromptLines_(refCandidates_(name, 30)), unitLines = unitPromptLines_(), ingLines = refPromptLines_(ingredientCandidates_(name, 40));
   const prompt = `ประมาณพลังงานและสารอาหารของอาหารนี้ ตามขนาดที่คนไทยกินทั่วไป (ร้านอาหารไทย/ร้านตามสั่ง/7-Eleven ใช้ค่าตามฉลากที่รู้)
 อาหาร: ${name}
 ปริมาณ: ${qty || '1 ที่ (ขนาดปกติ)'}
 ตารางอ้างอิง (Thai FCD ต่อ 100 ก.):
 ${refLines.join('\n') || '-'}
 หน่วยตวง: ${unitLines.join(' · ') || '-'}
-ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","grams":0,"ref":"รหัสในตารางที่เป็นอาหารชนิดเดียวกัน หรือ \\"\\"","kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
-grams = น้ำหนักส่วนที่กิน (ใช้หน่วยตวงแปลง) · protein/carb/fat เป็นกรัม ตัวเลขเต็ม · ห้ามแต่งรหัส ref เอง · ถ้าอาหารนี้มีข้าวรวมอยู่ (เช่น กะเพราไก่ 1 จาน = ข้าวราด) ห้ามใช้รหัสกับข้าวล้วน ใช้รหัสข้าวราดที่ตรง หรือ ref ""`;
+วัตถุดิบ (Thai FCD ต่อ 100 ก. — ใช้เมื่อ ref ว่าง):
+${ingLines.join('\n') || '-'}
+ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","grams":0,"ref":"รหัสในตารางที่เป็นอาหารชนิดเดียวกัน หรือ \\"\\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
+grams = น้ำหนักส่วนที่กิน (ใช้หน่วยตวงแปลง) · protein/carb/fat เป็นกรัม ตัวเลขเต็ม · ห้ามแต่งรหัส ref เอง · ถ้าอาหารนี้มีข้าวรวมอยู่ (เช่น กะเพราไก่ 1 จาน = ข้าวราด) ห้ามใช้รหัสกับข้าวล้วน ใช้รหัสข้าวราดที่ตรง หรือ ref "" · ref ว่าง = แตกเป็น ingredients (รหัสวัตถุดิบดิบ + กรัมในส่วนที่กิน ผัด/ทอดใส่น้ำมัน ${OIL_REF_.join('/')})`;
   const d = aiJson_(geminiCall_([{ text: prompt }], true));
-  const src = applyRef_(d);   // มี ref + grams → แคล/สารอาหารจากตาราง
+  let src = applyRef_(d);   // มี ref + grams → แคล/สารอาหารจากตาราง
+  if (/^AI ประมาณ/.test(src)) { const ing = applyIngredients_(d); if (ing) src = ing.note; }   // ไม่บันทึกเมนูบ้านจากปุ่มประมาณ (ยังไม่ได้จด)
   return { qty: String(d.qty || qty || ''), kcal: Math.round(num_(d.kcal)), protein: Math.round(num_(d.protein)),
     carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: [String(d.note || '').slice(0, 60), src].filter(Boolean).join(' · ').slice(0, 120) };
 }
