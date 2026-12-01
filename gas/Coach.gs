@@ -210,7 +210,8 @@ function coachSend(text, images, mime, quote) {
 
   // ข้อความก่อนหน้า (บริบท) + รายการที่จดจากข้อความล่าสุด (เผื่อผู้ใช้แก้)
   const hist = chat.filter(c => !isTrue_(c.undone)).slice(-16)
-    .map(c => (c.role === 'user' ? 'ผู้ใช้' : 'โค้ช') + ` (${String(c.at).slice(5, 16)}): ` + String(c.text).slice(0, 400) + (c.photo_id && c.role === 'user' ? ' [แนบรูป]' : ''));
+    .map(c => { const t = String(c.text), q = c.role === 'model' ? (t.match(/\n❓ [^\n]*$/) || [''])[0] : '';   // คำถามกลับอยู่ท้ายสุด ตัดแล้วต้องยังเห็น
+      return (c.role === 'user' ? 'ผู้ใช้' : 'โค้ช') + ` (${String(c.at).slice(5, 16)}): ` + (t.length > 400 && q ? t.slice(0, 400) + ' …' + q : t.slice(0, 400)) + (c.photo_id && c.role === 'user' ? ' [แนบรูป]' : ''); });
   const lastUser = chat.filter(c => c.role === 'user' && !isTrue_(c.undone)).pop();
   const lastEntries = lastUser ? log.filter(l => l.msg_id === lastUser.msg_id) : [];
   const d = new Date(today + 'T12:00:00+07:00');
@@ -235,7 +236,7 @@ ${ctx.text}
 ${hist.join('\n') || '-'}
 
 == รายการที่จดจากข้อความล่าสุดของผู้ใช้ ==
-${lastEntries.map(l => `- ${l.kind} ${l.date} ${l.name || ''} ${l.qty || ''} ${l.kcal || l.ml || l.weight || ''}`).join('\n') || '-'}
+${lastEntries.map(l => `- ${l.kind} ${l.date} ${l.kind === 'food' ? (l.meal || '') + ' ' : ''}${l.name || ''} ${l.qty || ''} ${l.kcal || l.ml || l.weight || ''}`).join('\n') || '-'}
 
 == ข้อความใหม่ของผู้ใช้ ==
 ${text || '(ส่งรูปอย่างเดียว)'}${pages.length ? `\n[แนบรูป ${pages.length} รูป]` : ''}
@@ -253,7 +254,7 @@ ${prodLines.join('\n') || '-'}
 ${ingLines.join('\n') || '-'}
 
 ตอบเป็น JSON อย่างเดียว:
-{"reply":"ข้อความตอบ","replace_last":false,"entries":[
+{"reply":"ข้อความตอบ","ask":"คำถามกลับ 1 ข้อ หรือ \"\"","replace_last":false,"entries":[
  {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"packaged":false,"brand":"","product":"","barcode":"","servings":1,"label":{"kcal":0,"protein":0,"fat":0,"carb":0,"serving_g":0,"per":"serving|100g"},"conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
  {"kind":"weight","date":"yyyy-mm-dd","weight":0,"fat_pct":null},
  {"kind":"water","date":"yyyy-mm-dd","ml":0},
@@ -276,6 +277,9 @@ ${ingLines.join('\n') || '-'}
 - น้ำหนัก: fat_pct ใส่ถ้าบอก ไม่งั้น null
 - ท่าเวท/บอดี้เวทที่บอกเซ็ต/ครั้ง (เช่น "วิดพื้นครบ 4 เซ็ต", "สควอท 3x12 ดัมเบล 8") → kind "workout" 1 entry ต่อท่า, sets ตามจำนวนเซ็ต (ไม่บอกครั้ง ใช้ช่วงในแผน) · ชื่อท่าใช้ชื่อในแผนถ้าตรง: ${(ctx.planNames || []).join(', ') || '-'}
 - คำถามเรื่องฝึก: ตอบจากอุปกรณ์/แผน/ประวัติฝึกด้านบน · เน้นท่าไม่กระแทกเข่า · เจ็บ/ปวดผิดปกติ → หยุดท่านั้น หาหมอ
+- ask (ถามกลับ): ถ้าชนิดหรือขนาดของอาหารไม่ชัด และทำให้แคลต่างกันได้เกิน ~100 แคล (ผลไม้ ผัก ลูกชิ้น ของแคลน้อย ไม่ต้องถาม) (เช่น "ปลาทอด 4 ตัว" ไม่บอกชนิด/ขนาด, "หมูทอด" ไม่รู้ว่าติดมัน/แดดเดียว, "ขนม 1 ชิ้น", ชิ้น/ตัว/ลูกที่ไม่รู้ขนาด) → ยังจดตามที่น่าจะเป็นที่สุด conf "low" แล้วถาม 1 คำถามสั้น ๆ ในช่อง ask พร้อมตัวเลือก (เช่น "ปลาอะไรครับ ทู/สลิด/นิล · ตัวเล็กหรือใหญ่") · ถามเฉพาะรายการที่สำคัญที่สุดรายการเดียว · ชัดพอแล้ว/แค่ถาม/รูปเห็นชัด ask = "" · ห้ามถามซ้ำเรื่องที่ผู้ใช้เคยตอบในบทสนทนาก่อนหน้า
+· ห้ามพิมพ์คำถามซ้ำใน reply (ใส่ในช่อง ask อย่างเดียว)
+- ผู้ใช้ตอบคำถามกลับ (เช่น "ปลาสลิดตัวเล็ก") → replace_last = true และใส่ entries ครบทุกรายการของข้อความก่อน (รายการที่ไม่ได้แก้ คงชื่อ/ปริมาณ/มื้อ/วันที่เดิม) · รอบนี้ ask = ""
 - replace_last = true ใช้เฉพาะเมื่อผู้ใช้แก้ของข้อความก่อนหน้าชัด ๆ · มื้อใหม่/อาหารคนละมื้อ/ส่งข้อความเดิมซ้ำ = false เสมอ (ข้อความเดิมซ้ำ entries = [])
 - ถ้าผู้ใช้แก้รายการที่เพิ่งจด (เช่น "ไม่ใช่ 2 จาน 1 จาน", "ผิด ลบ") → replace_last = true แล้วใส่ entries ชุดใหม่ที่ถูกต้องทั้งหมดของข้อความนั้น (ลบทิ้งอย่างเดียว entries = [])
 reply:
@@ -367,8 +371,33 @@ reply:
     let keptOld = false;
     if (data.replace_last && (data.entries || []).length && !entries.length) { data.replace_last = false; keptOld = true; }
     if (data.replace_last && lastUser) {
-      replaced = deleteWhere_(SH_.LOG, l => l.msg_id === lastUser.msg_id);
-      deleteWhere_(SH_.SETS, x => x.msg_id === lastUser.msg_id);
+      // ตอบคำถามกลับแล้ว AI ส่งมาไม่ครบ (เช่น ส่งแค่ปลา) → แทนที่เฉพาะรายการชื่อใกล้กัน ที่เหลือเก็บไว้ (กันกับข้าวอื่นหาย)
+      // ไม่ใช้ "ผิด" ตัดสิน: คนตอบคำถามกลับมักพิมพ์ "ผิด เป็นปลาสลิด" (ถ้าลบทั้งชุด กับข้าวอื่นหาย) · คำที่บอกว่าเหลือน้อยลงจริง = ลบทั้งชุดแบบเดิม
+      const partial = entries.length && entries.length < lastEntries.length && entries.every(e => e.kind === 'food') &&
+        !/ลบ|ยกเลิก|ไม่ได้กิน|ไม่ได้ทำ|แค่|อย่างเดียว|ไม่มี|ไม่เอา/.test(text);
+      if (partial) {
+        // จับคู่ 1 ต่อ 1 (รายการใหม่ 1 ตัวแทนของเดิมได้ตัวเดียว ตัวที่ชื่อใกล้สุด) · ชื่อสั้น < 3 ตัว ใช้ "มีคำอยู่ในกัน"
+        const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+        const sim1 = (a, b) => { const x = Object.keys(tri_(a)), y = tri_(b); return x.length ? x.filter(k => y[k]).length / x.length : 0; };
+        const sim = (a, b) => { a = norm(a); b = norm(b); if (!a || !b) return 0;
+          if (a.length < 3 || b.length < 3) return (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) ? 1 : 0;
+          return Math.max(sim1(a, b), sim1(b, a)); };
+        const olds = lastEntries.filter(l => l.kind === 'food'), used = {}, ids = [], miss = [];
+        entries.forEach(e => {
+          let best = null, bestS = 0.34;
+          olds.forEach(l => { if (used[l.log_id]) return; const s = sim(l.name, e.name); if (s >= bestS) { bestS = s; best = l; } });
+          if (best) { used[best.log_id] = 1; ids.push(best.log_id); } else miss.push(e);
+        });
+        // ชื่อเปลี่ยนจนจับคู่ไม่ได้ (หมูทอด → หมูแดดเดียว) → แทนรายการ "ปริมาณไม่แน่ใจ" ที่เหลืออยู่ตัวเดียว (ตัวที่โค้ชถามกลับ)
+        if (miss.length === 1) {
+          const low = olds.filter(l => !used[l.log_id] && /ปริมาณไม่แน่ใจ/.test(l.note || ''));
+          if (low.length === 1) ids.push(low[0].log_id);
+        }
+        replaced = ids.length ? deleteWhere_(SH_.LOG, l => ids.indexOf(l.log_id) >= 0) : 0;
+      } else {
+        replaced = deleteWhere_(SH_.LOG, l => l.msg_id === lastUser.msg_id);
+        deleteWhere_(SH_.SETS, x => x.msg_id === lastUser.msg_id);
+      }
     }
     appendMany_(SH_.SETS, wSets.filter(x => x.reps > 0));
     appendMany_(SH_.LOG, entries);
@@ -386,6 +415,10 @@ reply:
         (c2.left >= 0 ? 'เหลือกินได้ ' + c2.left.toLocaleString('en-US') : 'เกินแล้ว ' + (-c2.left).toLocaleString('en-US')) + ' แคล · ' +
         (c2.pLeft > 0 ? 'โปรตีนขาดอีก ' + c2.pLeft + ' ก.' : 'โปรตีนครบแล้ว');
     }
+    // ถามกลับเมื่อชนิด/ขนาดไม่ชัด (ต่อท้ายสุดให้เห็นชัด · ตอบมาแล้วระบบแก้รายการเดิมให้)
+    const ask = String(data.ask || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    // ถามเฉพาะเมื่อมีรายการที่ไม่แน่ใจจริง และไม่ใช่รอบที่ผู้ใช้กำลังตอบ/แก้ (กันถามต่อเป็นทอด ๆ)
+    if (ask && foods.length && !data.replace_last && foods.some(e => /ปริมาณไม่แน่ใจ/.test(e.note || ''))) reply += '\n\n❓ ' + ask;
     const at = nowStr_();
     appendMany_(SH_.CHAT, [
       { msg_id: msgId, at: at, role: 'user', text: text, photo_id: photoIds, log_ids: '', undone: '' },
