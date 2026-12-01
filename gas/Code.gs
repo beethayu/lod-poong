@@ -216,6 +216,7 @@ function getAll() {
   return {
     today: t,
     now: nowTime_(),
+    gh_sync: !!PropertiesService.getScriptProperties().getProperty('GH_TOKEN'),   // ปุ่ม ↻ ซิงก์ Garmin โชว์เมื่อตั้ง token แล้ว
     version: APP_VERSION,
     settings: settings_(),
     log: rows_(SH_.LOG).filter(l => String(l.date) >= from),

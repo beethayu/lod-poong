@@ -1007,19 +1007,42 @@ function readiness(d) {
   }[lv];
   return { lv, head, cause, act, tip: cause ? cause + ' · ' + act : act, why, bb, rhr, base, diff, sl };
 }
+// ===== ปุ่ม ↻ ซิงก์ Garmin ตอนนี้: เซิร์ฟเวอร์สั่ง GitHub Actions รัน แล้วแอปรอจนข้อมูลชุดใหม่เข้า (ราว 1–2 นาที) =====
+let gmSyncing = 0;
+function gmBtn() {
+  if (!D || !D.gh_sync) return '';   // ยังไม่ได้ตั้ง token GitHub = ไม่โชว์ปุ่ม (รอบอัตโนมัติ 3 รอบยังทำงาน)
+  return `<button class="btn sm" style="margin-top:6px;min-height:36px" ${gmSyncing ? 'disabled' : ''} onclick="event.stopPropagation();gmSyncNow()">${gmSyncing ? '<span class="spin sm"></span> กำลังซิงก์' : '↻ ซิงก์'}</button>`;
+}
+function gmSyncNow() {
+  if (gmSyncing) return toast('กำลังซิงก์อยู่ รอสักครู่');
+  gmSyncing = Date.now(); keepScroll();   // วาดทันที ให้ปุ่มหมุนตอนแตะ (อยู่หน้าวันนี้ ไม่ใช่ฟอร์ม)
+  const done = (d, msg) => { gmSyncing = 0; if (d) setData(d, true); renderSoon(); toast(msg); };   // soft: ไม่วาดทับฟอร์มที่กรอกค้าง
+  api('garminSyncNow').then(r => {
+    if (!r.started) { gmSyncing = 0; renderSoon(); return toast('เพิ่งซิงก์ไป กดใหม่ได้ในอีก ' + r.wait + ' นาที'); }
+    toast('สั่งซิงก์แล้ว รอราว 1–2 นาที (ใช้แอปต่อได้)');
+    const t0 = Date.now();
+    const poll = () => api('getAll').then(d => {
+      const g = (d.settings || {}).gm_last;
+      if (g && g.at && g.at !== r.since) return done(d, '⌚ ได้ข้อมูล Garmin ล่าสุดแล้ว');
+      if (Date.now() - t0 > 5 * 60e3) return done(d, 'ข้อมูลยังไม่เข้า (GitHub อาจคิวยาว) ลองดูอีกครั้งในไม่กี่นาที');
+      setTimeout(poll, 15000);
+    }).catch(() => { if (Date.now() - t0 > 5 * 60e3) done(null, 'เชื่อมต่อไม่ได้ ลองใหม่'); else setTimeout(poll, 15000); });
+    setTimeout(poll, 40000);   // รันจริงใช้ ~40–90 วิ (ติดตั้ง + ล็อกอิน Garmin)
+  }).catch(e => done(null, e.message));
+}
 function bodyCardToday(td) {
   if (!hasGarmin()) return '';
   const x = dailyOf(td), y = dailyOf(addDays(td, -1)), r = readiness(td);
   if (!x || !x.garmin_at) {
     const last = (D.daily || []).filter(z => z.garmin_at).sort((a, b) => a.date < b.date ? -1 : 1).pop();
-    return `<div class="bodyc"><div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">ยังไม่มีข้อมูล Garmin วันนี้</div><div class="t2">ดึงเอง 07:17 · 12:17 · 16:47${last ? ' · ล่าสุด ' + esc(String(last.garmin_at).slice(5).replace('-', '/')) : ''}</div></div></div></div>`;
+    return `<div class="bodyc"><div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">ยังไม่มีข้อมูล Garmin วันนี้</div><div class="t2">ดึงเอง 07:17 · 12:17 · 16:47${last ? ' · ล่าสุด ' + esc(String(last.garmin_at).slice(5).replace('-', '/')) : ''}</div></div>${gmBtn()}</div></div>`;
   }
   const bb = bbWake(td), col = bb == null ? '#C9CDC5' : bb >= 60 ? '#1E7B4D' : bb >= 30 ? '#C98A00' : '#5A5FD0';
   const bbTxt = bb == null ? '' : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
   const yh = gv(y, 'bb_high'), yl = gv(y, 'bb_low');
   const ring = bb == null ? '' : `<div class="bbrow"><div class="bbring" style="background:conic-gradient(${col} 0 ${bb}%,#EEF0EC ${bb}% 100%)"><div><b>${bb}</b><small>ตอนตื่น</small></div></div>
       <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${(n => n ? `<div class="t2">ตอนนี้ <b style="color:${n.v > 50 ? '#1E7B4D' : n.v > 25 ? '#C98A00' : '#B3261E'}">${n.v}</b>${n.at ? ' · ' + esc(n.at) : ''}</div>` : '')(bbNow(td))}${yh != null ? `<div class="t2">เมื่อวาน สูงสุด ${yh}${yl != null ? ' · ต่ำสุด ' + yl : ''}</div>` : ''}</div>
-      <div class="gsrc">Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}</div></div>`;
+      <div class="gsrc">Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}${gmBtn()}</div></div>`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
   if (sl) {

@@ -45,3 +45,30 @@ function importGarmin(p) {
     return { ok: true, days: nd, acts: lines.length, added: no.added };
   });
 }
+
+// ===== ปุ่ม "↻ ซิงก์" ในแอป: สั่ง GitHub Actions (garmin-sync.yml) รันทันที ดึงวันนี้ทุกค่าพร้อมกัน =====
+// token GitHub แบบ fine-grained (เฉพาะ repo lod-poong · Actions: Read and write) เก็บใน Script Properties GH_TOKEN
+// ตั้งด้วย setGhToken (Lead-Claude เรียกผ่าน API ด้วยรหัสแอป · ไม่เก็บใน repo) · กดซ้ำได้ทุก 5 นาที กัน Garmin บล็อก (429)
+function setGhToken(t) {
+  t = String(t || '').trim();
+  if (t && !/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) throw new Error('รูปแบบ token GitHub ไม่ถูกต้อง');
+  const p = PropertiesService.getScriptProperties();
+  if (t) p.setProperty('GH_TOKEN', t); else p.deleteProperty('GH_TOKEN');
+  return { ok: true, set: !!t };
+}
+function garminSyncNow() {
+  const p = PropertiesService.getScriptProperties(), tok = p.getProperty('GH_TOKEN');
+  if (!tok) throw new Error('ปุ่มซิงก์ยังไม่พร้อม (ยังไม่ได้ตั้ง token GitHub) · รอบอัตโนมัติ 07:17 · 12:17 · 16:47 ยังทำงาน');
+  const since = (settings_().gm_last || {}).at || '';
+  const last = Number(p.getProperty('GH_SYNC_AT') || 0), gap = 5 * 60000;
+  if (Date.now() - last < gap) return { started: false, wait: Math.ceil((gap - (Date.now() - last)) / 60000), since: since };
+  const r = UrlFetchApp.fetch('https://api.github.com/repos/beethayu/lod-poong/actions/workflows/garmin-sync.yml/dispatches', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    payload: JSON.stringify({ ref: 'main', inputs: { days: '1' } })
+  });
+  const code = r.getResponseCode();
+  if (code !== 204) throw new Error('สั่งซิงก์ไม่สำเร็จ (GitHub ' + code + (code === 401 || code === 403 ? ' · token หมดอายุหรือสิทธิ์ไม่พอ' : '') + ')');
+  p.setProperty('GH_SYNC_AT', String(Date.now()));
+  return { started: true, since: since };
+}

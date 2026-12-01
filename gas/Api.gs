@@ -9,7 +9,7 @@ const APP_VERSION = '1.0';
 const API_ALLOW_ = [
   'initSetup', 'getAll', 'saveSettings', 'saveLog', 'deleteLog', 'saveWorkout', 'setGeminiKey', 'changeApiKey',
   'coachSend', 'coachUndo', 'clearChat', 'getTip', 'getPhoto', 'estimateFood', 'savePhoto', 'deletePhoto', 'aiPlan', 'comparePhotos',
-  'savePushSub', 'pushInfo', 'pushStatus', 'pushMark', 'pushGone',
+  'savePushSub', 'pushInfo', 'pushStatus', 'pushMark', 'pushGone', 'garminSyncNow', 'setGhToken',
   'garminTokens', 'importGarmin', 'importHealth',
   'saveFoodRef',   // โหลดตารางอาหารอ้างอิง (Thai FCD) เข้าชีตส่วนตัว — Lead-Claude เรียกผ่าน API
   'saveHouseMenu', // โหลดสูตรเมนูประจำบ้าน (คำนวณจากวัตถุดิบ Thai FCD)
