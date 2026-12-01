@@ -3879,7 +3879,8 @@ function checkUpdate(manual) {
     const m = /const APP_BUILD = '([^']+)'/.exec(t || '');
     if (!m || m[1] === '__BUILD__') { if (manual) toast('เช็กไม่สำเร็จ ลองใหม่'); return; }
     if (m[1] === APP_BUILD) { if (manual) toast('✅ เป็นเวอร์ชันล่าสุดแล้ว · ' + buildTxt(APP_BUILD)); return; }
-    updNew = m[1]; updGo(manual === true);
+    // ไม่โหลดหน้าใหม่เองระหว่างใช้ (เดิมโหลดเอง 3 วิหลังเปิด → จอขาวหลายวิ แตะอะไรไม่ได้ · ผู้ใช้ 1 ธ.ค.) → ขึ้นแถบให้แตะเอง
+    updNew = m[1]; if (manual === true) updGo(true); else updBar(true);
   }).catch(() => { if (manual) toast('เชื่อมต่อไม่ได้ ตรวจสอบเน็ต'); });
 }
 // หลังโหลดเวอร์ชันใหม่: แจ้ง + ลบ ?v= ออกจากลิงก์
