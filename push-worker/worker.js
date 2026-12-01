@@ -138,7 +138,7 @@ async function runSlot(at, dow, env, dry) {
   if (!(await gasCall(env, 'pushMark', [st.today + ' ' + at]))) return { ok: true, at, sent: false, why: 'duplicate-run' };
   const r = await sendTo(st.sub, n, env);
   if (r.gone) await gasCall(env, 'pushGone', [st.sub.endpoint]);
-  return Object.assign({ at }, r);
+  return Object.assign({ at, title: n.title, tag: n.tag }, r);   // log หัวข้อที่ส่ง (ไม่มีข้อมูลลับ) ไว้ตรวจย้อนหลัง
 }
 
 // ---------- คุยกับ Apps Script ----------
