@@ -90,6 +90,11 @@ def day_data(api, d):
     o["bb_high"] = num(s.get("bodyBatteryHighestValue"))
     o["bb_low"] = num(s.get("bodyBatteryLowestValue"))
     o["bb_wake"] = num(s.get("bodyBatteryAtWakeTime"))
+    # ค่าล่าสุด ณ เวลาซิงก์ (เฉพาะวันนี้) — ใช้ตัดสินฝึกบ่าย/เย็น เพราะแบตร่วงระหว่างวันได้มาก (1 ธ.ค.: ตื่น 71 → เย็น 21)
+    if d == datetime.now(TZ).date().isoformat():
+        o["bb_now"] = num(s.get("bodyBatteryMostRecentValue"))
+        if o["bb_now"] is not None:
+            o["bb_now_at"] = datetime.now(TZ).strftime("%H:%M")
     st = num(s.get("averageStressLevel"))
     o["stress"] = st if st is not None and st >= 0 else None   # -1/-2 = ไม่มีข้อมูล
     sm = num(s.get("maxStressLevel"))

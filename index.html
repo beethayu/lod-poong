@@ -959,6 +959,8 @@ const gv = (x, k) => x && x[k] !== '' && x[k] != null && isFinite(Number(x[k])) 
 const hasGarmin = () => (D.daily || []).some(x => x.garmin_at);
 const hmClock = m => Math.floor(m / 60) + ':' + String(Math.round(m % 60)).padStart(2, '0');
 // Body Battery ตอนตื่น (Instinct 1 บางวันไม่มี → ใช้ค่าสูงสุดของวันนี้ ณ ตอนดึงเช้า ซึ่งใกล้ค่าตอนตื่น)
+// Body Battery ล่าสุดของวันนี้ (ซิงก์รอบ 12:17 / 16:47) · วันอื่นหรือยังไม่มี = null
+function bbNow(d) { if (d !== todayIso()) return null; const x = dailyOf(d), v = gv(x, 'bb_now'); return v == null ? null : { v: v, at: String((x && x.bb_now_at) || '').slice(0, 5) }; }
 function bbWake(d) { const x = dailyOf(d); return gv(x, 'bb_wake') ?? (d === todayIso() ? gv(x, 'bb_high') : null); }
 // ค่าปกติชีพจรขณะพัก — ใช้มัธยฐาน 2 สัปดาห์ (rhrMedian) ให้ทุกการ์ดเลขเดียวกัน · ข้อมูลน้อยใช้เฉลี่ย 7 วันก่อนหน้า
 function rhrBase(d) { const m = rhrMedian(d); return m != null ? m : rhrBase7(d); }
@@ -979,21 +981,25 @@ function readiness(d) {
   const diff = rhr && base ? Math.round(rhr - base) : null;
   if (bb == null && diff == null) return null;
   if (rhrAlert(d)) return { lv: 'rest', head: 'วันนี้พักดีกว่า', tip: 'ชีพจรพักสูงกว่าปกติ 3 วันติด ร่างกายอาจล้าสะสมหรือกำลังจะป่วย เดินเบา ๆ พอ', why: ['ชีพจรพัก ' + rhr + ' (ปกติ ' + rhrAlert(d).base + ')'], bb, rhr, base, diff, sl };
-  const why = [];
+  const why = [], nw = bbNow(d), now = nw ? nw.v : null;
   if (bb != null) why.push('Body Battery ตอนตื่น ' + bb);
+  if (now != null) why.push('Body Battery ตอนนี้ ' + now + (nw.at ? ' (' + nw.at + ')' : ''));
   if (rhr) why.push('ชีพจรพัก ' + rhr + (diff != null ? (diff >= 5 ? ' (สูงกว่าปกติ +' + diff + ')' : ' (ปกติ)') : ''));
   if (sl) why.push('นอน ' + sleepTxt(sl));
+  // แบตระหว่างวัน (เกณฑ์ Garmin: 0–25 ต่ำมาก ควรพัก · 26–50 ต่ำ–ปานกลาง) — ตอนตื่นดีแต่ร่วงหนักระหว่างวัน = ลดระดับตาม
+  const nowLow = now != null && now <= 25, nowMid = now != null && now <= 50;
   let lv = 'ok';
-  if ((bb != null && bb < 30) || (diff != null && diff >= 8)) lv = 'rest';
-  else if ((bb != null && bb < 60) || (diff != null && diff >= 5) || (sl && sl < 360)) lv = 'light';
+  if ((bb != null && bb < 30) || (diff != null && diff >= 8) || nowLow) lv = 'rest';
+  else if ((bb != null && bb < 60) || (diff != null && diff >= 5) || (sl && sl < 360) || nowMid) lv = 'light';
   const head = { ok: 'พร้อมฝึกตามแผน', light: 'วันนี้ฝึกเบาลง', rest: 'วันนี้พักดีกว่า' }[lv];
   // สาเหตุที่ดึงระดับลง — บอกตรง ๆ ทั้งสองฝั่ง ไม่ให้วง BB บอกดีแต่กล่องล่างบอกไม่ดี (ผู้ใช้: การ์ดเดียวห้ามพูดขัดกัน)
   const slShort = !!(sl && sl < 360), rhrHi = diff != null && diff >= 5;
   const low = [];
+  if (nowMid) low.push('แบตตอนนี้เหลือ ' + now);
   if (bb != null && bb < 60) low.push('แบตตอนตื่นแค่ ' + bb);
   if (slShort) low.push('นอนแค่ ' + sleepTxt(sl));
   if (rhrHi) low.push('ชีพจรพักสูงกว่าปกติ +' + diff);
-  const cause = lv === 'ok' ? '' : (bb != null && bb >= 60 ? 'แบตฟื้นดี (' + bb + ') แต่' + low.join(' และ ') : low.join(' · '));
+  const cause = lv === 'ok' ? '' : (bb != null && bb >= 60 ? 'แบตตอนตื่นดี (' + bb + ') แต่' + low.join(' และ ') : low.join(' · '));
   const act = {
     ok: sl && sl >= 420 ? 'นอนพอ ฟื้นตัวดี วันนี้ฝึกตามแผนได้เลย' : 'ร่างกายฟื้นตัวดี วันนี้ฝึกตามแผนได้เลย',
     light: 'ลดลงท่าละ 1 เซ็ต น้ำหนักเท่าเดิม' + (slShort ? ' · ระวังหิวง่ายวันนี้' : ''),
@@ -1006,13 +1012,13 @@ function bodyCardToday(td) {
   const x = dailyOf(td), y = dailyOf(addDays(td, -1)), r = readiness(td);
   if (!x || !x.garmin_at) {
     const last = (D.daily || []).filter(z => z.garmin_at).sort((a, b) => a.date < b.date ? -1 : 1).pop();
-    return `<div class="bodyc"><div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">ยังไม่มีข้อมูล Garmin วันนี้</div><div class="t2">ดึงเองทุกเช้า 07:17${last ? ' · ล่าสุด ' + esc(String(last.garmin_at).slice(5).replace('-', '/')) : ''}</div></div></div></div>`;
+    return `<div class="bodyc"><div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">ยังไม่มีข้อมูล Garmin วันนี้</div><div class="t2">ดึงเอง 07:17 · 12:17 · 16:47${last ? ' · ล่าสุด ' + esc(String(last.garmin_at).slice(5).replace('-', '/')) : ''}</div></div></div></div>`;
   }
   const bb = bbWake(td), col = bb == null ? '#C9CDC5' : bb >= 60 ? '#1E7B4D' : bb >= 30 ? '#C98A00' : '#5A5FD0';
   const bbTxt = bb == null ? '' : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
   const yh = gv(y, 'bb_high'), yl = gv(y, 'bb_low');
   const ring = bb == null ? '' : `<div class="bbrow"><div class="bbring" style="background:conic-gradient(${col} 0 ${bb}%,#EEF0EC ${bb}% 100%)"><div><b>${bb}</b><small>ตอนตื่น</small></div></div>
-      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${yh != null ? `<div class="t2">เมื่อวาน สูงสุด ${yh}${yl != null ? ' · ต่ำสุด ' + yl : ''}</div>` : ''}</div>
+      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${(n => n ? `<div class="t2">ตอนนี้ <b style="color:${n.v > 50 ? '#1E7B4D' : n.v > 25 ? '#C98A00' : '#B3261E'}">${n.v}</b>${n.at ? ' · ' + esc(n.at) : ''}</div>` : '')(bbNow(td))}${yh != null ? `<div class="t2">เมื่อวาน สูงสุด ${yh}${yl != null ? ' · ต่ำสุด ' + yl : ''}</div>` : ''}</div>
       <div class="gsrc">Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}</div></div>`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
@@ -3515,7 +3521,7 @@ function setHtml() {
       <div class="flbl" style="margin-top:22px">อื่น ๆ</div>
       <div class="card">
         <button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">ทางลัด Apple Health</div><div class="t2">น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา</div></div><span>›</span></button>
-        ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองทุกเช้า 07:17 (GitHub Actions) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}
+        ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองวันละ 3 รอบ 07:17 · 12:17 · 16:47 (GitHub Actions อาจช้า 30–60 นาที) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}
         <button class="row" onclick="openGemini()"><div class="ico">✨</div><div class="grow"><div class="t1">รหัส Gemini</div><div class="t2">${D.gemini ? 'ใส่แล้ว' : 'ยังไม่ได้ใส่ — โค้ชยังใช้ไม่ได้'}</div></div><span>›</span></button>
         <button class="row" onclick="openChangeKey()"><div class="ico">🔑</div><div class="grow"><div class="t1">เปลี่ยนรหัสเข้าแอป</div>${D.weakKey ? `<div class="t2" style="color:#C0392B">⚠️ รหัสสั้นกว่า ${KEY_MIN} ตัว ควรเปลี่ยน</div>` : ''}</div><span>›</span></button>
         <a class="row" href="${esc(D.sheetUrl || '#')}" target="_blank" style="color:inherit;text-decoration:none"><div class="ico">📄</div><div class="grow"><div class="t1">เปิด Google Sheets</div></div><span>›</span></a>

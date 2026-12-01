@@ -1,11 +1,13 @@
-# ดึงข้อมูลจาก Garmin Connect เข้าชีตลดพุง ทุกเช้า 07:17 (เวลาไทย)
+# ดึงข้อมูลจาก Garmin Connect เข้าชีตลดพุง วันละ 3 รอบ 07:17 / 12:17 / 16:47 (เวลาไทย)
 # ต้องมี GitHub Secrets: GARMIN_EMAIL, GARMIN_PASSWORD, LP_KEY (รหัสแอปลดพุง)
 # repo สาธารณะ: log เปิดดูได้ทุกคน → สคริปต์พิมพ์แค่จำนวน ไม่พิมพ์ค่าสุขภาพ
 name: Garmin sync
 
 on:
   schedule:
-    - cron: "17 0 * * *"   # 00:17 UTC = 07:17 ไทย
+    - cron: "17 0 * * *"   # 00:17 UTC = 07:17 ไทย (ย้อน 3 วัน)
+    - cron: "17 5 * * *"   # 12:17 ไทย — Body Battery ล่าสุด (วันนี้วันเดียว)
+    - cron: "47 9 * * *"   # 16:47 ไทย — ก่อนฝึกเย็น (GitHub อาจรันช้ากว่านี้ 30–60 นาที)
   workflow_dispatch:
     inputs:
       days:
@@ -37,5 +39,6 @@ jobs:
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
           LP_KEY: ${{ secrets.LP_KEY }}
           LP_API: https://script.google.com/macros/s/AKfycbzh7rtLdGZsLiAxsb4vaAZrMLoRUB5jLt27X9tYF2GRJSmtFwJe61v-JlTqsIXpMc6y/exec
-          DAYS: ${{ github.event.inputs.days || '3' }}
+          # รอบเช้าย้อน 3 วัน · รอบกลางวัน/เย็นดึงแค่วันนี้ (เรียก Garmin น้อย ลดโอกาสโดนจำกัด 429)
+          DAYS: ${{ github.event.inputs.days || (github.event.schedule == '17 0 * * *' && '3') || (github.event_name == 'schedule' && '1') || '3' }}
         run: python garmin/sync.py

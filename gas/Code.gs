@@ -12,9 +12,9 @@ const SH_ = {
   DAILY: { name: 'Daily', head: ['date', 'steps', 'steps_at', 'sleep_min', 'sleep_from', 'sleep_to', 'updated_at',
     'sleep_score', 'sleep_deep', 'sleep_rem', 'sleep_light', 'sleep_awake', 'rhr', 'hrv', 'hrv_week', 'hrv_status',
     'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness', 'vo2max', 'kcal_active', 'kcal_total',
-    'int_min', 'floors', 'spo2', 'resp', 'garmin_at'] }
+    'int_min', 'floors', 'spo2', 'resp', 'garmin_at', 'bb_now', 'bb_now_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -70,7 +70,7 @@ function sheetInit_(def) {
 // ค่า Date ที่ชีตแปลงเอง → ข้อความ (คอลัมน์เวลาประทับ เช่น created_at เก็บวัน+เวลา ไม่ตัดเหลือแค่วัน)
 function dateCell_(h, x) {
   // คอลัมน์ที่เก็บแค่เวลา HH:mm (steps_at ลงท้าย _at แต่ไม่ใช่วัน+เวลา)
-  if (h === 'time' || h === 'steps_at' || h === 'sleep_from' || h === 'sleep_to') return Utilities.formatDate(x, 'Asia/Bangkok', 'HH:mm');
+  if (h === 'time' || h === 'steps_at' || h === 'bb_now_at' || h === 'sleep_from' || h === 'sleep_to') return Utilities.formatDate(x, 'Asia/Bangkok', 'HH:mm');
   return Utilities.formatDate(x, 'Asia/Bangkok', /(_at|^at)$/.test(h) ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd');
 }
 

@@ -116,7 +116,8 @@ function coachContext_(s, log, today, quote) {
     const g = [];
     if (x.rhr) g.push('ชีพจรพัก ' + x.rhr);
     if (x.hrv) g.push('HRV ' + x.hrv + (x.hrv_week ? ' (เฉลี่ย 7 วัน ' + x.hrv_week + ')' : '') + (x.hrv_status ? ' ' + x.hrv_status : ''));
-    if (x.bb_wake || x.bb_high) g.push('Body Battery ' + (x.bb_wake ? 'ตื่น ' + x.bb_wake : '') + (x.bb_high ? ' สูงสุด ' + x.bb_high : '') + (x.bb_low !== '' && x.bb_low != null ? ' ต่ำสุด ' + x.bb_low : ''));
+    if (x.bb_wake || x.bb_high) g.push('Body Battery ' + (x.bb_wake ? 'ตื่น ' + x.bb_wake : '') + (x.bb_high ? ' สูงสุด ' + x.bb_high : '') + (x.bb_low !== '' && x.bb_low != null ? ' ต่ำสุด ' + x.bb_low : '') +
+      (i === 0 && x.bb_now !== '' && x.bb_now != null ? ' · ตอนนี้ ' + x.bb_now + (x.bb_now_at ? ' (' + x.bb_now_at + ')' : '') : ''));
     if (x.stress) g.push('ความเครียดเฉลี่ย ' + x.stress);
     if (x.readiness) g.push('Training Readiness ' + x.readiness);
     if (g.length) p.push(g.join(', '));

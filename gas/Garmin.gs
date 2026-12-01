@@ -5,7 +5,7 @@
 
 const GM_FIELDS_ = ['steps', 'sleep_min', 'sleep_from', 'sleep_to', 'sleep_score', 'sleep_deep', 'sleep_rem', 'sleep_light',
   'sleep_awake', 'rhr', 'hrv', 'hrv_week', 'hrv_status', 'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness',
-  'vo2max', 'kcal_active', 'kcal_total', 'int_min', 'floors', 'spo2', 'resp'];
+  'vo2max', 'kcal_active', 'kcal_total', 'int_min', 'floors', 'spo2', 'resp', 'bb_now', 'bb_now_at'];
 
 // สคริปต์ขอ token ที่เก็บไว้ (ล็อกอินซ้ำทุกวันจาก GitHub อาจโดน Garmin บล็อก)
 function garminTokens() {
@@ -28,7 +28,7 @@ function importGarmin(p) {
       GM_FIELDS_.forEach(k => {
         const v = d[k];
         if (v === undefined || v === null || v === '') return;
-        o[k] = (k === 'sleep_from' || k === 'sleep_to' || k === 'hrv_status') ? String(v) : Number(v);
+        o[k] = (k === 'sleep_from' || k === 'sleep_to' || k === 'hrv_status' || k === 'bb_now_at') ? String(v) : Number(v);
       });
       if (Object.keys(o).length < 2) return;
       if (o.steps !== undefined) o.steps_at = date === t ? nowTime_() : '';
