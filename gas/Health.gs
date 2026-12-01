@@ -28,7 +28,10 @@ function importHealth(text) {
       else if (!kk || kk === 'w' || kk === 'f') wf.push(line);
     });
     const r = importWeight_(wf);
-    const ns = importSteps_(st), nn = importSleep_(sl), no = importWorkouts_(wo);
+    // ต่อ Garmin แล้ว: ก้าว/นอน/ออกกำลัง ใช้จากนาฬิกาทางเดียว ไม่รับจาก Apple Health (ผู้ใช้ 1 ธ.ค.: ดูเลขจากนาฬิกาเป็นหลัก
+    // สองทางทับกันแล้วเลขไม่ตรงนาฬิกา) · น้ำหนัก/ไขมันจากเครื่องชั่ง Xiaomi ยังรับตามเดิม
+    const gm = !!PropertiesService.getScriptProperties().getProperty('GARMIN_TOKENS');
+    const ns = gm ? 0 : importSteps_(st), nn = gm ? 0 : importSleep_(sl), no = gm ? { added: 0 } : importWorkouts_(wo);
     // เก็บสรุปรอบล่าสุดไว้ดูในแอป (ตั้งค่า → ทางลัด Apple Health) — ไว้ไล่ปัญหาว่านาฬิกาส่งอะไรมา
     try {
       const vals = {};
@@ -43,9 +46,12 @@ function importHealth(text) {
     } catch (e) {}
     const msg = [];
     if (wf.length) msg.push('น้ำหนัก +' + r.added + (r.updated ? ' (เติมไขมัน ' + r.updated + ')' : ''));
-    if (st.length) msg.push('ก้าว ' + ns + ' วัน');
-    if (sl.length) msg.push('นอน ' + nn + ' คืน');
-    if (wo.length) msg.push('ออกกำลัง +' + no.added);
+    if (gm) { if (st.length || sl.length || wo.length) msg.push('ก้าว/นอน/ออกกำลัง ใช้จาก Garmin'); }
+    else {
+      if (st.length) msg.push('ก้าว ' + ns + ' วัน');
+      if (sl.length) msg.push('นอน ' + nn + ' คืน');
+      if (wo.length) msg.push('ออกกำลัง +' + no.added);
+    }
     return { ok: true, added: r.added, updated: r.updated, skipped: r.skipped, steps: ns, sleep: nn, workouts: no.added,
       message: 'ลดพุง: ' + (msg.length ? msg.join(' · ') : 'ไม่มีข้อมูลใหม่') };
   });

@@ -5,7 +5,9 @@
 
 const GM_FIELDS_ = ['steps', 'sleep_min', 'sleep_from', 'sleep_to', 'sleep_score', 'sleep_deep', 'sleep_rem', 'sleep_light',
   'sleep_awake', 'rhr', 'hrv', 'hrv_week', 'hrv_status', 'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness',
-  'vo2max', 'kcal_active', 'kcal_total', 'int_min', 'floors', 'spo2', 'resp', 'bb_now', 'bb_now_at'];
+  'vo2max', 'kcal_active', 'kcal_total', 'int_min', 'floors', 'spo2', 'resp', 'bb_now', 'bb_now_at',
+  'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'];
+const GM_TXT_ = ['sleep_from', 'sleep_to', 'hrv_status', 'bb_now_at', 'bb_tl', 'gm_dev_at'];   // เก็บเป็นข้อความ ไม่แปลงเป็นเลข
 
 // สคริปต์ขอ token ที่เก็บไว้ (ล็อกอินซ้ำทุกวันจาก GitHub อาจโดน Garmin บล็อก)
 function garminTokens() {
@@ -28,10 +30,14 @@ function importGarmin(p) {
       GM_FIELDS_.forEach(k => {
         const v = d[k];
         if (v === undefined || v === null || v === '') return;
-        o[k] = (k === 'sleep_from' || k === 'sleep_to' || k === 'hrv_status' || k === 'bb_now_at') ? String(v) : Number(v);
+        if (k === 'bb_tl' && !/^v1;[0-9a,;]*$/.test(String(v))) return;   // รับเฉพาะรูปแบบที่แอปอ่านได้ (ช่องนี้แอปวาดกราฟ)
+        o[k] = GM_TXT_.indexOf(k) >= 0 ? String(v).slice(0, 4000) : Number(v);
       });
       if (Object.keys(o).length < 2) return;
-      if (o.steps !== undefined) o.steps_at = date === t ? nowTime_() : '';
+      // ก้าว/แบตตอนนี้ = ค่า ณ เวลาที่นาฬิกาส่งขึ้น Garmin ล่าสุด (gm_dev_at) ไม่ใช่เวลากดซิงก์
+      const dev = /^\d{2}:\d{2}$/.test(o.gm_dev_at || '') ? o.gm_dev_at : '';
+      if (o.steps !== undefined) o.steps_at = date === t ? (dev || nowTime_()) : '';
+      if (dev && o.bb_now !== undefined) o.bb_now_at = dev;
       dailyPut_(date, o);
       nd++;
     });

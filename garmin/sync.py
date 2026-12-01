@@ -82,6 +82,75 @@ def hhmm(ms):
     return datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(TZ).strftime("%H:%M")
 
 
+def _gmt_ms(v):
+    """เวลา GMT จาก Garmin (เลข ms หรือข้อความ '2026-12-01T11:40:00.0') → ms"""
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        return datetime.strptime(str(v)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp() * 1000
+    except ValueError:
+        return None
+
+
+def _idx(r, list_key, key, default):
+    """หาตำแหน่งคอลัมน์จาก descriptor ของ Garmin (กันลำดับเปลี่ยน)"""
+    for x in (r.get(list_key) or []):
+        k = x.get("key") or x.get("bodyBatteryValueDescriptorKey") or x.get("stressValueDescriptorKey")
+        i = x.get("index")
+        if i is None:
+            i = x.get("bodyBatteryValueDescriptorIndex", x.get("stressValueDescriptorIndex"))
+        if k == key and isinstance(i, int):
+            return i
+    return default
+
+
+def timeline(r):
+    """ไทม์ไลน์รายวันแบบช่อง 15 นาที (96 ช่อง) สำหรับกราฟในแอป
+    รูปแบบ: 'v1;' + ช่องคั่นด้วย ';' · แต่ละช่อง 'แบต,เครียด' (เครียด: เลข 1–100 · a = ออกกำลัง · ว่าง = วัดไม่ได้)"""
+    if not isinstance(r, dict):
+        return None
+    d = r.get("calendarDate")
+    bb = [[] for _ in range(96)]
+    st = [[] for _ in range(96)]
+
+    def slot(ms):
+        try:
+            t = datetime.fromtimestamp(float(ms) / 1000, timezone.utc).astimezone(TZ)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return None
+        if d and t.date().isoformat() != d:
+            return None
+        return (t.hour * 60 + t.minute) // 15
+
+    ti, li = _idx(r, "bodyBatteryValueDescriptorsDTOList", "timestamp", 0), _idx(r, "bodyBatteryValueDescriptorsDTOList", "bodyBatteryLevel", 2)
+    for row in r.get("bodyBatteryValuesArray") or []:
+        try:
+            i, v = slot(row[ti]), row[li]
+        except (IndexError, TypeError):
+            continue
+        if i is not None and isinstance(v, (int, float)) and 0 <= v <= 100:
+            bb[i].append(v)
+    ti, si = _idx(r, "stressValueDescriptorsDTOList", "timestamp", 0), _idx(r, "stressValueDescriptorsDTOList", "stressLevel", 1)
+    for row in r.get("stressValuesArray") or []:
+        try:
+            i, v = slot(row[ti]), row[si]
+        except (IndexError, TypeError):
+            continue
+        if i is not None and isinstance(v, (int, float)):
+            st[i].append(v)
+
+    out, n = [], 0
+    for i in range(96):
+        b = str(int(round(bb[i][-1]))) if bb[i] else ""
+        pos = [v for v in st[i] if v > 0]
+        act = sum(1 for v in st[i] if v == -2)
+        s = str(int(round(sum(pos) / len(pos)))) if pos and len(pos) >= act else ("a" if act else "")
+        if b or s:
+            n += 1
+        out.append(b + "," + s)
+    return "v1;" + ";".join(out) if n else None
+
+
 def day_data(api, d):
     o = {"date": d}
     s = safe(api.get_user_summary, d) or {}
@@ -95,7 +164,16 @@ def day_data(api, d):
         o["bb_now"] = num(s.get("bodyBatteryMostRecentValue"))
         if o["bb_now"] is not None:
             o["bb_now_at"] = datetime.now(TZ).strftime("%H:%M")
-    st = num(s.get("averageStressLevel"))
+    # เวลาที่นาฬิกาส่งข้อมูลขึ้น Garmin ล่าสุด — ก้าว/แบตเป็นค่า ณ เวลานี้ ไม่ใช่เวลาที่กดซิงก์
+    # (1 ธ.ค. 19:02 ได้ 2563 ก้าว แต่นาฬิกา 2911 เพราะนาฬิกายังไม่ส่งขึ้น Connect)
+    # รับเฉพาะเมื่อเวลาส่งเป็นของวันนี้ (นาฬิกายังไม่ส่งตั้งแต่เมื่อคืน → ไม่ใส่ ไม่ให้โชว์เวลาเมื่อคืนเป็นของวันนี้)
+    if d == datetime.now(TZ).date().isoformat():
+        ms = _gmt_ms(s.get("lastSyncTimestampGMT"))
+        if ms:
+            dt = datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(TZ)
+            if dt.date().isoformat() == d:
+                o["gm_dev_at"] = dt.strftime("%H:%M")
+    st =num(s.get("averageStressLevel"))
     o["stress"] = st if st is not None and st >= 0 else None   # -1/-2 = ไม่มีข้อมูล
     sm = num(s.get("maxStressLevel"))
     o["stress_max"] = sm if sm is not None and sm >= 0 else None
@@ -105,6 +183,18 @@ def day_data(api, d):
     if mi is not None or vi is not None:
         o["int_min"] = (mi or 0) + 2 * (vi or 0)
     o["floors"] = num(s.get("floorsAscended"))
+    # แบตชาร์จ/ใช้ไปทั้งวัน (ตัวเลขเดียวกับหน้า Body Battery ในแอป Garmin) + เวลาเครียดแต่ละระดับ (นาที)
+    o["bb_chg"] = num(s.get("bodyBatteryChargedValue"))
+    o["bb_drn"] = num(s.get("bodyBatteryDrainedValue"))
+    for k, f in (("st_rest", "restStressDuration"), ("st_low", "lowStressDuration"),
+                 ("st_med", "mediumStressDuration"), ("st_high", "highStressDuration")):
+        v = num(s.get(f))
+        if v is not None and v >= 0:
+            o[k] = round(v / 60)
+    fs = getattr(api, "get_stress_data", None)   # ไลบรารีบางรุ่นอาจไม่มี → ข้ามกราฟ ไม่ล้มทั้งรอบ
+    tl = timeline(safe(fs, d)) if fs else None
+    if tl:
+        o["bb_tl"] = tl
 
     sl = (safe(api.get_sleep_data, d) or {}).get("dailySleepDTO") or {}
     if sl.get("sleepTimeSeconds"):
@@ -190,7 +280,7 @@ def main():
 
     r = call("importGarmin", {"days": days, "acts": ac, "tokens": new_tokens})
     print(f"ส่งเข้าชีตแล้ว: {r.get('days')} วัน · ออกกำลัง {r.get('acts')} รายการ (ใหม่ {r.get('added')})")
-    got = sorted({k for d in days for k in d if k != "date"})
+    got = sorted({k for d in days for k in d if k != "date"})   # พิมพ์แค่ชื่อชนิดข้อมูล ไม่พิมพ์ค่า (repo สาธารณะ)
     print("ชนิดข้อมูลที่ได้: " + ", ".join(got))
     for k, v in DIAG.items():
         print(f"  {k}: " + ", ".join(f"{a} {b}" for a, b in v.items()))

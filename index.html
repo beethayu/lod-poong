@@ -527,7 +527,28 @@
   .bbring { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; flex: none; }
   .bbring > div { width: 58px; height: 58px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .bbring b { font-size: 22px; line-height: 1; } .bbring small { font-size: 10px; color: var(--muted); }
-  .bodyc .gsrc { font-size: 12px; color: var(--muted); text-align: right; align-self: flex-start; }
+  .bbring.big { width: 92px; height: 92px; } .bbring.big > div { width: 72px; height: 72px; }
+  .bbring.big b { font-size: 32px; } .bbring.big small { font-size: 10.5px; white-space: nowrap; }
+  .bodyc .bbrow { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .bbmore { font-size: 13px; color: var(--brand); font-weight: 600; margin-top: 4px; }
+  .bodyc .gsrc { font-size: 12px; color: var(--muted); text-align: right; align-self: flex-start; line-height: 1.35; }
+  .bodyc .gsrc b { font-size: 13px; color: var(--ink, #1E2A22); }
+  .secr { display: flex; align-items: center; gap: 12px; }
+  .gmsync { border: 1px solid var(--line); background: #fff; color: var(--brand); font: inherit; font-size: 13.5px; font-weight: 600; border-radius: 999px; padding: 6px 12px; min-height: 34px; display: inline-flex; align-items: center; gap: 6px; }
+  .gmsync:disabled { color: var(--muted); }
+  .bbpanel { border-top: 1px solid var(--line); padding: 10px 14px 12px; cursor: default; }
+  .bbtabs { display: inline-flex; background: #F0F2EE; border-radius: 10px; padding: 3px; margin-bottom: 8px; }
+  .bbtabs button { border: 0; background: none; font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 8px; color: var(--muted); min-height: 32px; }
+  .bbtabs button.on { background: #fff; color: var(--ink, #1E2A22); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .bbnote { font-size: 14px; line-height: 1.5; margin-bottom: 6px; }
+  .bbsvg { width: 100%; height: auto; display: block; }
+  .bbpanel .lg { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .bbpanel .lg i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+  .bblg { margin-top: 4px; }
+  .bbnums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 12px; }
+  .bbnums b { font-size: 19px; display: block; } .bbnums b small { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .bbnums span { font-size: 12px; color: var(--muted); }
+  .bbpanel .k { font-size: 13px; color: var(--muted); }
   .bodyc .slp { padding: 12px 14px; border-top: 1px solid #ECEEF8; background: linear-gradient(90deg,#EEF0FD,#F8F8FE); color: #353A99; }
   .bodyc .slp .hd2 { display: flex; justify-content: space-between; font-size: 13px; color: #5A5E9E; }
   .bodyc .slp b { font-size: 19px; }
@@ -1011,7 +1032,64 @@ function readiness(d) {
 let gmSyncing = 0;
 function gmBtn() {
   if (!D || !D.gh_sync) return '';   // ยังไม่ได้ตั้ง token GitHub = ไม่โชว์ปุ่ม (รอบอัตโนมัติ 3 รอบยังทำงาน)
-  return `<button class="btn sm" style="margin-top:6px;min-height:36px" ${gmSyncing ? 'disabled' : ''} onclick="event.stopPropagation();gmSyncNow()">${gmSyncing ? '<span class="spin sm"></span> กำลังซิงก์' : '↻ ซิงก์'}</button>`;
+  // อยู่บนหัวข้อ "ร่างกายวันนี้" ข้างลิงก์กราฟ (เดิมอยู่ในการ์ดใต้เวลาซิงก์ ทับกันบนจอแคบ)
+  return `<button class="gmsync" ${gmSyncing ? 'disabled' : ''} onclick="event.stopPropagation();gmSyncNow()">${gmSyncing ? '<span class="spin sm"></span> กำลังซิงก์' : '↻ ซิงก์'}</button>`;
+}
+// ===== Body Battery: กราฟทั้งวัน (แตะวงแบต) — เส้นแบต + แท่งความเครียดทุก 15 นาที แบบหน้า Body Battery ของ Garmin =====
+let bbOpen = false, bbDay = 0;   // bbDay 0 = วันนี้ · -1 = เมื่อวาน
+const bbCol = v => v > 50 ? '#1E7B4D' : v > 25 ? '#C98A00' : '#B3261E';
+// bb_tl 'v1;แบต,เครียด;...' 96 ช่อง → [{b, s}] (s: เลข · 'a' ออกกำลัง · null วัดไม่ได้)
+function bbTl(x) {
+  const t = String((x && x.bb_tl) || '');
+  if (!/^v1;/.test(t)) return null;
+  const a = t.slice(3).split(';').slice(0, 96).map(c => {
+    const [b, s] = c.split(','), bv = b === '' || b == null ? NaN : Number(b), sv = s && s !== 'a' ? Number(s) : NaN;
+    return { b: isFinite(bv) && bv >= 0 && bv <= 100 ? bv : null, s: s === 'a' ? 'a' : isFinite(sv) && sv > 0 ? Math.min(100, sv) : null };
+  });
+  return a.some(p => p.b != null || p.s != null) ? a : null;
+}
+function bbChart(tl, isToday) {
+  const W = 320, H = 150, L = 26, R = 6, T = 8, B = 22, cw = (W - L - R) / 96, y = v => T + (100 - v) * (H - T - B) / 100;
+  const nowSlot = isToday ? Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 15) : 96;
+  let g = '';
+  [0, 25, 50, 75, 100].forEach(v => { g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#E6E8E3" stroke-width="1"/><text x="${L - 4}" y="${y(v) + 3.5}" text-anchor="end" font-size="9" fill="#8A8F87">${v}</text>`; });
+  [0, 4, 8, 12, 16, 20, 24].forEach(h => { const xx = L + h * 4 * cw; g += `<text x="${xx}" y="${H - 6}" text-anchor="middle" font-size="9" fill="#8A8F87">${String(h % 24).padStart(2, '0')}</text>`; });
+  tl.forEach((p, i) => {
+    const xx = L + i * cw;
+    if (p.s === 'a') g += `<rect x="${xx}" y="${y(100)}" width="${cw}" height="${y(0) - y(100)}" fill="#C9CDC5" opacity=".45"/>`;
+    else if (p.s > 0) g += `<rect x="${xx}" y="${y(p.s)}" width="${Math.max(1, cw - .4)}" height="${y(0) - y(p.s)}" fill="${p.s > 75 ? '#D9480F' : p.s > 50 ? '#F07C2E' : p.s > 25 ? '#F6A766' : '#5B8DEF'}" opacity=".8"/>`;
+  });
+  // เส้นแบต: ต่อเฉพาะช่องที่มีค่า ข้ามช่องว่างสั้น ๆ (≤ 1 ชม.)
+  let path = '', last = -9;
+  tl.forEach((p, i) => { if (p.b == null) return; const xx = (L + (i + .5) * cw).toFixed(1), yy = y(p.b).toFixed(1); path += (i - last > 4 ? 'M' : 'L') + xx + ' ' + yy; last = i; });
+  if (path) g += `<path d="${path}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><path d="${path}" fill="none" stroke="#1F4FB8" stroke-width="2.2" stroke-linejoin="round"/>`;
+  if (isToday && nowSlot < 96) g += `<line x1="${L + nowSlot * cw}" x2="${L + nowSlot * cw}" y1="${y(100)}" y2="${y(0)}" stroke="#1E3A2B" stroke-dasharray="2 2" stroke-width="1"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="bbsvg" role="img" aria-label="กราฟ Body Battery และความเครียดทั้งวัน">${g}</svg>`;
+}
+function bbPanel(td) {
+  const d = addDays(td, bbDay), x = dailyOf(d), tl = bbTl(x), isToday = bbDay === 0;
+  const tabs = `<div class="bbtabs">${[[0, 'วันนี้'], [-1, 'เมื่อวาน']].map(t => `<button class="${bbDay === t[0] ? 'on' : ''}" onclick="event.stopPropagation();bbDay=${t[0]};keepScroll()">${t[1]}</button>`).join('')}</div>`;
+  const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn'), hi = gv(x, 'bb_high'), lo = gv(x, 'bb_low'), st = gv(x, 'stress'), stm = gv(x, 'stress_max');
+  // ข้อความสรุปจากกราฟ: แบตตั้งแต่เที่ยง (แบบที่ Garmin บอก) หรือจากค่าแรกถึงค่าล่าสุด
+  let note = '';
+  if (tl) {
+    const pts = tl.map((p, i) => [i, p.b]).filter(p => p[1] != null);
+    const noon = pts.find(p => p[0] >= 48), lastP = pts[pts.length - 1];
+    if (noon && lastP && lastP[0] > noon[0] + 4) { const dv = lastP[1] - noon[1]; note = dv < 0 ? `แบตลด ${-dv} ตั้งแต่เที่ยง` : dv > 0 ? `แบตเพิ่ม ${dv} ตั้งแต่เที่ยง` : 'แบตทรงตัวตั้งแต่เที่ยง'; }
+    // ใช้นาทีจาก Garmin (ตรงกับแถบด้านล่าง) · ไม่มีค่อยนับจากกราฟ
+    const gmHi = (gv(x, 'st_med') || 0) + (gv(x, 'st_high') || 0);
+    const hiM = gmHi > 0 ? gmHi : tl.filter(p => typeof p.s === 'number' && p.s > 50).length * 15;
+    if (hiM >= 120) note += (note ? ' · ' : '') + `เครียดปานกลาง–สูงรวม ${hmClock(hiM)} ชม.`;
+    if (isToday && lastP && lastP[1] <= 25) note += (note ? ' · ' : '') + 'คืนนี้นอนให้พอ แบตจะได้ชาร์จกลับ';
+  }
+  const sp = [['st_rest', 'พัก', '#5B8DEF'], ['st_low', 'ต่ำ', '#F6A766'], ['st_med', 'กลาง', '#F07C2E'], ['st_high', 'สูง', '#D9480F']].map(k => [gv(x, k[0]), k[1], k[2]]).filter(k => k[0] > 0);
+  const stBar = sp.length ? `<div class="k" style="margin-top:10px">เวลาเครียดแต่ละระดับ</div><div class="slbar">${sp.map(k => `<i style="flex:${k[0]};background:${k[2]}"></i>`).join('')}</div><div class="lg">${sp.map(k => `<span><i style="background:${k[2]}"></i>${k[1]} ${hmClock(k[0])}</span>`).join('')}</div>` : '';
+  const nums = `<div class="bbnums"><div><b style="color:#1E7B4D">${chg != null ? '+' + chg : '–'}</b><span>ชาร์จ</span></div><div><b style="color:#B3261E">${drn != null ? '−' + drn : '–'}</b><span>ใช้ไป</span></div><div><b>${hi != null ? hi : '–'}<small> / ${lo != null ? lo : '–'}</small></b><span>สูงสุด / ต่ำสุด</span></div><div><b>${st != null ? st : '–'}${stm != null ? `<small> / ${stm}</small>` : ''}</b><span>เครียดเฉลี่ย / สูงสุด</span></div></div>`;
+  const chart = tl ? bbChart(tl, isToday) + `<div class="lg bblg"><span><i style="background:#1F4FB8"></i>Body Battery</span><span><i style="background:#F07C2E"></i>เครียด</span><span><i style="background:#5B8DEF"></i>พัก</span><span><i style="background:#C9CDC5"></i>ออกกำลัง</span></div>`
+    : `<div class="t2" style="padding:18px 0;text-align:center">${x && x.garmin_at
+      ? (isToday ? 'ยังไม่มีกราฟของวันนี้ · มาหลังซิงก์รอบถัดไป หรือกด ↻ ซิงก์' : 'ยังไม่มีกราฟของเมื่อวาน · จะเข้าในรอบซิงก์เช้า 07:17')
+      : 'ไม่มีข้อมูล Garmin ' + (isToday ? 'วันนี้' : 'เมื่อวาน')}</div>`;
+  return `<div class="bbpanel" onclick="event.stopPropagation()">${tabs}${note ? `<div class="bbnote">${esc(note)}</div>` : ''}${chart}${nums}${stBar}<div class="ref" style="margin-top:8px">ข้อมูลจาก Garmin Connect ณ เวลาซิงก์ ไม่ใช่สด · เปิดแอป Connect ให้ซิงก์ก่อนแล้วกด ↻ จะได้ค่าล่าสุด</div></div>`;
 }
 function gmSyncNow() {
   if (gmSyncing) return toast('กำลังซิงก์อยู่ รอสักครู่');
@@ -1035,14 +1113,17 @@ function bodyCardToday(td) {
   const x = dailyOf(td), y = dailyOf(addDays(td, -1)), r = readiness(td);
   if (!x || !x.garmin_at) {
     const last = (D.daily || []).filter(z => z.garmin_at).sort((a, b) => a.date < b.date ? -1 : 1).pop();
-    return `<div class="bodyc"><div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">ยังไม่มีข้อมูล Garmin วันนี้</div><div class="t2">ดึงเอง 07:17 · 12:17 · 16:47${last ? ' · ล่าสุด ' + esc(String(last.garmin_at).slice(5).replace('-', '/')) : ''}</div></div>${gmBtn()}</div></div>`;
+    return `<div class="bodyc"><div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">ยังไม่มีข้อมูล Garmin วันนี้</div><div class="t2">ดึงเอง 07:17 · 12:17 · 16:47${last ? ' · ล่าสุด ' + esc(String(last.garmin_at).slice(5).replace('-', '/')) : ''}</div></div></div></div>`;
   }
-  const bb = bbWake(td), col = bb == null ? '#C9CDC5' : bb >= 60 ? '#1E7B4D' : bb >= 30 ? '#C98A00' : '#5A5FD0';
-  const bbTxt = bb == null ? '' : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
-  const yh = gv(y, 'bb_high'), yl = gv(y, 'bb_low');
-  const ring = bb == null ? '' : `<div class="bbrow"><div class="bbring" style="background:conic-gradient(${col} 0 ${bb}%,#EEF0EC ${bb}% 100%)"><div><b>${bb}</b><small>ตอนตื่น</small></div></div>
-      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${(n => n ? `<div class="t2">ตอนนี้ <b style="color:${n.v > 50 ? '#1E7B4D' : n.v > 25 ? '#C98A00' : '#B3261E'}">${n.v}</b>${n.at ? ' · ' + esc(n.at) : ''}</div>` : '')(bbNow(td))}${yh != null ? `<div class="t2">เมื่อวาน สูงสุด ${yh}${yl != null ? ' · ต่ำสุด ' + yl : ''}</div>` : ''}</div>
-      <div class="gsrc">Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}${gmBtn()}</div></div>`;
+  // วงใหญ่ = แบต "ตอนนี้" (ค่าที่ใช้ตัดสินฝึก) · ยังไม่มีค่าตอนนี้ → ใช้ตอนตื่น · แตะ = กางกราฟทั้งวัน
+  const bb = bbWake(td), nw = bbNow(td), main = nw ? nw.v : bb;
+  const col = main == null ? '#C9CDC5' : nw ? bbCol(main) : bb >= 60 ? '#1E7B4D' : bb >= 30 ? '#C98A00' : '#5A5FD0';
+  const bbTxt = main == null ? '' : nw ? (main > 50 ? 'แบตยังเหลือดี' : main > 25 ? 'แบตเหลือปานกลาง' : 'แบตต่ำ ควรพัก') : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
+  const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn');
+  const sub = [nw && bb != null ? 'ตอนตื่น ' + bb : '', chg != null ? 'ชาร์จ +' + chg : '', drn != null ? 'ใช้ไป −' + drn : ''].filter(Boolean).join(' · ');
+  const ring = main == null ? '' : `<div class="bbrow" onclick="bbOpen=!bbOpen;keepScroll()"><div class="bbring big" style="background:conic-gradient(${col} 0 ${main}%,#EEF0EC ${main}% 100%)"><div><b>${main}</b><small>${nw ? 'ตอนนี้' : 'ตอนตื่น'}</small></div></div>
+      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2">${sub}</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
+      <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${bbOpen ? bbPanel(td) : ''}`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
   if (sl) {
@@ -1334,7 +1415,7 @@ function todayHtml() {
       ${tripNow() ? tripCard() : weightBounce(tg, td)}
       <div class="sec"><h3>🥗 แมโครวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
       ${macroBars(t, tg)}
-      ${hasGarmin() ? `<div class="sec"><h3>⌚ ร่างกายวันนี้</h3><a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_rhr');if(e)e.scrollIntoView()},50)">กราฟ ›</a></div>${bodyCardToday(td)}${hungerCard(td)}${rhrCalmCard(td)}` : ''}
+      ${hasGarmin() ? `<div class="sec" style="align-items:center"><h3>⌚ ร่างกายวันนี้</h3><span class="secr">${gmBtn()}<a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_rhr');if(e)e.scrollIntoView()},50)">กราฟ ›</a></span></div>${bodyCardToday(td)}${hungerCard(td)}${rhrCalmCard(td)}` : ''}
       <div class="sec"><h3>👣 ก้าวเดิน${hasGarmin() ? '' : ' · การนอน'}</h3>${(D.daily || []).length ? `<a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_steps');if(e)e.scrollIntoView()},50)">กราฟ ›</a>` : ''}</div>
       ${stepCard(td)}
       <div class="sec"><h3>⏱️ IF อดอาหาร</h3><a class="lnk" onclick="go('ifh')">ประวัติ ›</a></div>

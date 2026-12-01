@@ -12,9 +12,10 @@ const SH_ = {
   DAILY: { name: 'Daily', head: ['date', 'steps', 'steps_at', 'sleep_min', 'sleep_from', 'sleep_to', 'updated_at',
     'sleep_score', 'sleep_deep', 'sleep_rem', 'sleep_light', 'sleep_awake', 'rhr', 'hrv', 'hrv_week', 'hrv_status',
     'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness', 'vo2max', 'kcal_active', 'kcal_total',
-    'int_min', 'floors', 'spo2', 'resp', 'garmin_at', 'bb_now', 'bb_now_at'] }
+    'int_min', 'floors', 'spo2', 'resp', 'garmin_at', 'bb_now', 'bb_now_at',
+    'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'] }   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -70,7 +71,7 @@ function sheetInit_(def) {
 // ค่า Date ที่ชีตแปลงเอง → ข้อความ (คอลัมน์เวลาประทับ เช่น created_at เก็บวัน+เวลา ไม่ตัดเหลือแค่วัน)
 function dateCell_(h, x) {
   // คอลัมน์ที่เก็บแค่เวลา HH:mm (steps_at ลงท้าย _at แต่ไม่ใช่วัน+เวลา)
-  if (h === 'time' || h === 'steps_at' || h === 'bb_now_at' || h === 'sleep_from' || h === 'sleep_to') return Utilities.formatDate(x, 'Asia/Bangkok', 'HH:mm');
+  if (h === 'time' || h === 'steps_at' || h === 'bb_now_at' || h === 'gm_dev_at' || h === 'sleep_from' || h === 'sleep_to') return Utilities.formatDate(x, 'Asia/Bangkok', 'HH:mm');
   return Utilities.formatDate(x, 'Asia/Bangkok', /(_at|^at)$/.test(h) ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd');
 }
 
@@ -210,7 +211,7 @@ function getAll() {
   if (!props.getProperty('API_KEY')) return { needsSetup: true, today: today_() };
   if (!ss_().getSheetByName(SH_.LOG.name)) setupSheets_();
   const t = today_();
-  const from = addDays_(t, -400);
+  const from = addDays_(t, -400), tlCut = addDays_(t, -7);
   const chat = rows_(SH_.CHAT);
   const tip = rows_(SH_.TIP).filter(x => x.date === t).pop();
   return {
@@ -224,7 +225,9 @@ function getAll() {
     tip: tip ? tip.text : '',
     photos: bodyPhotos_(),
     sets: rows_(SH_.SETS).filter(x => String(x.date) >= addDays_(t, -180)),
-    daily: ss_().getSheetByName(SH_.DAILY.name) ? rows_(SH_.DAILY).filter(x => String(x.date) >= addDays_(t, -120)) : [],
+    // ไทม์ไลน์กราฟ (bb_tl ~600 ตัวอักษร/วัน) ส่งแค่ 7 วันล่าสุด ไม่ให้ข้อมูลเปิดแอปบวม
+    daily: ss_().getSheetByName(SH_.DAILY.name) ? rows_(SH_.DAILY).filter(x => String(x.date) >= addDays_(t, -120))
+      .map(x => { if (x.bb_tl && String(x.date) < tlCut) { x = Object.assign({}, x); delete x.bb_tl; } return x; }) : [],
     gemini: !!props.getProperty('GEMINI_KEY'),
     weakKey: String(props.getProperty('API_KEY') || '').length < KEY_MIN_,   // รหัสเดิมสั้น → หน้าตั้งค่าเตือนให้เปลี่ยน
     sheetUrl: ss_().getUrl()
