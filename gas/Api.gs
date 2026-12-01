@@ -10,7 +10,8 @@ const API_ALLOW_ = [
   'initSetup', 'getAll', 'saveSettings', 'saveLog', 'deleteLog', 'saveWorkout', 'setGeminiKey', 'changeApiKey',
   'coachSend', 'coachUndo', 'clearChat', 'getTip', 'getPhoto', 'estimateFood', 'savePhoto', 'deletePhoto', 'aiPlan', 'comparePhotos',
   'savePushSub', 'pushInfo', 'pushStatus', 'pushMark', 'pushGone',
-  'garminTokens', 'importGarmin', 'importHealth'
+  'garminTokens', 'importGarmin', 'importHealth',
+  'saveFoodRef'   // โหลดตารางอาหารอ้างอิง (Thai FCD) เข้าชีตส่วนตัว — Lead-Claude เรียกผ่าน API
 ];
 const KEY_MIN_ = 12;            // รหัสใหม่ต้องยาวอย่างน้อยเท่านี้ (รหัสเดิมที่สั้นกว่ายังใช้ได้ แต่แอปจะเตือนให้เปลี่ยน)
 const AUTH_MAX_FAIL_ = 20;      // ใส่รหัสผิดเกินนี้ภายใน AUTH_WINDOW_ วินาที → ปิดรับชั่วคราว

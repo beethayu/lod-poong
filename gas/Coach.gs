@@ -214,6 +214,12 @@ function coachSend(text, images, mime, quote) {
   const lastUser = chat.filter(c => c.role === 'user' && !isTrue_(c.undone)).pop();
   const lastEntries = lastUser ? log.filter(l => l.msg_id === lastUser.msg_id) : [];
   const d = new Date(today + 'T12:00:00+07:00');
+  // ตารางอ้างอิงเฉพาะเมนูที่น่าจะเกี่ยว (กัน prompt ยาวเกิน) · มีรูป = เพิ่มอาหารปรุงสำเร็จทั้งหมวด + ข้าวสุก
+  // รวมชื่ออาหารที่เพิ่งจดด้วย: พิมพ์แก้สั้นๆ ("ไม่ใช่ 3 ช้อน 1 ทัพพี") จะยังเห็นรหัสของเมนูเดิม
+  const qRef = [text].concat(lastEntries.filter(l => l.kind === 'food').map(l => l.name)).join(' ');
+  let refList = refCandidates_(qRef, 60);
+  if (pages.length) { const seen = {}; refList.forEach(r => seen[r.code] = 1); refCandidates_('', 0).forEach(r => { if (!seen[r.code]) { seen[r.code] = 1; refList.push(r); } }); }
+  const refLines = refPromptLines_(refList), unitLines = unitPromptLines_();
 
   const prompt = `คุณคือ "โค้ชลดพุง" ผู้ช่วยลดน้ำหนักส่วนตัวของผู้ชายไทยคนหนึ่ง (คุยภาษาไทย) ตอนนี้ วัน${DOW_TH_[d.getDay()]} ${today} เวลา ${now}
 หน้าที่: (1) จดสิ่งที่ผู้ใช้บอก/ส่งรูป ลงบันทึก (2) ตอบคำถามโดยดูข้อมูลจริงด้านล่าง
@@ -232,9 +238,15 @@ ${lastEntries.map(l => `- ${l.kind} ${l.date} ${l.name || ''} ${l.qty || ''} ${l
 == ข้อความใหม่ของผู้ใช้ ==
 ${text || '(ส่งรูปอย่างเดียว)'}${pages.length ? `\n[แนบรูป ${pages.length} รูป]` : ''}
 
+== ตารางอาหารอ้างอิง (Thai FCD ต่อ 100 ก. — ใช้รหัสในช่อง ref) ==
+${refLines.join('\n') || '(ยังไม่มีตาราง — ref ใส่ "")'}
+
+== หน่วยตวง (กรัม) ==
+${unitLines.join('\n') || '(ยังไม่มี — ประมาณเอง)'}
+
 ตอบเป็น JSON อย่างเดียว:
 {"reply":"ข้อความตอบ","replace_last":false,"entries":[
- {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 1 จาน","kcal":0,"protein":0,"carb":0,"fat":0},
+ {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
  {"kind":"weight","date":"yyyy-mm-dd","weight":0,"fat_pct":null},
  {"kind":"water","date":"yyyy-mm-dd","ml":0},
  {"kind":"exercise","date":"yyyy-mm-dd","time":"HH:MM","name":"ชื่อ","minutes":0,"kcal":0},
@@ -243,7 +255,10 @@ ${text || '(ส่งรูปอย่างเดียว)'}${pages.length ? 
 กติกาการจด:
 - จดเฉพาะสิ่งที่ผู้ใช้กิน/ดื่ม/ชั่ง/ออกกำลังแล้ว (หรือบอกว่ากำลังกิน) · ถ้าแค่ถาม/ปรึกษา/วางแผน entries = []
 - ข้อความเดียวหลายเรื่องได้ แยกเป็นหลาย entries · อาหารหลายอย่าง = หลาย entries
-- อาหาร: ประมาณแคล/โปรตีน/คาร์บ/ไขมัน (กรัม) ตามขนาดจานไทยทั่วไป / สินค้า 7-Eleven ใช้ค่าตามฉลากที่รู้ / รูปให้ดูขนาดจาน · ตัวเลขเป็นค่าประมาณ ห้ามปัดเป็น 0 ถ้ากินจริง
+- อาหาร: แยก "ข้าว/เส้น" กับ "กับข้าวแต่ละอย่าง" เป็นคนละ entry เสมอ (ข้าวราดกับข้าว 2 อย่าง = 3 entries) ยกเว้นเมนูจานเดียวที่ตารางมีทั้งจาน (เช่น ข้าวมันไก่ ก๋วยเตี๋ยว)
+- ref: เลือกรหัสจาก "ตารางอาหารอ้างอิง" ด้านล่างที่เป็นอาหารชนิดเดียวกันและวิธีปรุงใกล้กัน (แกงกะทิ↔แกงกะทิ ผัด↔ผัด ทอด↔ทอด) · ไม่มีที่ใกล้พอ ใส่ "" · ห้ามแต่งรหัสเอง · รหัสกับข้าวล้วน (ไม่มีคำว่า ข้าว/ข้าวราด) ใช้กับ entry กับข้าวเท่านั้น grams ไม่รวมข้าว
+- grams: น้ำหนักส่วนที่กินจริง (กรัม) ใช้ "หน่วยตวง" ด้านล่างแปลง ทัพพี/ช้อน/ถ้วย/จาน · มีรูป: ประมาณจากรูปโดยเทียบขนาดจาน ช้อน มือ หรือของในรูป · conf = ความมั่นใจเรื่องปริมาณ (low ถ้าเดาจากรูปที่มองไม่ชัด/ไม่มีของเทียบ)
+- kcal/protein/carb/fat: ยังต้องประมาณเองเสมอ (ใช้เมื่อ ref ว่าง) ตามขนาดจานไทยทั่วไป / สินค้า 7-Eleven ใช้ค่าตามฉลากที่รู้ · ห้ามปัดเป็น 0 ถ้ากินจริง · ระบบจะคิดใหม่จากตารางเองถ้ามี ref + grams
 - meal: ดูคำว่า เช้า/เที่ยง/กลางวัน/บ่าย/เย็น/ดึก ไม่บอกให้เดาจากเวลา (ก่อน 10:30 เช้า, 10:30–14:30 กลางวัน, 17–21 เย็น, อื่น ๆ ของว่าง) · กาแฟ/ขนมระหว่างมื้อ = snack
 - วันที่: "เมื่อวาน" = ${addDays_(today, -1)} · "เมื่อวานซืน" = ${addDays_(today, -2)} · ไม่บอก = ${today} · time ไม่รู้ใส่ ""
 - น้ำ: 1 แก้ว = 250 มล. · ขวดเล็ก 600 · ขวดใหญ่ 1500 · กาแฟ/ชา/นม ให้จดเป็นอาหาร ไม่ใช่น้ำ
@@ -254,7 +269,7 @@ ${text || '(ส่งรูปอย่างเดียว)'}${pages.length ? 
 - replace_last = true ใช้เฉพาะเมื่อผู้ใช้แก้ของข้อความก่อนหน้าชัด ๆ · มื้อใหม่/อาหารคนละมื้อ/ส่งข้อความเดิมซ้ำ = false เสมอ (ข้อความเดิมซ้ำ entries = [])
 - ถ้าผู้ใช้แก้รายการที่เพิ่งจด (เช่น "ไม่ใช่ 2 จาน 1 จาน", "ผิด ลบ") → replace_last = true แล้วใส่ entries ชุดใหม่ที่ถูกต้องทั้งหมดของข้อความนั้น (ลบทิ้งอย่างเดียว entries = [])
 reply:
-- ถ้าจด: ยืนยันสั้น ๆ (ชื่อ + แคลรวมของที่เพิ่งจด) + คำแนะนำ 1 ประโยคถ้ามีประโยชน์ · ห้ามบอกยอดกินรวมวันนี้/เหลือกินได้/โปรตีนขาด เป็นตัวเลข (ระบบต่อท้ายตัวเลขที่ถูกต้องให้เอง)
+- ถ้าจด: ยืนยันสั้น ๆ ว่าจดอะไร + คำแนะนำ 1 ประโยคถ้ามีประโยชน์ · ห้ามบอกแคลของอาหารที่เพิ่งจด และห้ามบอกยอดกินรวมวันนี้/เหลือกินได้/โปรตีนขาด เป็นตัวเลข (ระบบต่อท้ายรายการพร้อมแคลที่คิดจากตาราง และยอดวันนี้ให้เอง)
 - ตัวเลขยอดวันนี้ (กินแล้ว เหลือ โปรตีน) ใช้ตามข้อมูลด้านบนเท่านั้น ห้ามบวกลบเอง ห้ามเดา
 - ถ้าถาม: ตอบตรงประเด็นจากข้อมูลจริง 2–6 บรรทัด แนะเมนูไทย/เซเว่นที่หาง่าย พร้อมแคลประมาณ
 - ห้ามใช้ markdown ตาราง ใช้ขึ้นบรรทัดใหม่และ • ได้`;
@@ -311,6 +326,11 @@ reply:
         const o = Object.assign({}, e, { source: 'chat', msg_id: msgId, photo_id: e.kind === 'food' ? photoIds : '' });
         if (!o.time) o.time = (o.date && o.date !== today) ? '' : now;
         if (!o.time) o.time = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[o.meal] || '12:00';
+        if (o.kind === 'food') {
+          // มี ref ในตาราง + grams → คิดสารอาหารจาก Thai FCD แทนตัวเลขที่ AI เดา · หมายเหตุบอกที่มาให้ผู้ใช้เห็น
+          const src = applyRef_(o), conf = { low: 'ปริมาณไม่แน่ใจ', mid: '', high: '' }[String(o.conf || '').toLowerCase()] || '';
+          o.note = [o.note, src, conf].filter(Boolean).join(' · ');
+        }
         entries.push(cleanLog_(o));
       } catch (err) { dropped++; }
     });
@@ -325,6 +345,10 @@ reply:
     appendMany_(SH_.LOG, entries);
     // ตัวเลขยอดวันนี้ ระบบคิดเอง (AI เคยบวกผิด: บอกเหลือ 153 ทั้งที่จริงเหลือ 703) — สูตรเดียวกับหัวแชตในแอป
     let reply = String(data.reply || 'จดแล้ว').trim();
+    // รายการอาหารที่จด + แคลที่ระบบคิด + ที่มา (ตาราง/AI) — ตัวเลขชุดเดียวกับในไดอารี่
+    const foods = entries.filter(e => e.kind === 'food');
+    if (foods.length) reply += '\n\n' + foods.map(e => `• ${e.name}${e.qty ? ' ' + e.qty : ''} — ${Number(e.kcal).toLocaleString('en-US')} แคล (${/Thai FCD/.test(e.note) ? 'ตาราง ' + (e.note.match(/Thai FCD (\S+)/) || [])[1] : 'AI ประมาณ'})`).join('\n') +
+      (foods.length > 1 ? `\nรวม ${foods.reduce((a, e) => a + Number(e.kcal || 0), 0).toLocaleString('en-US')} แคล` : '');
     // รายการที่ AI ส่งมาแต่ข้อมูลไม่ครบ/ผิดช่วง → บอกผู้ใช้ตรง ๆ ไม่ให้เข้าใจว่าจดแล้ว
     if (dropped) reply += `\n\n⚠️ มี ${dropped} รายการที่จดไม่ได้ (ข้อมูลไม่ครบหรือค่าผิดช่วง) ลองพิมพ์ใหม่ให้ชัดขึ้น หรือเพิ่มเองที่ปุ่ม +` + (keptOld ? ' (ยังเก็บรายการเดิมไว้ ไม่ได้แก้)' : '');
     if (entries.some(e => e.date === today && (e.kind === 'food' || e.kind === 'exercise')) || replaced) {
@@ -437,14 +461,19 @@ function getPhoto(id, page) {
 function estimateFood(name, qty) {
   name = String(name || '').trim().slice(0, 200); qty = String(qty || '').trim().slice(0, 60);
   if (!name) throw new Error('ใส่ชื่ออาหารก่อน');
+  const refLines = refPromptLines_(refCandidates_(name, 30)), unitLines = unitPromptLines_();
   const prompt = `ประมาณพลังงานและสารอาหารของอาหารนี้ ตามขนาดที่คนไทยกินทั่วไป (ร้านอาหารไทย/ร้านตามสั่ง/7-Eleven ใช้ค่าตามฉลากที่รู้)
 อาหาร: ${name}
 ปริมาณ: ${qty || '1 ที่ (ขนาดปกติ)'}
-ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
-protein/carb/fat เป็นกรัม ตัวเลขเต็ม`;
+ตารางอ้างอิง (Thai FCD ต่อ 100 ก.):
+${refLines.join('\n') || '-'}
+หน่วยตวง: ${unitLines.join(' · ') || '-'}
+ตอบ JSON อย่างเดียว: {"qty":"ปริมาณที่ใช้คิด เช่น 1 จาน","grams":0,"ref":"รหัสในตารางที่เป็นอาหารชนิดเดียวกัน หรือ \\"\\"","kcal":0,"protein":0,"carb":0,"fat":0,"note":"หมายเหตุสั้น ๆ ไม่เกิน 60 ตัวอักษร เช่น ส่วนที่แคลสูง"}
+grams = น้ำหนักส่วนที่กิน (ใช้หน่วยตวงแปลง) · protein/carb/fat เป็นกรัม ตัวเลขเต็ม · ห้ามแต่งรหัส ref เอง · ถ้าอาหารนี้มีข้าวรวมอยู่ (เช่น กะเพราไก่ 1 จาน = ข้าวราด) ห้ามใช้รหัสกับข้าวล้วน ใช้รหัสข้าวราดที่ตรง หรือ ref ""`;
   const d = aiJson_(geminiCall_([{ text: prompt }], true));
+  const src = applyRef_(d);   // มี ref + grams → แคล/สารอาหารจากตาราง
   return { qty: String(d.qty || qty || ''), kcal: Math.round(num_(d.kcal)), protein: Math.round(num_(d.protein)),
-    carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: String(d.note || '').slice(0, 80) };
+    carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: [String(d.note || '').slice(0, 60), src].filter(Boolean).join(' · ').slice(0, 120) };
 }
 
 // ===== รูปหุ่น (หน้า / ข้าง / หลัง) =====
