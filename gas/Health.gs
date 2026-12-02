@@ -119,7 +119,7 @@ const WO_MAP_ = [
 ];
 
 function importWorkouts_(lines) {
-  const log = rows_(SH_.LOG), skip = settings_().hk_skip || [];
+  const log = rows_(SH_.LOG), set = settings_(), skip = set.hk_skip || [], age = ageOf_(set);
   const lw = latestWeight_(log) || { weight: 100 };
   let added = 0;
   lines.forEach(item => {
@@ -136,19 +136,28 @@ function importWorkouts_(lines) {
     const id = 'H' + Math.round(s / 60000).toString(36).toUpperCase();
     if (skip.indexOf(id) >= 0) return;
     const date = bkk_(s, 'yyyy-MM-dd'), time = bkk_(s, 'HH:mm');
-    const kcal = Math.round(mp[2] * lw.weight * min / 60);
+    // ปั่นจักรยานที่มี HR เฉลี่ย + มีอายุ: แยกความหนัก 3 ระดับจาก %HRmax (208 − 0.7×อายุ)
+    const isBike = /cycl|bik|ปั่น/i.test(type + ' ' + mp[1]);
+    let met = mp[2], hrZone = '';
+    if (isBike && avgHr > 30 && avgHr < 230 && age > 0) {
+      const hrMax = 208 - 0.7 * age, pct = avgHr / hrMax;
+      if (pct < 0.60) { met = 4.0; hrZone = 'Zone 1 เบา'; }
+      else if (pct <= 0.75) { met = 6.0; hrZone = 'Zone 2–3 กลาง'; }
+      else { met = 8.5; hrZone = 'Zone 4–5 หนัก'; }
+    }
+    const kcal = Math.round(met * lw.weight * min / 60);
     // แนบ HR เฉลี่ยและระยะทางลง note เฉพาะคาร์ดิโอ/เดิน/วิ่ง (ไม่ใช้ HR ข้อมือกับเวท/ความแข็งแรง)
     const isStrength = /strength|weight|ความแข็งแรง|ความแข็งแกร่ง|เวท|ยกน้ำหนัก/i.test(type + ' ' + mp[1]);
     const isCardio = !isStrength && /run|วิ่ง|walk|เดิน|hik|cycl|bik|ปั่น|swim|ว่าย|hiit|interval|ellip|อีลิป|row|พาย|cardio|คาร์ดิโอ|aerobic/i.test(type + ' ' + mp[1]);
     const extra = [];
-    if (isCardio && avgHr > 30 && avgHr < 230) extra.push('HR เฉลี่ย ' + avgHr);
+    if (isCardio && avgHr > 30 && avgHr < 230) extra.push('HR เฉลี่ย ' + avgHr + (hrZone ? ' (' + hrZone + ')' : ''));
     if (isCardio && distM >= 100) extra.push((distM / 1000).toFixed(1) + ' กม.');
     const note = ['Garmin/Apple Health', type && type !== mp[1] ? type : ''].concat(extra).filter(Boolean).join(' · ');
     const have = log.find(l => l.msg_id === id);
     if (have) {
       let chg = false;
-      if (num_(have.minutes) !== min) { have.minutes = min; have.kcal = kcal; chg = true; }
-      if (extra.length && !/HR เฉลี่ย|กม\./.test(String(have.note || ''))) { have.note = note; chg = true; }
+      if (num_(have.minutes) !== min || (hrZone && num_(have.kcal) !== kcal)) { have.minutes = min; have.kcal = kcal; chg = true; }
+      if (extra.length && (!/HR เฉลี่ย|กม\./.test(String(have.note || '')) || (hrZone && !/Zone /.test(String(have.note || ''))))) { have.note = note; chg = true; }
       if (chg) upsert_(SH_.LOG, have);
       return;
     }

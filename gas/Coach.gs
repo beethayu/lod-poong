@@ -119,6 +119,17 @@ function sleepStats_(daily, today, trainedToday) {
     bedAvg: bedAvg, bedSd: bedSd, wakeAvg: wakeAvg, recBed: recBed, isDebt: short5 >= 3 };
 }
 
+const CAFF_RE_ = /กาแฟ|อเมริกาโน|ลาเต้|คาปู|เอสเปรสโซ|มอคค่า|เอสเย็น|ชาเย็น|ชาเขียว|ชาไทย|ชานม|มัทฉะ|matcha|coffee|latte|espresso|\btea\b|ชูกำลัง|M-?150|กระทิงแดง|เรดบูล|red\s*bull|ลิโพ|โค้ก|เป๊ปซี่|โคล่า|cola/i;
+const NO_CAFF_RE_ = /ไม่มีคาเฟอีน|decaf|ชาสมุนไพร|คาโมมาย/i;
+// จุดตัดคาเฟอีน: ถอยจาก recBed 8.5 ชม. (510 นาที) ปัดทีละ 15 นาที คุมช่วง 12:00–15:00 · ไม่มี recBed ใช้ 14:00 (ตรงกับ caffCut ในหน้าเว็บ)
+function caffCut_(recBed) {
+  const m = hmToMin_(recBed);
+  if (m == null) return '14:00';
+  const raw = (m - 510 + 1440) % 1440;
+  const rounded = Math.round(raw / 15) * 15;
+  return minToHm_(Math.max(720, Math.min(900, rounded)));
+}
+
 // สรุปข้อมูลจริงให้ AI เห็น (quote = คำคมวันนี้จากการ์ด ไม่ส่งก็ได้)
 function coachContext_(s, log, today, quote) {
   const tg = calcTarget_(s, log);
@@ -176,17 +187,16 @@ function coachContext_(s, log, today, quote) {
   // หนี้การนอน 7 วัน + ความสม่ำเสมอเวลาเข้านอน + เวลาเข้านอนแนะนำคืนนี้ + พฤติกรรมรบกวนการนอน
   const trainedToday = sets.some(x => String(x.date) === today) || td.some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name));
   const ss = sleepStats_(daily, today, trainedToday);
+  const cCut = caffCut_(ss.recBed), cCutMin = hmToMin_(cCut) || 840;
   if (ss.n7 > 0 || ss.bedAvg) {
     lines.push(`สรุปการนอน 7 คืนล่าสุด: นอนไม่ถึง 6 ชม. ${ss.short7}/${ss.n7} คืน (5 คืนล่าสุด ${ss.short5}/${ss.n5}) · หนี้การนอนสะสม ${ss.debtHr} ชม.` +
       (ss.bedAvg ? ` · เข้านอนเฉลี่ย ${ss.bedAvg} (±${ss.bedSd} น.)${ss.bedSd > 60 ? ' [เวลาเข้านอนแกว่ง >60 น.]' : ''}` : '') +
-      (ss.recBed ? ` · แนะนำเข้านอนคืนนี้ ${ss.recBed}` : ''));
+      (ss.recBed ? ` · แนะนำเข้านอนคืนนี้ ${ss.recBed}` : '') + ` · จุดตัดคาเฟอีน ${cCut}`);
   }
   if (ss.isDebt) {
     lines.push(`⚠️ โหมดฟื้นตัว (อดนอนสะสม ${ss.short5} ใน 5 คืน · หนี้ ${ss.debtHr} ชม.): ห้ามแนะนำตัดแคลเพิ่ม ให้กินถึงเป้าและดันโปรตีนให้ถึงเพื่อรักษากล้ามเนื้อ · แนะฝึกเวทเบาลง (−1 เซ็ต) และชมเมื่อเข้านอนเร็วขึ้น`);
   }
-  // วิเคราะห์พฤติกรรมจาก Log 7 วันล่าสุดที่อาจรบกวนการนอน: มื้อดึก <3 ชม. ก่อนเข้านอน / คาเฟอีนหลัง 14:00 / ออกกำลังหนัก ≥20:00
-  const CAFF_RE_ = /กาแฟ|อเมริกาโน|ลาเต้|คาปู|เอสเปรสโซ|มอคค่า|เอสเย็น|ชาเย็น|ชาเขียว|ชาไทย|ชานม|มัทฉะ|matcha|coffee|latte|espresso|\btea\b|ชูกำลัง|M-?150|กระทิงแดง|เรดบูล|red\s*bull|ลิโพ|โค้ก|เป๊ปซี่|โคล่า|cola/i;
-  const NO_CAFF_RE_ = /ไม่มีคาเฟอีน|decaf|ชาสมุนไพร|คาโมมาย/i;
+  // วิเคราะห์พฤติกรรมจาก Log 7 วันล่าสุดที่อาจรบกวนการนอน: มื้อดึก <3 ชม. ก่อนเข้านอน / คาเฟอีนหลังเวลาตัด / ออกกำลังหนัก ≥20:00
   const slBeh = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays_(today, -i), prev = addDays_(d, -1), x = daily[d] || {};
@@ -210,8 +220,8 @@ function coachContext_(s, log, today, quote) {
         hits.push(`มื้อสุดท้ายห่างเข้านอน <3 ชม. (${latestTxt} → นอน ${x.sleep_from})`);
       }
     }
-    const caff = day(prev).filter(l => l.kind === 'food' && (hmToMin_(l.time) || 0) >= 840 && CAFF_RE_.test(String(l.name || '')) && !NO_CAFF_RE_.test(String(l.name || '')));
-    if (caff.length) hits.push('คาเฟอีนหลัง 14:00 (' + caff.map(l => l.time + ' ' + l.name).slice(0, 2).join(', ') + ')');
+    const caff = day(prev).filter(l => l.kind === 'food' && (hmToMin_(l.time) || 0) >= cCutMin && CAFF_RE_.test(String(l.name || '')) && !NO_CAFF_RE_.test(String(l.name || '')));
+    if (caff.length) hits.push('คาเฟอีนหลัง ' + cCut + ' (' + caff.map(l => l.time + ' ' + l.name).slice(0, 2).join(', ') + ')');
     const lateEx = day(prev).filter(l => l.kind === 'exercise' && (hmToMin_(l.time) || 0) >= 1200 && (num_(l.minutes) >= 20 || num_(l.kcal) >= 150 || /วิ่ง|HIIT|เวท|weight|strength|ปั่น|ว่าย|ฟุตบอล|แบด/i.test(String(l.name || ''))));
     if (lateEx.length) hits.push('ออกกำลังหนักช่วงค่ำ (' + lateEx.map(l => l.time + ' ' + l.name).slice(0, 2).join(', ') + ')');
     if (hits.length) slBeh.push(`- ก่อนคืน ${d}${shortTag}: ${hits.join(' · ')}`);
@@ -461,7 +471,7 @@ ${ingLines.join('\n') || '-'}
 - meal: ดูคำว่า เช้า/เที่ยง/กลางวัน/บ่าย/เย็น/ดึก ไม่บอกให้เดาจากเวลา (ก่อน 10:30 เช้า, 10:30–14:30 กลางวัน, 17–21 เย็น, อื่น ๆ ของว่าง) · กาแฟ/ขนมระหว่างมื้อ = snack
 - วันที่: "เมื่อวาน" = ${addDays_(today, -1)} · "เมื่อวานซืน" = ${addDays_(today, -2)} · ไม่บอก = ${today} · time ไม่รู้ใส่ ""
 - น้ำ: 1 แก้ว = 250 มล. · ขวดเล็ก 600 · ขวดใหญ่ 1500 · กาแฟ/ชา/นม ให้จดเป็นอาหาร ไม่ใช่น้ำ
-- ออกกำลัง: kcal = MET × น้ำหนัก ${ctx.target.weight} กก. × ชั่วโมง (เดินเร็ว 4.8, เดินชิล 3, ปั่นจักรยาน 6, ว่ายน้ำ 6, เวท 5, วิ่ง 8, งานไร่หนัก 5)
+- ออกกำลัง: kcal = MET × น้ำหนัก ${ctx.target.weight} กก. × ชั่วโมง (เดินเร็ว 4.8, เดินชิล 3, ปั่นจักรยานเบา 4, ปั่นจักรยานกลาง 6, ปั่นจักรยานหนัก 8.5, ว่ายน้ำ 6, เวท 5, วิ่ง 8, งานไร่หนัก 5) · ถ้ามีกิจกรรมปั่นจักรยานพร้อม HR เฉลี่ย ให้ช่วยแปลเป็นโซนเทียบ HRmax ≈ 208 − 0.7×อายุ (60–75% = Zone 2–3 เผาไขมันและถนอมเข่าดี) และดูสมดุลกับวันฝึกเวท
 - น้ำหนัก: fat_pct ใส่ถ้าบอก ไม่งั้น null
 - ท่าเวท/บอดี้เวทที่บอกเซ็ต/ครั้ง (เช่น "วิดพื้นครบ 4 เซ็ต", "สควอท 3x12 ดัมเบล 8") → kind "workout" 1 entry ต่อท่า, sets ตามจำนวนเซ็ต (ไม่บอกครั้ง ใช้ช่วงในแผน) · ชื่อท่าใช้ชื่อในแผนถ้าตรง: ${(ctx.planNames || []).join(', ') || '-'}
 - คำถามเรื่องฝึก: ตอบจากอุปกรณ์/แผน/ประวัติฝึกด้านบน · เน้นท่าไม่กระแทกเข่า · เจ็บ/ปวดผิดปกติ → หยุดท่านั้น หาหมอ

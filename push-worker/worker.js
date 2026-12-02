@@ -47,6 +47,24 @@ function decide(at, dow, st) {
     if (toMin(at) === pre) out.push(item(0, `⏱️ อีก ${toMin(ifs.at) - pre} นาทีเริ่มอด (${ifs.at})`, 'มื้อสุดท้ายจดหรือยัง กินเสร็จแล้วกดเริ่ม IF ได้เลย', 'if=start', 'if'));
   }
 
+  // เตือนก่อนเข้านอน 1 ชม. และเตือนใกล้จุดตัดคาเฟอีน 30 นาที (เปิด-ปิดได้ในหน้าตั้งค่า)
+  const sl = st.sleep || {};
+  if (sl.pushSleep && sl.recBed && toMin(sl.recBed) != null) {
+    const pre = Math.floor((((toMin(sl.recBed) - 60) + 1440) % 1440) / 30) * 30;
+    if (toMin(at) === pre) {
+      const msg = sl.isDebt
+        ? `มีหนี้การนอนสะสม ${sl.debtHr || 0} ชม. เริ่มปิดจอหรี่ไฟเตรียมพักผ่อนเพื่อให้หลับได้เต็มอิ่ม`
+        : 'เริ่มปิดจอ หรี่ไฟ เตรียมพักผ่อน เพื่อให้หลับง่ายและตื่นสดชื่นพรุ่งนี้';
+      out.push(item(1, `🛌 อีก ~1 ชม. ถึงเวลาเข้านอน (${sl.recBed})`, msg, '', 'sleep'));
+    }
+  }
+  if (sl.pushCaff && sl.caffCut && !sl.caffLate && toMin(sl.caffCut) != null) {
+    const pre = Math.floor((((toMin(sl.caffCut) - 30) + 1440) % 1440) / 30) * 30;
+    if (toMin(at) === pre) {
+      out.push(item(1, `☕ ใกล้จุดตัดคาเฟอีน (${sl.caffCut})`, 'หลังเวลานี้ควรงดกาแฟ ชา และเครื่องดื่มชูกำลัง เพื่อให้นอนหลับง่ายคืนนี้', '', 'caff'));
+    }
+  }
+
   if (slot === 'morning' && !st.weight && !st.trip) out.push(item(1, '⚖️ ชั่งน้ำหนักเช้านี้หรือยัง', 'ชั่งก่อนกินแล้วจดไว้ มื้อแรกกินแล้วจดด้วยนะ', 'add=weight', 'morning'));
   if (slot === 'noon' && !m.breakfast && !m.lunch) out.push(item(1, '🍱 ยังไม่ได้จดมื้อเช้า/กลางวัน', 'กินอะไรไปแล้วบ้าง จดตอนนี้ยังจำได้', 'add=food&meal=lunch', 'noon'));
   if (slot === 'evening' && !m.dinner && !after('13:30')) out.push(item(1, '🍽️ มื้อบ่าย/เย็นจดหรือยัง', 'ยังไม่มีรายการหลังบ่ายโมงครึ่ง' + (fb ? ' · ' + fb : ''), 'add=food&meal=dinner', 'evening'));

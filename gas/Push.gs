@@ -49,12 +49,31 @@ function pushStatus(opt) {
   const tg = calcTarget_(s, all);
   const sum = (list, k) => list.reduce((a, l) => a + num_(l[k]), 0);
   let ex = sum(logs.filter(l => l.kind === 'exercise'), 'kcal');
+  const dailyMap = {};
   try {
     if (ss_().getSheetByName(SH_.DAILY.name)) {
-      const d = rows_(SH_.DAILY).find(r => String(r.date) === today);
+      rows_(SH_.DAILY).forEach(r => dailyMap[String(r.date)] = r);
+      const d = dailyMap[today];
       if (d && d.steps !== '') ex += stepKcal_(d.steps, tg.weight, logs);
     }
   } catch (e) {}
+  // การนอน + จุดตัดคาเฟอีนสำหรับ Push เตือนก่อนเข้านอน / จุดตัดคาเฟอีน
+  let trainedToday = logs.some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(String(l.name || '')));
+  if (!trainedToday) {
+    try { if (ss_().getSheetByName(SH_.SETS.name)) trainedToday = rows_(SH_.SETS).some(x => String(x.date) === today); } catch (e) {}
+  }
+  const ss = sleepStats_(dailyMap, today, trainedToday);
+  const cCut = caffCut_(ss.recBed), cCutMin = hmToMin_(cCut) || 840;
+  const caffLate = food.some(l => (hmToMin_(hm2_(l.time)) || 0) >= cCutMin && CAFF_RE_.test(String(l.name || '')) && !NO_CAFF_RE_.test(String(l.name || '')));
+  const sleep = {
+    recBed: ss.recBed,
+    caffCut: cCut,
+    debtHr: ss.debtHr,
+    isDebt: ss.isDebt,
+    pushSleep: s.push_sleep === undefined || s.push_sleep === '' ? true : isTrue_(s.push_sleep),
+    pushCaff: s.push_caff === undefined || s.push_caff === '' ? true : isTrue_(s.push_caff),
+    caffLate: caffLate
+  };
   const kcal = Math.round(sum(food, 'kcal')), protein = Math.round(sum(food, 'protein'));
 
   // จดต่อเนื่องกี่วัน (นับถึงวันนี้ถ้าวันนี้จดแล้ว ไม่งั้นนับถึงเมื่อวาน)
@@ -95,6 +114,7 @@ function pushStatus(opt) {
     pLeft: Math.max(0, Math.round(tg.protein - protein)),
     streak: streak,
     ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '16:00', goal: num_(s.if_goal) || 16 },
+    sleep: sleep,
     week: week
   };
 }
