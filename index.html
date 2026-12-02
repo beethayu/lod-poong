@@ -201,7 +201,7 @@
     .paddf .ft { font-size: 14px; font-weight: 700; color: var(--brand); margin-bottom: 8px; }
     .paddf .row2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
     .paddf .row4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
-    .paddf .inp { height: 42px; font-size: 15px; padding: 0 10px; min-width: 0; }
+    .paddf .inp { height: 44px; font-size: 16px; padding: 0 10px; min-width: 0; }
     .phead { display: flex; align-items: flex-start; gap: 8px; }
     .pdel { width: 44px; height: 44px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 16px; font-weight: 700; flex: none; display: grid; place-items: center; }
     .pkval { font-weight: 700; font-size: 16px; color: var(--brand); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; padding-top: 2px; }
@@ -2379,7 +2379,7 @@ function addPartFormHtml(solo) {
       <input id="ap_n" class="inp" type="text" placeholder="ชื่อ เช่น ไข่ดาว, น้ำจิ้ม" value="${esc(ap.n)}" oninput="F._addPart.n=this.value" autocomplete="off">
       <input id="ap_q" class="inp" type="text" placeholder="ปริมาณ เช่น 1 ฟอง" value="${esc(ap.q)}" oninput="F._addPart.q=this.value" autocomplete="off">
     </div>
-    <button type="button" class="btn sm full" id="apAiBtn" onclick="aiEstimatePart()">✨ ให้ AI ประมาณส่วนประกอบนี้</button>
+    <button type="button" class="btn sm full" id="apAiBtn" style="min-height:44px;height:44px" onclick="aiEstimatePart()">✨ ให้ AI ประมาณส่วนประกอบนี้</button>
     <div class="note" id="apAiNote" style="margin-top:4px">${ap.s ? esc(ap.s) : ''}</div>
     <div class="row4">
       <label class="pinp"><span>แคล</span><input id="ap_k" type="text" inputmode="decimal" value="${esc(ap.k)}" oninput="F._addPart.k=this.value"><span>แคล</span></label>
@@ -2388,8 +2388,8 @@ function addPartFormHtml(solo) {
       <label class="pinp"><span>ไขมัน</span><input id="ap_f" type="text" inputmode="decimal" value="${esc(ap.f)}" oninput="F._addPart.f=this.value"><span>ก.</span></label>
     </div>
     <div style="display:flex;gap:8px;margin-top:8px">
-      <button type="button" class="btn sm" style="flex:1;height:40px" onclick="closeAddPart()">ยกเลิก</button>
-      <button type="button" class="btn pri sm" style="flex:1.6;height:40px" onclick="confirmAddPart()">เพิ่มลงจาน</button>
+      <button type="button" class="btn sm" style="flex:1;height:44px" onclick="closeAddPart()">ยกเลิก</button>
+      <button type="button" class="btn pri sm" style="flex:1.6;height:44px" onclick="confirmAddPart()">เพิ่มลงจาน</button>
     </div>
   </div>`;
 }
@@ -2613,7 +2613,7 @@ function addHtml() {
   }
   rows += `<div class="flbl">เมื่อไร</div><div class="card fcard">${row('วันที่', 'date', 'date', '', `max="${todayIso()}"`)}${row('เวลา', 'time', 'time')}
     <label class="frow tall"><span>โน้ต</span><textarea id="f_note" placeholder="ไม่ใส่ก็ได้">${v('note')}</textarea></label></div>`;
-  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="cancelForm()">‹</button>
+  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="cancelForm()" aria-label="ย้อนกลับ">‹</button>
       <div class="hd-title">${isNew ? 'เพิ่ม' + KIND[k][0] : 'แก้' + KIND[k][0]}</div>${!isNew ? `<button class="hd-btn" onclick="delLog('${F.log_id}')" aria-label="ลบ">🗑️</button>` : ''}</div>
       ${seg}${k === 'food' ? '' : `<label class="amtbox"><input id="f_${big[0]}" type="text" inputmode="decimal" placeholder="${big[2]}" value="${v(big[0])}" ${k === 'exercise' ? 'oninput="exPrev()"' : ''}><span>${big[1]}</span></label>`}
     </div></div>
@@ -4111,7 +4111,7 @@ function setHtml() {
         ${isTrue(s.macro_auto) ? `<div class="preview">แคล ${fmt(tg.kcal)} · โปรตีน ${tg.protein} · คาร์บ ${tg.carb} · ไขมัน ${tg.fat} ก.</div>` :
           fr('แคลอรี่', 'kcal', 'แคล', tg.auto.kcal) + fr('โปรตีน', 'protein', 'ก.', tg.auto.protein) + fr('คาร์บ', 'carb', 'ก.', tg.auto.carb) + fr('ไขมัน', 'fat', 'ก.', tg.auto.fat)}
         ${fr('น้ำดื่มต่อวัน', 'water_goal', 'มล.')}${fr('เป้าก้าวต่อวัน', 'step_goal', 'ก้าว', '8000')}${fr('เป้านาทีขยับต่อสัปดาห์', 'move_goal', 'นาที', '250')}
-        <div class="frow"><span>คืนแคลออกกำลัง</span><div class="seg" style="flex:1">${[[0.5, '50%'], [0.25, '25%'], [0, '0%']].map(([v, n]) => `<button class="${exEatback(s) === v ? 'on' : ''}" onclick="SS.ex_eatback=${v};render()">${n}</button>`).join('')}</div></div>
+        <div class="frow"><span>คืนแคลออกกำลัง</span><div class="seg" style="flex:1">${[[0.5, '50%'], [0.25, '25%'], [0, '0%']].map(([v, n]) => `<button class="${exEatback(s) === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="SS.ex_eatback=${v};render()">${n}</button>`).join('')}</div></div>
         <div class="preview" style="font-size:12.5px;margin-top:0">${exEatback(s) === 0.5 ? 'ค่าเริ่มต้น: บวกคืนครึ่งเดียวของแคลออกกำลัง+ก้าวเกินฐาน' : exEatback(s) === 0.25 ? 'บวกคืน 25% — เหมาะเมื่อน้ำหนักลงช้าแต่ยังอยากได้แคลเพิ่มวันฝึกหนัก' : 'ไม่คืนแคล (แนว MacroFactor) — กินตามเป้าคงที่ เหมาะช่วงน้ำหนักนิ่ง 2–3 สัปดาห์'}</div></div>
       <details class="refs"><summary>📚 ตัวเลขพวกนี้อิงงานวิจัยไหน</summary>
         <p><b>พลังงาน (BMR)</b> — สูตร Katch-McArdle คิดจากมวลไม่รวมไขมัน (ใช้ % ไขมันจากเครื่องชั่ง)</p>
