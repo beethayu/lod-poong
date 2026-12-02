@@ -790,6 +790,38 @@
     @keyframes sp { to { transform: rotate(360deg); } }
     #app.chat ~ #updbar { bottom: auto; top: calc(env(safe-area-inset-top) + 8px); }   /* แท็บโค้ช: ไม่ทับช่องพิมพ์ */
     .netbar { position: sticky; top: 0; z-index: 5; background: var(--warn-soft); color: #6B3C00; font-size: 14px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; }
+    /* หน้าวันนี้ 3 ชั้น: การ์ดคำคม + แถบยุบชั้น 2 + แถบนำทางชั้น 3 + สรุปโค้ชพับได้ */
+    .qcard { position: relative; margin: -42px 0 0; border-radius: 18px; background: linear-gradient(160deg,#FFF8EB 0%,#FFFDF7 55%,#fff 100%); border: 1px solid #EFE0C2; box-shadow: 0 6px 22px rgba(20,54,48,.16); overflow: hidden; }
+    .qcard-bd { padding: 14px 14px 10px; display: flex; gap: 10px; align-items: flex-start; }
+    .qcard-ft { display: flex; align-items: center; gap: 4px; padding: 4px 10px 6px; border-top: 1px solid #F1E5CE; background: rgba(255,250,240,.65); }
+    .qcard-ft .qibtn { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; font-weight: 600; color: #5A3A00; }
+    .qcard-ft .qibtn.star { font-size: 20px; color: #9A8F7C; }
+    .qcard-ft .qibtn.star.on { color: #C98A00; }
+    .qcard-ft .qibtn.chat { margin-left: auto; background: var(--brand-soft); color: var(--brand-d); padding: 0 12px; }
+    .qcard-ft .qlnk { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; font-size: 13px; color: #6E5E44; font-weight: 600; }
+    .foldsec { margin-top: 12px; }
+    .foldbar { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-align: left; }
+    .foldbar.is-warn { background: #FFFBF5; border-color: #FDBA74; }
+    .foldbar.is-red { background: #FFF7F7; border-color: #FCA5A5; }
+    .foldbar .fmeta { flex: 1; min-width: 0; }
+    .foldbar .ft1 { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .foldbar .ft2 { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .foldpill { flex: none; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--ground); color: var(--muted); white-space: nowrap; }
+    .foldpill.ok { background: #E6F3EC; color: var(--ok); }
+    .foldpill.warn { background: var(--warn-soft); color: var(--warn); }
+    .foldpill.red { background: var(--red-soft); color: var(--red); }
+    .foldchev { flex: none; color: var(--muted); font-size: 14px; padding-left: 2px; }
+    .foldhd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .foldhd h3 { margin: 0; font-size: 15px; color: var(--muted); font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .foldbtn { min-height: 44px; padding: 0 12px; border-radius: 10px; background: #fff; border: 1px solid var(--line); color: var(--muted); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+    .pcard.infold { margin: 0; border: 1px solid var(--line); box-shadow: none; border-radius: 14px; }
+    .foldbody > .bodyc, .foldbody > .hungc, .foldbody > .rhrc { margin-top: 8px; }
+    .foldbody > :first-child { margin-top: 0; }
+    .navstrip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-align: left; margin-top: 10px; }
+    .navstrip .nchev { flex: none; font-size: 18px; color: var(--muted); padding-left: 2px; }
+    .coach-sum { margin-top: 10px; }
+    .coach-sum .coach { margin: 0; box-shadow: 0 2px 10px rgba(20,54,48,.08); border: 1px solid #D7E9DF; border-radius: 14px; }
+    .coach-sum .foldbar { background: linear-gradient(90deg,#EDF8F2,#fff); border-color: #CFE8DA; }
   </style>
 </head>
 <body>
@@ -1407,11 +1439,11 @@ function hungerCard(td) {
     <div class="hf"><span class="ref">Al Khatib 2017 · Eur J Clin Nutr</span><a class="lnk" onclick="go('coach');sendChat('นอนน้อย วันนี้กินอะไรดีให้อิ่มนาน')">ถามโค้ช: วันนี้กินอะไรดี ›</a></div></div>`;
 }
 // น้ำหนักเด้งขึ้น ≥ 0.3 กก. → ไขมันจริงเพิ่มได้ราว ส่วนเกิน ÷ 7,700 ที่เหลือน่าจะเป็นน้ำ
-function weightBounce(tg, td) {
+function weightBounce(tg, td, alertOnly) {
   const dw = dailyWeights(), n = dw.length; if (!n) return '';
   const cur = dw[n - 1], prev = n > 1 ? dw[n - 2] : null;
   const up = prev ? r1(cur.w - prev.w) : 0;
-  if (cur.date !== td || !prev || dayDiff(prev.date, td) > 4 || up < 0.3) return weightCalm(tg, td, dw, cur, prev);
+  if (cur.date !== td || !prev || dayDiff(prev.date, td) > 4 || up < 0.3) return alertOnly ? '' : weightCalm(tg, td, dw, cur, prev);
   const yd = addDays(td, -1), t = dayT(yd), budget = tg.kcal + exBack(exAll(t)), part = !t.n || partialDay(yd, tg), surplus = Math.round(t.kcal - budget);
   const causes = [];
   if ((D.sets || []).some(x => x.date === yd) || dayLogs(yd).some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name))) causes.push('ฝึกเวทเมื่อวาน');
@@ -1546,7 +1578,7 @@ function render() {
   const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml }[tab] || todayHtml;
   try { app.innerHTML = net + f(); }
   catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
-  if (tab === 'today') maybeTip();
+  if (tab === 'today' || tab === 'coach') maybeTip();
   if (D && D.settings && D.settings.if_on && !syncQ.length) setTimeout(ifAutoEnd, 0);
   if (D && D.settings && D.settings.caff_on && !syncQ.length) setTimeout(caffAutoEnd, 0);
 }
@@ -1570,10 +1602,23 @@ function macroBars(t, tg) {
   };
   return `<div class="card maccard">${one('💪 โปรตีน', t.protein, tg.protein, 'linear-gradient(90deg,#6aa8ea,#2a78d6)')}${one('🍚 คาร์บ', t.carb, tg.carb, 'linear-gradient(90deg,#f3c75a,#c98a00)', 1)}${one('🥑 ไขมัน', t.fat, tg.fat, 'linear-gradient(90deg,#f6a07a,#eb6834)', 1)}</div>`;
 }
+// สถานะพับการ์ดชั้น 2 หน้าวันนี้ (เก็บใน localStorage ข้ามวัน · ค่าเริ่มต้นยุบทั้ง 3 ตัว)
+function foldGet() {
+  try {
+    const o = JSON.parse(lsGet('lp_fold') || '{}');
+    return Object.assign({ plan: 0, body: 0, steps: 0 }, o && typeof o === 'object' ? o : {});
+  } catch (e) { return { plan: 0, body: 0, steps: 0 }; }
+}
+function foldToggle(k) {
+  const f = foldGet();
+  f[k] = f[k] ? 0 : 1;
+  lsSet('lp_fold', JSON.stringify(f));
+  keepScroll();
+}
 // การ์ด "วันนี้ตามแผนไหม": รวมทุกเป้าไว้ที่เดียว แยกกลุ่มสี — เกิน (งดเพิ่ม) / ไม่ตามแผน / ระหว่างวัน / ตามแผน
 // ของที่ต้องสะสมทั้งวัน (โปรตีน น้ำ ก้าว) ก่อน 18:00 นับเป็น "ระหว่างวัน" ไม่ใช่ไม่ตามแผน
-function planCard(tg, t, td, budget) {
-  if (!t.n && !t.water) return '';
+function planEval(tg, t, td, budget) {
+  if (!t.n && !t.water) return null;
   const s = S(), late = new Date().getHours() >= 18, G = { red: [], warn: [], wait: [], ok: [] }, dont = [];
   const left = Math.round(budget - t.kcal);
   const foods = dayLogs(td).filter(l => l.kind === 'food').sort((a, b) => num(b.kcal) - num(a.kcal));
@@ -1606,16 +1651,118 @@ function planCard(tg, t, td, budget) {
   if (s.if_on) G.ok.push(['IF', 'กำลังอดอยู่', '']); else if (ifDue()) G.warn.push(['IF', 'ถึงเวลาเริ่มแล้ว', 'เริ่มอด ' + ifAt() + ' ตามแผน']);
   if (tripNow()) ['warn', 'wait', 'ok'].forEach(k => G[k] = G[k].filter(r => /แคลอรี่|โปรตีน/.test(r[0])));  // เดินทาง: เหลือแค่แคล + โปรตีน
   const lv = G.red.length ? 'red' : G.warn.length ? 'warn' : 'ok';
+  const barLv = G.red.length ? 'red' : G.warn.length ? 'warn' : G.wait.length ? 'wait' : 'ok';
+  return { G, dont, left, pShort, night, lv, barLv };
+}
+function planCardHtml(ev, infold) {
+  if (!ev) return '';
+  const { G, dont, left, pShort, night, lv } = ev;
   const head = { red: '⛔ มี ' + G.red.length + ' อย่างเกินแผน', warn: '⚠️ มี ' + G.warn.length + ' อย่างยังไม่ตามแผน', ok: '✅ วันนี้ตามแผน' }[lv];
   const row = r => `<div class="prow"><span class="n">${r[0]}${r[2] ? `<span class="d">${r[2]}</span>` : ''}</span><span class="v">${r[1]}</span></div>`;
   const grp = (k, title) => G[k].length ? `<div class="pgrp ${k}"><div class="gt">${title}</div>${G[k].map(row).join('')}${k === 'red' && dont.length ? dont.map(x => `<div class="pdont">${/^👉/.test(x) ? '' : '🚫 '}${x}</div>`).join('') : ''}</div>` : '';
-  return `<div class="card pcard"><div class="kick">${tripNow() ? '🧳 โหมดเดินทาง · เป้าแค่จดทุกมื้อ + โปรตีน' : '📋 วันนี้ตามแผนไหม'}</div><div class="ph ${lv}">${head}</div>
+  return `<div class="card pcard${infold ? ' infold' : ''}">${infold ? '' : `<div class="kick">${tripNow() ? '🧳 โหมดเดินทาง · เป้าแค่จดทุกมื้อ + โปรตีน' : '📋 วันนี้ตามแผนไหม'}</div>`}<div class="ph ${lv}">${head}</div>
     ${grp('red', left < 0 && pShort >= 15 && !night ? '⛔ เกินแล้ว — มื้อต่อไปคุมเข้ม' : '⛔ เกินแล้ว — ห้ามเพิ่ม')}${grp('warn', '⚠️ ไม่ตามแผน')}${grp('wait', '⏳ ระหว่างวัน (ยังมีเวลา)')}${grp('ok', '✅ ตามแผน')}</div>`;
+}
+function planCard(tg, t, td, budget) { return planCardHtml(planEval(tg, t, td, budget), false); }
+function planFoldCard(tg, t, td, budget, open) {
+  const ev = planEval(tg, t, td, budget);
+  const title = tripNow() ? 'โหมดเดินทาง · ตามแผนไหม' : 'วันนี้ตามแผนไหม';
+  if (!ev) {
+    if (!open) return `<div class="foldsec"><button class="foldbar" onclick="foldToggle('plan')"><div class="ico">📋</div><div class="fmeta"><div class="ft1">${esc(title)}</div><div class="ft2">ยังไม่ได้จดอาหารหรือน้ำวันนี้</div></div><span class="foldpill">รอจด</span><span class="foldchev">▾</span></button></div>`;
+    return `<div class="foldsec"><div class="foldhd"><h3>📋 ${esc(title)}</h3><button class="foldbtn" onclick="foldToggle('plan')">ยุบ ▴</button></div><div class="card pad"><div class="t2" style="white-space:normal">ยังไม่ได้จดอาหารหรือน้ำวันนี้ — จดมื้อแรกหรือดื่มน้ำแล้วแอปจะเทียบแผนให้ทันที</div></div></div>`;
+  }
+  if (open) {
+    return `<div class="foldsec"><div class="foldhd"><h3>${tripNow() ? '🧳 โหมดเดินทาง · ตามแผนไหม' : '📋 วันนี้ตามแผนไหม'}</h3><button class="foldbtn" onclick="foldToggle('plan')">ยุบ ▴</button></div>${planCardHtml(ev, true)}</div>`;
+  }
+  const pill = ev.barLv === 'red' ? (ev.left < 0 ? '⛔ เกิน ' + fmt(-ev.left) + ' แคล' : '⛔ เกินแผน')
+    : ev.barLv === 'warn' ? '⚠️ ไม่ตามแผน'
+    : ev.barLv === 'wait' ? '⏳ ระหว่างวัน' : '✅ ตามแผน';
+  const sub = ev.G.red.length ? ev.G.red.map(r => r[0].replace(/\s*\(.*\)/, '') + ' ' + r[1]).slice(0, 2).join(' · ')
+    : ev.G.warn.length ? ev.G.warn.map(r => r[0].replace(/\s*\(.*\)/, '') + ' ' + r[1]).slice(0, 2).join(' · ')
+    : ev.G.wait.length ? 'ยังมีเวลาอีก ' + ev.G.wait.length + ' เป้า' : 'ครบทุกเป้าแล้ววันนี้';
+  const cls = ev.barLv === 'red' ? ' is-red' : ev.barLv === 'warn' ? ' is-warn' : '';
+  const pcls = ev.barLv === 'red' ? 'red' : ev.barLv === 'warn' ? 'warn' : ev.barLv === 'ok' ? 'ok' : '';
+  return `<div class="foldsec"><button class="foldbar${cls}" onclick="foldToggle('plan')"><div class="ico">📋</div><div class="fmeta"><div class="ft1">${esc(title)}</div><div class="ft2">${esc(sub)}</div></div><span class="foldpill ${pcls}">${esc(pill)}</span><span class="foldchev">▾</span></button></div>`;
+}
+function bodyFoldCard(td, open) {
+  const gm = hasGarmin(), x = dailyOf(td);
+  const nw = gm ? bbNow(td) : null, bbW = gm ? bbWake(td) : null, bb = nw ? nw.v : bbW;
+  const sl = gv(x, 'sleep_min'), ss = sleepStats(td), cut = caffCutOf(td);
+  const rd = gm ? readiness(td) : null, ra = gm ? rhrAlert(td) : null;
+  if (open) {
+    const gr = gm || (D.daily || []).length ? `<a class="lnk" style="min-height:44px;display:inline-flex;align-items:center;padding:0 4px" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_rhr');if(e)e.scrollIntoView()},50)">กราฟ ›</a>` : '';
+    return `<div class="foldsec"><div class="foldhd"><h3>⌚ ร่างกาย · การนอน · ความหิว</h3>${gm ? gmBtn() : ''}${gr}<button class="foldbtn" onclick="foldToggle('body')">ยุบ ▴</button></div>
+      <div class="foldbody">${gm ? bodyCardToday(td) : ''}${hungerCard(td)}${gm ? rhrCalmCard(td) : ''}</div></div>`;
+  }
+  const parts = [];
+  if (bb != null) parts.push('BB ' + bb);
+  if (sl) parts.push('นอน ' + sleepTxt(sl));
+  parts.push('ตัดกาแฟ ' + cut);
+  let pill = '', plv = '';
+  if (ra) { pill = 'ชีพจรสูง'; plv = 'red'; }
+  else if (ss && ss.isDebt) { pill = 'โหมดฟื้นตัว'; plv = 'warn'; }
+  else if (sl && sl < 360) { pill = 'นอนน้อย'; plv = 'warn'; }
+  else if (rd && rd.lv === 'rest') { pill = 'ควรพัก'; plv = 'red'; }
+  else if (rd && rd.lv === 'light') { pill = 'ฝึกเบาลง'; plv = 'warn'; }
+  else if (sl && sl >= 420) { pill = 'นอนพอ'; plv = 'ok'; }
+  else if (sl) { pill = 'นอนพอใช้'; plv = 'ok'; }
+  else if (bb != null) { pill = bb >= 60 ? 'แบตดี' : bb >= 30 ? 'แบตกลาง' : 'แบตต่ำ'; plv = bb >= 60 ? 'ok' : bb >= 30 ? 'warn' : 'red'; }
+  else { pill = gm ? 'รอข้อมูล' : 'ดูเพิ่ม'; plv = ''; }
+  const cls = plv === 'red' ? ' is-red' : plv === 'warn' ? ' is-warn' : '';
+  return `<div class="foldsec"><button class="foldbar${cls}" onclick="foldToggle('body')"><div class="ico">⌚</div><div class="fmeta"><div class="ft1">ร่างกาย · การนอน · ความหิว</div><div class="ft2">${esc(parts.join(' · '))}</div></div><span class="foldpill ${plv}">${esc(pill)}</span><span class="foldchev">▾</span></button></div>`;
+}
+function stepsFoldCard(td, open) {
+  const goal = num(S().step_goal) || 8000, si = stepInfo(td), mw = moveWeek(), nd = hasGarmin() ? neatDrop(td) : null;
+  if (open) {
+    const gr = (D.daily || []).length ? `<a class="lnk" style="min-height:44px;display:inline-flex;align-items:center;padding:0 4px" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_steps');if(e)e.scrollIntoView()},50)">กราฟ ›</a>` : '';
+    return `<div class="foldsec"><div class="foldhd"><h3>👣 ก้าวเดิน · ขยับสัปดาห์นี้</h3>${gr}<button class="foldbtn" onclick="foldToggle('steps')">ยุบ ▴</button></div>${stepCard(td)}</div>`;
+  }
+  const sub = `${si ? fmt(si.steps) + '/' + fmt(goal) + ' ก้าว' : 'ยังไม่มีก้าววันนี้'} · ขยับ ${fmt(mw.min)}/${fmt(mw.goal)} นาที`;
+  let pill = '', plv = '';
+  if (nd) { pill = 'ก้าวลด −' + nd.pct + '%'; plv = 'warn'; }
+  else if (si && si.steps >= goal && mw.min >= mw.goal) { pill = 'ครบเป้า ✓'; plv = 'ok'; }
+  else if (mw.min >= mw.goal) { pill = 'ขยับครบ ✓'; plv = 'ok'; }
+  else if (si && si.steps >= goal) { pill = 'ก้าวครบ ✓'; plv = 'ok'; }
+  else if (mw.left <= 2 && (mw.goal - mw.min) / mw.left > 60) { pill = 'เร่งขยับ'; plv = 'warn'; }
+  const cls = plv === 'warn' ? ' is-warn' : '';
+  return `<div class="foldsec"><button class="foldbar${cls}" onclick="foldToggle('steps')"><div class="ico">👣</div><div class="fmeta"><div class="ft1">ก้าวเดิน · ขยับสัปดาห์นี้</div><div class="ft2">${esc(sub)}</div></div>${pill ? `<span class="foldpill ${plv}">${esc(pill)}</span>` : ''}<span class="foldchev">▾</span></button></div>`;
+}
+function trainStripToday(td) {
+  const p = plan();
+  let title = 'ฝึกวันนี้', sub = 'แตะดูแผนฝึก';
+  if (W) { title = 'กำลังฝึก: ' + (W.name || 'ตามแผน'); sub = 'แตะเพื่อกลับไปนับเซ็ต'; }
+  else if (!eqReady()) { sub = 'ตั้งอุปกรณ์ + จัดแผนฝึก'; }
+  else if (!p || !(p.days || []).length) { sub = 'จัดแผนฝึก'; }
+  else if ((D.sets || []).some(x => x.date === td && x.day_idx !== '')) { sub = '✅ วันนี้ฝึกครบแล้ว'; }
+  else if (!isTrainDay(td)) { title = 'ฝึกวันนี้ · วันพักกล้าม'; sub = 'เดินเบา ๆ 20–30 นาทีพอ'; }
+  else {
+    const d = p.days[nextDayIdx()] || p.days[0], rd = hasGarmin() ? readiness(td) : null;
+    title = 'ฝึกวันนี้: ' + (d && d.name ? d.name : 'ตามแผน');
+    sub = (rd && rd.lv !== 'ok' ? rd.head + ' · ' : '') + (d && d.items ? d.items.length + ' ท่า' : 'แตะเริ่มฝึก');
+  }
+  return `<button class="row" onclick="tSeg='today';go('train')"><div class="ico">🏋️</div><div class="grow"><div class="t1">${esc(title)}</div><div class="t2">${esc(sub)}</div></div><span style="color:var(--muted);font-size:18px">›</span></button>`;
+}
+function sumStripCard(td) {
+  const dw = dailyWeights(), cur = dw.length ? dw[dw.length - 1] : null;
+  const av = (a, b) => { const x = dw.filter(w => w.date > a && w.date <= b); return x.length ? x.reduce((s, w) => s + w.w, 0) / x.length : null; };
+  const a1 = av(addDays(td, -7), td), a0 = av(addDays(td, -14), addDays(td, -7));
+  const title = cur ? 'สรุปสัปดาห์ · น้ำหนัก ' + cur.w + ' กก.' : 'สรุปสัปดาห์ · น้ำหนัก';
+  const sub = a1 != null && a0 != null ? 'เฉลี่ย 7 วัน ' + r1(a1) + ' (' + (a1 <= a0 ? 'ลง ' + r1(a0 - a1) : 'ขึ้น ' + r1(a1 - a0)) + ' จากสัปดาห์ก่อน)'
+    : a1 != null ? 'เฉลี่ย 7 วัน ' + r1(a1) + ' กก.'
+    : cur ? 'ชั่งล่าสุด ' + dayLabel(cur.date) : 'ยังไม่มีข้อมูลน้ำหนัก · แตะดูสรุปและกราฟ';
+  return `<button class="navstrip" onclick="go('sum')"><div class="ico">📈</div><div class="grow"><div class="t1">${esc(title)}</div><div class="t2">${esc(sub)}</div></div><span class="nchev">›</span></button>`;
+}
+function bodyNavStripCard(td) {
+  const w = waists(), lw = w.length ? w[w.length - 1] : null, photos = D.photos || [], nx = nextPhotoDate(), due = nx <= td;
+  const wTxt = lw ? 'รอบเอว ' + num(lw.waist) + ' ซม.' : 'ยังไม่ได้วัดรอบเอว';
+  const pTxt = !photos.length ? 'ยังไม่มีรูปหุ่น' : due ? 'ถึงรอบถ่ายรูปแล้ว' : 'ถ่ายครั้งถัดไป ' + thDate(nx).replace(/ \d+$/, '');
+  return `<button class="navstrip" onclick="go('body')"><div class="ico">📸</div><div class="grow"><div class="t1">รูปหุ่น · รอบเอว</div><div class="t2">${esc(wTxt)} · ${due && photos.length ? '<b style="color:var(--warn)">' + esc(pTxt) + '</b>' : esc(pTxt)}</div></div><span class="nchev">›</span></button>`;
 }
 function todayHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso(), t = dayT(td);
   const eb = exEatback(s), exAdd = exAll(t) * eb, budget = tg.kcal + exAdd, left = Math.round(budget - t.kcal), over = left < 0;
   const ex = dayLogs(td).filter(l => l.kind === 'exercise');
+  const fold = foldGet();
   return `<div class="hd tall"><div class="hd-in">
       <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
         <button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div>
@@ -1624,27 +1771,27 @@ function todayHtml() {
           <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
     </div></div>
     <div class="wrap">
-      ${(pc => pc ? pc + `<div class="after-p">${wkCard(tg)}${coachCard(tg)}</div>` : coachCard(tg) + wkCard(tg))(planCard(tg, t, td, budget))}
+      ${quoteTodayCard(tg)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
       ${alertsHtml(tg)}
-      ${tripNow() ? tripCard() : weightBounce(tg, td)}
+      ${tripNow() ? tripCard() : weightBounce(tg, td, true)}
+      ${hasGarmin() ? neatCard(td) : ''}
       <div class="sec"><h3>🥗 แมโครวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
       ${macroBars(t, tg)}
-      <div class="sec"><h3>🚴 ปั่นจักรยาน · จดเลย</h3><a class="lnk" onclick="openForm('exercise')">อื่น ๆ ›</a></div>
-      <div class="exq">${[['เบา', '🚲'], ['กลาง', '🚴'], ['หนัก', '🔥']].map(([n, ic]) => `<button onclick="openForm('exercise');F.name='ปั่นจักรยาน (${n})';render()"><span>${ic}</span>ปั่น${n}</button>`).join('')}</div>
-      ${hasGarmin() ? `<div class="sec" style="align-items:center"><h3>⌚ ร่างกายวันนี้</h3><span class="secr">${gmBtn()}<a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_rhr');if(e)e.scrollIntoView()},50)">กราฟ ›</a></span></div>${bodyCardToday(td)}${neatCard(td)}${hungerCard(td)}${rhrCalmCard(td)}` : ''}
-      <div class="sec"><h3>👣 ก้าวเดิน${hasGarmin() ? '' : ' · การนอน'}</h3>${(D.daily || []).length ? `<a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_steps');if(e)e.scrollIntoView()},50)">กราฟ ›</a>` : ''}</div>
-      ${stepCard(td)}
+      <div class="sec"><h3>💧 น้ำดื่ม</h3><span class="sm">เป้า ${fmt(num(s.water_goal) || 2500)} มล.</span></div>
+      ${waterCard(td, t)}
       <div class="sec"><h3>⏱️ IF อดอาหาร</h3><a class="lnk" onclick="go('ifh')">ประวัติ ›</a></div>
       ${ifCard()}
       <div class="sec"><h3>☕ งดคาเฟอีน</h3><span class="sm">จุดตัด ${caffCutOf(td)}</span></div>
       ${caffCard()}
-      <div class="sec"><h3>💧 น้ำดื่ม</h3><span class="sm">เป้า ${fmt(num(s.water_goal) || 2500)} มล.</span></div>
-      ${waterCard(td, t)}
-      <div class="sec"><h3>📸 รูปหุ่น</h3>${(D.photos || []).length ? `<a class="lnk" onclick="go('body')">เทียบ / ลบ ›</a>` : ''}</div>
-      ${bodyCard()}
-      <div class="sec"><h3>🏃 ออกกำลัง / ฝึกวันนี้</h3><a class="lnk" onclick="openForm('exercise')">＋ เพิ่ม</a></div>
-      <div class="card excard">${trainCardToday()}${ex.map(l => logRow(l, true)).join('')}</div>
+      ${planFoldCard(tg, t, td, budget, !!fold.plan)}
+      ${bodyFoldCard(td, !!fold.body)}
+      ${stepsFoldCard(td, !!fold.steps)}
+      <div class="sec"><h3>🚴 ออกกำลัง · ฝึกวันนี้</h3><a class="lnk" onclick="openForm('exercise')">＋ อื่น ๆ</a></div>
+      <div class="exq">${[['เบา', '🚲'], ['กลาง', '🚴'], ['หนัก', '🔥']].map(([n, ic]) => `<button onclick="openForm('exercise');F.name='ปั่นจักรยาน (${n})';render()"><span>${ic}</span>ปั่น${n}</button>`).join('')}</div>
+      <div class="card excard" style="margin-top:8px">${trainStripToday(td)}${ex.map(l => logRow(l, true)).join('')}</div>
+      ${sumStripCard(td)}
+      ${bodyNavStripCard(td)}
     </div>`;
 }
 
@@ -1821,7 +1968,8 @@ function proteinDays(tg) {
   for (let i = 1; i <= 7; i++) { const d = addDays(todayIso(), -i), t = totals(dayLogs(d)); if (t.n && !partialDay(d, tg)) { seen++; if (t.protein >= tg.protein * 0.9) hit++; } }
   return { hit, seen };
 }
-function coachCard(tg) {
+let coachInfoOpen = false;
+function coachCard(tg, inCoachTab) {
   const s = S(), td = todayIso(), lw = latestW(), dw = dailyWeights();
   const tip = parseTip(D.tip);
   let head = '', body = '';
@@ -1849,9 +1997,47 @@ function coachCard(tg) {
         <div class="who">โค้ชวันนี้${D.gemini && tip ? ` · <a class="lnk" style="font-size:12.5px" onclick="maybeTip(true)">↻</a>` : ''}</div>
         ${head ? `<div class="head">${esc(head)}</div>` : ''}<div class="body">${tip ? esc(body) : body}</div></div></div>
       ${badges.length ? `<div class="chipsrow">${badges.join('')}</div>` : ''}
-      ${quoteBox(tg)}
+      ${inCoachTab ? '' : quoteBox(tg)}
       ${goal}
-      <div class="ask"><button onclick="go('coach')">💬 ถามโค้ช</button><button onclick="go('coach');sendChat('${q}')">🍽️ ${q}</button></div>
+      <div class="ask">${inCoachTab ? `<button onclick="sendChat('${q}')">🍽️ ${q}</button><button onclick="sendChat('สรุปวันนี้')">📊 สรุปวันนี้</button>` : `<button onclick="go('coach')">💬 ถามโค้ช</button><button onclick="go('coach');sendChat('${q}')">🍽️ ${q}</button>`}</div>
+    </div>`;
+}
+function coachSummaryCard(tg) {
+  if (coachInfoOpen) {
+    return `<div class="coach-sum"><div class="foldhd"><h3>🧑‍🏫 คำแนะนำรายวัน · เป้าน้ำหนัก</h3><button class="foldbtn" onclick="coachInfoOpen=false;keepScroll()">ยุบ ▴</button></div>${coachCard(tg, true)}</div>`;
+  }
+  const tip = parseTip(D.tip), st = streak(), pd = proteinDays(tg), lw = latestW();
+  const title = tip && tip.head ? 'โค้ชวันนี้: ' + tip.head : 'โค้ชวันนี้ · คำแนะนำรายวัน';
+  const parts = [];
+  if (st) parts.push('🔥 จดติดกัน ' + st + ' วัน');
+  if (pd.seen) parts.push('🎯 โปรตีน ' + pd.hit + '/' + pd.seen + ' วัน');
+  if (lw) parts.push('น้ำหนัก ' + lw.weight + ' กก.');
+  const sub = parts.length ? parts.join(' · ') : (tip && tip.body ? tip.body : 'แตะกางดูคำแนะนำรายวันและเป้าน้ำหนัก');
+  return `<div class="coach-sum"><button class="foldbar" onclick="coachInfoOpen=true;keepScroll()"><div class="ico">🧑‍🏫</div><div class="fmeta"><div class="ft1">${esc(title)}</div><div class="ft2">${esc(sub)}</div></div><span class="foldchev">▾</span></button></div>`;
+}
+function quoteTodayCard(tg) {
+  const p = qPick(tg);
+  if (!p) {
+    return `<div class="qcard"><div class="qcard-bd"><div class="qmk">“</div><div class="grow"><div class="qth">คำคมวันนี้</div><div class="qwho">กำลังโหลดคลังคำคม…</div></div></div>
+      <div class="qcard-ft"><a class="qlnk" onclick="go('quotes')">คลังคำคม ›</a><button class="qibtn chat" onclick="go('coach')">💬 โค้ช</button></div></div>`;
+  }
+  const q = p.q, fav = (S().q_fav || []).includes(q.id), act = p.hit ? p.c.act : q.do, nw = qAll().filter(qPending).length;
+  const qid = esc(String(q.id || '')).replace(/'/g, "\\'");
+  return `<div class="qcard">
+      <div class="qcard-bd">
+        ${q.big ? `<div class="qbig">${esc(q.big)}</div>` : '<div class="qmk">“</div>'}
+        <div class="grow">
+          <div class="qth">${esc(q.th)}</div>
+          <div class="qwho">— ${qWho(q)}</div>
+          ${act ? `<div class="qdo"><b>วันนี้</b> ${esc(act)}</div>` : ''}
+        </div>
+      </div>
+      <div class="qcard-ft">
+        <button class="qibtn star ${fav ? 'on' : ''}" aria-label="${fav ? 'เอาดาวออก' : 'ติดดาว'}" onclick="qSet('q_fav','${qid}',${!fav})">${fav ? '★' : '☆'}</button>
+        <button class="qibtn" aria-label="เปลี่ยนคำคม" onclick="qOff++;keepScroll()">↻ เปลี่ยน</button>
+        <a class="qlnk" onclick="go('quotes')">${nw ? `ใหม่ ${nw} · ` : ''}ทั้งหมด ›</a>
+        <button class="qibtn chat" onclick="go('coach')">💬 โค้ช</button>
+      </div>
     </div>`;
 }
 
@@ -2506,8 +2692,8 @@ function maybeTip(force) {
   if (D.tip && !force && !changed) return;
   if (!force && !changed) lsSet('lp_tipkey', key);
   tipState = 'loading';
-  api('getTip', [!!(force || changed), quoteCtx()]).then(t => { tipState = ''; D.tip = t; lsSet('lp_tipkey', key); lsSet(DATA_STORE, JSON.stringify(D)); if (tab === 'today') render(); })
-    .catch(() => { tipState = 'err'; if (tab === 'today') render(); });
+  api('getTip', [!!(force || changed), quoteCtx()]).then(t => { tipState = ''; D.tip = t; lsSet('lp_tipkey', key); lsSet(DATA_STORE, JSON.stringify(D)); if (tab === 'today' || tab === 'coach') render(); })
+    .catch(() => { tipState = 'err'; if (tab === 'today' || tab === 'coach') render(); });
 }
 
 // เตือนแบบไม่ใช้ AI
@@ -3261,6 +3447,7 @@ function coachHtml() {
       <div class="qchips">${quick.map((q, i) => `<button class="qchip q${i + 1}" onclick="sendChat('${q}')">${q}</button>`).join('')}</div>
     </div></div></div>
     <div class="wrap">
+      ${coachSummaryCard(tg)}
       <div class="msgs2" id="msgs">
         ${!chat.length && !pending ? `<div class="mrow m"><div class="mav">🧑‍🏫</div><div class="bub">สวัสดีครับ พิมพ์หรือถ่ายรูปได้เลย ผมจดให้ทันที เช่น
 • เช้ากินข้าวมันไก่ 1 จาน กาแฟเย็น
