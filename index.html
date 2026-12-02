@@ -1609,6 +1609,8 @@ function todayHtml() {
       ${tripNow() ? tripCard() : weightBounce(tg, td)}
       <div class="sec"><h3>🥗 แมโครวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
       ${macroBars(t, tg)}
+      <div class="sec"><h3>🚴 ปั่นจักรยาน · จดเลย</h3><a class="lnk" onclick="openForm('exercise')">อื่น ๆ ›</a></div>
+      <div class="exq">${[['เบา', '🚲'], ['กลาง', '🚴'], ['หนัก', '🔥']].map(([n, ic]) => `<button onclick="openForm('exercise');F.name='ปั่นจักรยาน (${n})';render()"><span>${ic}</span>ปั่น${n}</button>`).join('')}</div>
       ${hasGarmin() ? `<div class="sec" style="align-items:center"><h3>⌚ ร่างกายวันนี้</h3><span class="secr">${gmBtn()}<a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_rhr');if(e)e.scrollIntoView()},50)">กราฟ ›</a></span></div>${bodyCardToday(td)}${neatCard(td)}${hungerCard(td)}${rhrCalmCard(td)}` : ''}
       <div class="sec"><h3>👣 ก้าวเดิน${hasGarmin() ? '' : ' · การนอน'}</h3>${(D.daily || []).length ? `<a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_steps');if(e)e.scrollIntoView()},50)">กราฟ ›</a>` : ''}</div>
       ${stepCard(td)}
@@ -2622,11 +2624,11 @@ function addHtml() {
       <div class="flbl">เคยกิน (แตะเพื่อใช้ค่าเดิม)</div><div class="sugg" id="sugg">${suggHtml(F.name)}</div>`;
     foot = `<div class="fstick"><div class="in">${hasP ? '' : `<button type="button" class="btn" id="aiBtn" style="flex:1" onclick="aiEstimate()">✨ ประมาณ</button>`}<button type="button" class="btn pri" id="saveBtn" style="flex:1.6" onclick="saveForm()">${totK > 0 ? `บันทึก (${fmt(totK)} แคล)` : 'บันทึก'}</button></div></div>`;
   } else if (k === 'exercise') {
-    rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
+    rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.filter(([n]) => n !== 'ปั่นจักรยาน').map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
       <div class="flbl">นานเท่าไร (หรือพิมพ์บนหัว)</div><div class="hscroll">${[10, 15, 20, 30, 45, 60, 90].map(m => `<button class="chip ${num(F.minutes) === m ? 'on' : ''}" onclick="readForm();F.minutes=${m};render()">${m} นาที</button>`).join('')}</div>
       <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่อ', 'name', 'text', '', 'placeholder="เช่น เดินเร็ว" oninput="exPrev()"')}${row('แคลอรี่', 'kcal', 'num', 'แคล', 'placeholder="ว่าง = คิดให้" oninput="exPrev()"')}
         <div class="exprev" id="exPrev">${exPrevTxt()}</div></div>
-      <p class="note" style="margin:8px 2px">จำนาทีไม่ได้? ใส่ประมาณก็พอ หรือบอกโค้ช เช่น "เดินไปตลาดกลับ 2 กม." ให้ AI คิดให้</p>`;
+      <p class="note" style="margin:8px 2px">จำนาทีไม่ได้? ใส่ประมาณก็พอ หรือบอกโค้ช เช่น "เดินไปตลาดกลับ 2 กม." ให้ AI คิดให้</p>${hasGarmin() ? `<p class="note" style="margin:0 2px 8px">⌚ ใส่ "เวลา" ด้านล่างเป็นตอน<b>เริ่ม</b> — นาฬิกาซิงก์ทีหลังจะไม่ลงซ้ำ (ถ้าห่างกันไม่เกิน 90 นาที)</p>` : ''}`;
   } else if (k === 'water') {
     rows = `<div class="flbl">ปริมาณ</div><div class="hscroll">${[[250, '1 แก้ว'], [500, '2 แก้ว'], [600, 'ขวดเล็ก'], [1500, 'ขวดใหญ่']].map(([m, n]) => `<button class="chip ${num(F.ml) === m ? 'on' : ''}" onclick="readForm();F.ml=${m};render()">${n} ${m}</button>`).join('')}</div>`;
   } else if (k === 'weight') {
@@ -3761,7 +3763,7 @@ function dbSetupHtml() {
 
 function trainToday() {
   const s = S();
-  const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน', '🚴'], ['งานไร่/งานสวน', '🌾']];
+  const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน (กลาง)', '🚴'], ['งานไร่/งานสวน', '🌾']];
   const quickHtml = `<div class="sec"><h3>⚡ คาร์ดิโอ / จดเร็ว</h3></div>
     <div class="exq">${quick.map(([n, ic]) => `<button onclick="openForm('exercise');F.name='${n}';render()"><span>${ic}</span>${n}</button>`).join('')}</div>`;
   if (!eqReady()) return eqSetupHtml(true) + quickHtml;
