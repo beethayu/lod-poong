@@ -16,7 +16,7 @@ const SH_ = {
     'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'] }   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
 };
 const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
-const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist'];
+const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist', 'caff'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 // ค่าเริ่มต้น (จากเครื่องชั่ง Xiaomi 18 ต.ค. 2569)
@@ -268,7 +268,7 @@ function cleanLog_(o) {
     if (!out.name) throw new Error('ใส่ชื่อการออกกำลัง');
     out.minutes = Math.max(0, Math.round(num_(o.minutes)));
     out.kcal = Math.max(0, Math.round(num_(o.kcal)));
-  } else if (kind === 'fast') {
+  } else if (kind === 'fast' || kind === 'caff') {
     out.minutes = Math.max(0, Math.round(num_(o.minutes)));
   } else if (kind === 'water') {
     out.ml = Math.round(num_(o.ml));

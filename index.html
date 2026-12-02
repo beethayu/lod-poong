@@ -381,6 +381,26 @@
   .ifstat { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
   .ifstat b { display: block; font-size: 18px; } .ifstat span { font-size: 12.5px; color: var(--muted); }
   button.ifhist { width: 100%; text-align: left; }
+  .caffcard { padding: 12px 14px; font-variant-numeric: tabular-nums; }
+  .caffcard .t2 { white-space: normal; }
+  .caffcard.due { border: 2px solid #A1521A; background: #FFFBF5; }
+  .caffcard.on { background: #FFFBF5; }
+  .caffcard.late { border: 1.5px solid #E67E22; background: #FFFBF5; }
+  .caffgo { background: #A1521A; color: #fff !important; font-weight: 700; padding: 10px 16px; min-height: 44px; border-radius: 99px; font-size: 15px; flex: none; }
+  .caffph { margin-top: 4px; display: inline-block; font-size: 12.5px; background: #FFF1E2; color: #9A4A12; border-radius: 99px; padding: 2px 10px; }
+  .caffcard.done .caffph { background: #E2F4EA; color: #17694D; }
+  .caffwarn { background: #FFF3E0; border: 1px solid #F0B27A; color: #9A4A12; border-radius: 12px; padding: 10px 12px; font-size: 13.5px; line-height: 1.45; }
+  .caffwarn b { color: #7E3A0C; }
+  .caffcard .ifbtns .btn { min-height: 42px; }
+  .caffcard .ifbtns .btn.caffpri { background: #A1521A; color: #fff; border-color: #A1521A; }
+  .caffcard .ifmenu button { min-height: 42px; }
+  .caffcard .chip { min-height: 40px; }
+  .caffcard .chip.on { background: #A1521A; color: #fff; border-color: #A1521A; }
+  .caffcard .wheel { background: #FFFBF5; }
+  .caffcard .wband { background: #FBE7D3; }
+  .caffhist span.bad { background: #FDE8D8; color: #9A4A12; }
+  .caffhrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  .caffhrow:last-child { border-bottom: 0; }
   .aiwork { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: linear-gradient(135deg,#F1ECFD,#fff); border: 1px solid #E0D8F7; color: #5B3FB0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
   .aiwork small { font-size: 12.5px; color: var(--muted); }
   .aiwork i { display: block; height: 4px; border-radius: 99px; margin-top: 8px; background: linear-gradient(90deg,#E0D8F7 0%,#6B4FD0 40%,#E0D8F7 80%); background-size: 250% 100%; animation: aiw 1.6s ease-in-out infinite; }
@@ -913,7 +933,7 @@ const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 
 const TH_D = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 const MEALS = [['breakfast', 'เช้า', '🌅'], ['lunch', 'กลางวัน', '☀️'], ['dinner', 'เย็น', '🌙'], ['snack', 'ของว่าง', '🍪']];
 const FORM_KINDS = ['food', 'exercise', 'water', 'weight'];
-const KIND = { food: ['อาหาร', '🍚'], exercise: ['ออกกำลัง', '🏃'], water: ['น้ำ', '💧'], weight: ['น้ำหนัก', '⚖️'], fast: ['อดอาหาร', '⏱️'], waist: ['รอบเอว', '📏'] };
+const KIND = { food: ['อาหาร', '🍚'], exercise: ['ออกกำลัง', '🏃'], water: ['น้ำ', '💧'], weight: ['น้ำหนัก', '⚖️'], fast: ['อดอาหาร', '⏱️'], waist: ['รอบเอว', '📏'], caff: ['งดคาเฟอีน', '☕'] };
 // สัดส่วนแมโคร: โปรตีนคงที่ 2 ก./กก. มวลไม่รวมไขมัน · เปลี่ยนแค่ % ไขมัน ที่เหลือเป็นคาร์บ (ตรงกับ SPLIT_ ใน GAS)
 const SPLIT = [['bal', 'สมดุล', 0.30], ['low', 'คาร์บต่ำ', 0.40], ['high', 'คาร์บสูง', 0.20]];
 const splitOf = s => SPLIT.find(x => x[0] === s.macro_split) || SPLIT[0];
@@ -1365,10 +1385,10 @@ function rhrCalmCard(td) {
 // นอนน้อย / อดนอนสะสม → โหมดฟื้นตัว + แนะเวลาเข้านอนและจุดตัดคาเฟอีนทุกวัน · Al Khatib 2017 · Nedeltcheva 2010 · Saner 2020
 function hungerCard(td) {
   const sl = gv(dailyOf(td), 'sleep_min'), ss = sleepStats(td), slDebt = ss.isDebt, slShort = !!(sl && sl < 360);
-  const cut = caffCut(ss.recBed), cutMin = hmToMin(cut) || 840;
+  const cut = caffCutOf(td), cutMin = hmToMin(cut) || 840;
   const caffLate = dayLogs(td).filter(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')));
   const caffTxt = caffLate.length ? caffLate.map(l => (l.time ? l.time + ' ' : '') + l.name).slice(0, 2).join(', ') : '';
-  const caffLine = `<div class="note2" style="padding:4px 0 0">☕ งดคาเฟอีนหลัง <b>${cut}</b>${caffTxt ? `<br><span style="color:var(--warn)">⚠️ วันนี้มีคาเฟอีนหลังเวลาตัด (${esc(caffTxt)}) คืนนี้อาจหลับยากขึ้น</span>` : ''}</div>`;
+  const caffLine = `<div class="note2" style="padding:4px 0 0">☕ จุดตัดคาเฟอีน <b>${cut}</b>${caffTxt ? ' · <span style="color:var(--warn)">⚠️ มีหลังเวลาตัด</span>' : ''} · <a class="lnk" onclick="const e=document.getElementById('caffcard');if(e)e.scrollIntoView({block:'center'})">การ์ดงดคาเฟอีน ›</a></div>`;
   if (rhrAlert(td)) {
     if (!slDebt && !slShort && !caffTxt) return '';
     return `<div class="alert warn">😴 ${slDebt ? 'อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน (หนี้ ' + ss.debtHr + ' ชม.) · ไม่ตัดแคลเพิ่ม เน้นโปรตีน' : slShort ? 'เมื่อคืนนอนแค่ ' + sleepTxt(sl) + ' · วันนี้มักหิวง่าย เน้นโปรตีนให้อิ่ม' : '☕ วันนี้มีคาเฟอีนหลัง ' + cut + ' (' + esc(caffTxt) + ') คืนนี้อาจหลับยากขึ้น'}${ss.recBed ? ' · คืนนี้แนะเข้านอน ' + ss.recBed : ''}${(slDebt || slShort) && caffTxt ? ' · มีคาเฟอีนหลัง ' + cut : ''}</div>`;
@@ -1528,6 +1548,7 @@ function render() {
   catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
   if (tab === 'today') maybeTip();
   if (D && D.settings && D.settings.if_on && !syncQ.length) setTimeout(ifAutoEnd, 0);
+  if (D && D.settings && D.settings.caff_on && !syncQ.length) setTimeout(caffAutoEnd, 0);
 }
 
 // ---------- วันนี้ ----------
@@ -1616,6 +1637,8 @@ function todayHtml() {
       ${stepCard(td)}
       <div class="sec"><h3>⏱️ IF อดอาหาร</h3><a class="lnk" onclick="go('ifh')">ประวัติ ›</a></div>
       ${ifCard()}
+      <div class="sec"><h3>☕ งดคาเฟอีน</h3><span class="sm">จุดตัด ${caffCutOf(td)}</span></div>
+      ${caffCard()}
       <div class="sec"><h3>💧 น้ำดื่ม</h3><span class="sm">เป้า ${fmt(num(s.water_goal) || 2500)} มล.</span></div>
       ${waterCard(td, t)}
       <div class="sec"><h3>📸 รูปหุ่น</h3>${(D.photos || []).length ? `<a class="lnk" onclick="go('body')">เทียบ / ลบ ›</a>` : ''}</div>
@@ -2181,7 +2204,249 @@ function ifAutoEnd() {
   const f = logs().filter(l => l.kind === 'food').map(l => ifStartMs(l.date + 'T' + String(l.time || '12:00').padStart(5, '0'))).filter(t => t > st + 30 * 60000 && t <= Date.now() + 5 * 60000).sort()[0];
   if (f) ifEnd(f);
 }
-setInterval(() => { if (tab === 'today' && D && !ifMode && (S().if_on || ifDue())) ifRe(); }, 30000);
+setInterval(() => {
+  if (tab === 'today' && D) {
+    if (!ifMode && (S().if_on || ifDue())) ifRe();
+    if (!caffMode && (S().caff_on || caffDue())) caffRe();
+  }
+}, 30000);
+
+// ===== งดคาเฟอีนแบบ IF =====
+// Settings: caff_on ('YYYY-MM-DDTHH:MM' หรือ ''), caff_cut_custom ('HH:MM' หรือ '' = อัตโนมัติตาม caffCut(recBed))
+// จบแล้ว → Log kind 'caff' (date/time = เริ่ม, name: 'งดคาเฟอีน', minutes, note, source: 'tap')
+let caffMode = '', caffSel = null, caffBusy = false;   // caffMode: '' | 'start' | 'end' | 'slip' | 'set' | 'hist'
+const caffMs = v => Date.parse(String(v || '').slice(0, 16) + ':00+07:00');
+const bkkHM = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
+const caffNowSel = () => ({ d: todayIso(), t: bkkHM() });
+function caffCutOf(td) {
+  const custom = String(S().caff_cut_custom || '').trim();
+  if (/^\d{1,2}:\d{2}$/.test(custom)) return custom.padStart(5, '0');
+  return caffCut(sleepStats(td || todayIso()).recBed);
+}
+function caffTarget(td, cut) {
+  const ss = sleepStats(td || todayIso()), cutMin = hmToMin(cut) || 840;
+  const recMin = hmToMin(ss.recBed);
+  if (recMin != null) {
+    const diff = (recMin - cutMin + 1440) % 1440;
+    if (diff >= 360 && diff <= 720) return { goalMin: diff, bed: ss.recBed };
+  }
+  return { goalMin: 510, bed: minToHm((cutMin + 510) % 1440) };
+}
+const caffsAll = () => logs().filter(l => l.kind === 'caff').sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1);
+function caffLateLogs(td, cutMin) {
+  return dayLogs(td).filter(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')))
+    .sort((a, b) => (hmToMin(a.time) || 0) - (hmToMin(b.time) || 0));
+}
+function caffSlipLogs(td) {
+  return dayLogs(td).filter(l => l.kind === 'caff' && /หลุด/.test(String(l.note || '')))
+    .sort((a, b) => (hmToMin(a.time) || 0) - (hmToMin(b.time) || 0));
+}
+function caffLastDrink(td, cutMin) {
+  const late = caffLateLogs(td, cutMin), slips = caffSlipLogs(td);
+  const all = [];
+  late.forEach(l => all.push({ time: String(l.time || '14:00').padStart(5, '0'), name: l.name, ms: caffMs(td + 'T' + String(l.time || '14:00').padStart(5, '0')) }));
+  slips.forEach(l => all.push({ time: String(l.time || '14:00').padStart(5, '0'), name: l.name || 'เผลอดื่มคาเฟอีน', ms: caffMs(td + 'T' + String(l.time || '14:00').padStart(5, '0')) }));
+  all.sort((a, b) => a.ms - b.ms);
+  return all.length ? all[all.length - 1] : null;
+}
+function caffDue(td) {
+  const d = td || todayIso(), s = S(), cut = caffCutOf(d), cutMin = hmToMin(cut) || 840;
+  const onStr = String(s.caff_on || ''), onValid = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(onStr);
+  const onDate = onValid ? onStr.slice(0, 10) : '';
+  const onGoalMin = onValid ? caffTarget(onDate, caffCutOf(onDate)).goalMin : 510;
+  const onActive = !!(onValid && (onDate === d || (onDate === addDays(d, -1) && Date.now() < caffMs(onStr) + onGoalMin * 60000)));
+  if (onActive) return false;
+  if (dayLogs(d).some(l => l.kind === 'caff' && !/หลุด/.test(String(l.note || '')))) return false;
+  if (caffLastDrink(d, cutMin)) return false;
+  const nowMin = hmToMin(bkkHM()) || 0;
+  return nowMin >= cutMin && nowMin < Math.min(1440, cutMin + 360);
+}
+const CAFF_PH = [
+  [0, 'คาเฟอีนยังออกฤทธิ์อยู่'],
+  [3, 'คาเฟอีนลดลงราวครึ่งหนึ่งแล้ว'],
+  [6, 'ใกล้จางหมด เตรียมหลับสบาย'],
+  [8.5, 'คาเฟอีนจางพอเข้านอนแล้ว']
+];
+function caffPicker(title, sel, chips, okTxt, ok, nDays) {
+  return `<div class="ifpick"><div class="t1" style="text-align:center;margin-bottom:6px">${title}</div>
+    ${wheelHtml('caff', sel, nDays || 2)}
+    <div class="sugg" style="justify-content:center;margin-top:8px">${chips.map(([n, d, t]) => `<button class="chip" onclick="caffSel.d='${d}';caffSel.t='${t}';wheelSet('caff')">${n}</button>`).join('')}</div>
+    <div class="ifbtns"><button class="btn" onclick="caffMode='';caffRe()">ยกเลิก</button><button class="btn caffpri" style="flex:2" onclick="${ok}">${okTxt}</button></div></div>`;
+}
+function caffHist7(td) {
+  const items = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(td, -i);
+    const cut = caffCutOf(d), cutMin = hmToMin(cut) || 840;
+    const dl = dayLogs(d);
+    const hasOk = dl.some(l => l.kind === 'caff' && !/หลุด/.test(String(l.note || '')));
+    const hasBad = caffLateLogs(d, cutMin).length > 0 || dl.some(l => l.kind === 'caff' && /หลุด/.test(String(l.note || '')));
+    const cls = hasBad ? 'bad' : hasOk ? 'ok' : '';
+    const ch = hasBad ? '✕' : hasOk ? '✓' : '·';
+    items.push(`<span class="${cls}" title="${thDate(d)}">${ch}</span>`);
+  }
+  return `<div class="ifhist caffhist">7 วัน: ${items.join('')}</div>`;
+}
+function caffCard() {
+  const s = S(), td = todayIso(), ss = sleepStats(td), autoCut = caffCut(ss.recBed);
+  const custom = String(s.caff_cut_custom || '').trim(), cut = caffCutOf(td), cutMin = hmToMin(cut) || 840;
+  const tg = caffTarget(td, cut), goalMin = tg.goalMin;
+  const onStr = String(s.caff_on || ''), onValid = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(onStr);
+  const onDate = onValid ? onStr.slice(0, 10) : '';
+  const onGoalMin = onValid ? caffTarget(onDate, caffCutOf(onDate)).goalMin : goalMin;
+  const onActive = !!(onValid && (onDate === td || (onDate === addDays(td, -1) && Date.now() < caffMs(onStr) + onGoalMin * 60000)));
+  if ((caffMode === 'end' || caffMode === 'slip') && !onActive) caffMode = '';
+  const lastDrink = caffLastDrink(td, cutMin);
+  const onLastDrink = onActive && onDate !== td ? caffLastDrink(onDate, hmToMin(caffCutOf(onDate)) || 840) : null;
+  const drinkObj = lastDrink || onLastDrink;
+  const drinkAfterOn = !!(drinkObj && (!onActive || drinkObj.ms > caffMs(onStr)));
+  const doneToday = dayLogs(td).find(l => l.kind === 'caff' && !/หลุด/.test(String(l.note || '')));
+  const due = !drinkAfterOn && caffDue(td);
+  const hist = caffHist7(td);
+  const menu = `<div class="ifmenu"><button onclick="caffMode=caffMode==='hist'?'':'hist';caffRe()">📋 ประวัติ</button><button onclick="caffMode=caffMode==='set'?'':'set';caffRe()">⚙️ ตั้งเวลาตัด</button></div>`;
+  let body = '', cardCls = '';
+  if (caffMode === 'set') {
+    const opts = ['12:00', '13:00', '13:30', '14:00', '14:30', '15:00'];
+    body = `<div class="setrows" style="margin-top:4px">
+      <div class="setrow col"><span>เวลาตัดคาเฟอีน</span><div class="sugg">
+        <button class="chip ${!custom ? 'on' : ''}" onclick="setCaff({caff_cut_custom:''})">อัตโนมัติ (${autoCut})</button>
+        ${opts.map(t => `<button class="chip ${custom === t ? 'on' : ''}" onclick="setCaff({caff_cut_custom:'${t}'})">${t}</button>`).join('')}
+      </div></div>
+      <div class="setrow"><span>ช่วงงดถึงเข้านอน</span><b>${cut} – ${tg.bed} (${(goalMin / 60).toFixed(1).replace(/\.0$/, '')} ชม.)</b></div></div>
+      <p class="note" style="margin:6px 0 0">อัตโนมัติจะถอยจากเวลาเข้านอนแนะนำ 8.5 ชม. (คุมช่วง 12:00–15:00) · ถ้าไม่มีข้อมูลการนอนใช้ 14:00</p>
+      <button class="btn full" style="margin-top:8px;min-height:42px" onclick="caffMode='';caffRe()">เสร็จ</button>`;
+  } else if (caffMode === 'hist') {
+    const list = caffsAll().slice(0, 14);
+    body = `<div class="t1" style="margin-bottom:6px">📋 ประวัติงดคาเฟอีน (ล่าสุด 14 รายการ)</div>
+      ${list.length ? list.map(l => {
+        const slip = /หลุด/.test(String(l.note || ''));
+        return `<div class="caffhrow"><div class="grow"><b>${thDate(l.date)}</b> · ${l.time} ${slip ? '<span style="color:var(--warn)">⚠️ เผลอดื่ม</span>' : '✓ ' + hmTxt(num(l.minutes))}
+          ${l.note ? `<div class="t2">${esc(l.note)}</div>` : ''}</div>
+          <button class="btn sm" style="min-height:36px" onclick="caffDelLog('${l.log_id}')">ลบ</button></div>`;
+      }).join('') : '<div class="empty" style="padding:12px 0">ยังไม่มีประวัติงดคาเฟอีน</div>'}
+      <button class="btn full" style="margin-top:8px;min-height:42px" onclick="caffMode='';caffRe()">ปิด</button>`;
+  } else if (caffMode === 'start') {
+    if (!caffSel) caffSel = caffNowSel();
+    const ch = [['ตอนนี้', td, bkkHM()], ['เวลาตัด ' + cut, td, cut]];
+    body = caffPicker('ยืนยันเวลาเริ่มงดคาเฟอีน', caffSel, ch, '☕ เริ่มงด', 'caffStartSel()', 1);
+  } else if (caffMode === 'end' && onActive) {
+    if (!caffSel) caffSel = caffNowSel();
+    body = caffPicker('ยืนยันเวลาจบงดคาเฟอีน', caffSel, [['ตอนนี้', td, bkkHM()]], '✅ จบงดคาเฟอีน', 'caffEndSel()', 2);
+  } else if (caffMode === 'slip' && onActive) {
+    if (!caffSel) caffSel = caffNowSel();
+    body = caffPicker('เวลาที่เผลอดื่มคาเฟอีน', caffSel, [['ตอนนี้', td, bkkHM()]], 'บันทึกเผลอดื่ม', 'caffSlipSel()', 1);
+  } else if (drinkAfterOn) {
+    cardCls = 'late';
+    const dMin = hmToMin(drinkObj.time) || cutMin;
+    const clearMin = dMin + 510, clearHm = minToHm(clearMin % 1440), nextDay = clearMin >= 1440;
+    body = `<div class="caffwarn"><b>⚠️ มีคาเฟอีนหลังเวลาตัด (${drinkObj.time} · ${esc(drinkObj.name)})</b><br>
+      คาเฟอีนจะจางลงราว <b>${clearHm}${nextDay ? ' (พรุ่งนี้)' : ''}</b> (+8.5 ชม. จากแก้วล่าสุด)</div>
+      <div class="ifbtns"><button class="btn caffpri" onclick="caffQuickContinue()">☕ งดต่อจากนี้</button></div>`;
+  } else if (onActive) {
+    const st = caffMs(onStr), min = Math.max(0, (Date.now() - st) / 60000), pct = Math.min(1, min / onGoalMin);
+    const reached = min >= onGoalMin, ph = (reached ? CAFF_PH[3] : CAFF_PH.filter(p => min / 60 >= p[0]).pop() || CAFF_PH[0])[1];
+    const R = 34, C = 2 * Math.PI * R, goalHr = (onGoalMin / 60).toFixed(1).replace(/\.0$/, '');
+    const endMs = st + onGoalMin * 60000, endBkk = new Date(endMs + 7 * 3600e3);
+    const endHm = endBkk.toISOString().slice(11, 16), endIso = endBkk.toISOString().slice(0, 10);
+    const endTxt = endHm + (endIso > td ? ' พรุ่งนี้' : '');
+    cardCls = 'on' + (reached ? ' done' : '');
+    body = `<div class="ifrun"><div class="ifring"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" fill="none" stroke="#F6E3D0" stroke-width="8"/><circle cx="40" cy="40" r="${R}" fill="none" stroke="${reached ? '#1E7B4D' : '#A1521A'}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/></svg>
+        <div class="c"><b>${hm(min)}</b><small>/ ${goalHr} ชม.</small></div></div>
+      <div class="grow"><div class="t1">${reached ? '🎉 งดคาเฟอีนครบเป้าแล้ว' : 'กำลังงดคาเฟอีน'}</div>
+        <div class="t2">เริ่ม ${onDate !== td ? 'เมื่อวาน ' : ''}${onStr.slice(11)} · ${reached ? 'ครบเป้า ' + endTxt : 'เป้าถึง ' + endTxt + ' (อีก ' + hmTxt(Math.max(0, onGoalMin - min)) + ')'}</div>
+        <div class="caffph">${ph}</div></div></div>
+      <div class="ifbtns">
+        <button class="btn sm" onclick="caffSel=selOf(S().caff_on);caffMode='start';caffRe()">แก้เวลาเริ่ม</button>
+        <button class="btn sm" onclick="caffSel=caffNowSel();caffMode='slip';caffRe()">เผลอดื่ม</button>
+        <button class="btn sm caffpri" onclick="caffSel=caffNowSel();caffMode='end';caffRe()">${reached ? '✅ จบ' : 'จบ'}</button>
+      </div>`;
+  } else if (doneToday) {
+    body = `<div class="ifidle"><div class="grow"><div class="t1">✅ วันนี้งดคาเฟอีนแล้ว</div>
+        <div class="t2">เริ่ม ${doneToday.time} · งดได้ ${hmTxt(num(doneToday.minutes))}</div></div>
+      <button class="btn sm" style="min-height:42px;flex:none" onclick="caffSel=caffNowSel();caffMode='start';caffRe()">เริ่มใหม่</button></div>`;
+  } else {
+    if (due) cardCls = 'due';
+    const nowMin = hmToMin(bkkHM()) || 0, leftMin = Math.max(0, cutMin - nowMin);
+    body = `<div class="ifidle"><div class="grow"><div class="t1">${due ? '🔔 ถึงเวลางดคาเฟอีนแล้ว' : 'งดคาเฟอีนก่อนนอน'}</div>
+        <div class="t2">${cut}–${tg.bed}${due ? ' · เป้า ' + (goalMin / 60).toFixed(1).replace(/\.0$/, '') + ' ชม.' : leftMin > 0 ? ' · อีก ' + hmTxt(leftMin) : ''}</div></div>
+      <button class="caffgo" onclick="caffSel=caffNowSel();caffMode='start';caffRe()">☕ เริ่มงด</button></div>`;
+  }
+  return `<div class="card ifcard caffcard ${caffMode ? '' : cardCls}" id="caffcard">${body}${caffMode ? '' : hist}${caffMode ? '' : menu}</div>`;
+}
+function caffRe() { const el = document.getElementById('caffcard'); if (el) el.outerHTML = caffCard(); else keepScroll(); }
+function caffLock(ms) { caffBusy = true; setTimeout(() => { caffBusy = false; }, ms || 400); }
+function setCaff(o) { if (caffBusy) return; caffLock(); sync('saveSettings', [o], () => Object.assign(D.settings, o)); caffRe(); }
+function caffStartSel() {
+  if (caffBusy) return;
+  const v = selIso(caffSel || caffNowSel());
+  if (caffMs(v) > Date.now() + 60000) return alert('เวลาเริ่มอยู่ในอนาคต');
+  caffLock(); caffMode = '';
+  sync('saveSettings', [{ caff_on: v }], () => { D.settings.caff_on = v; });
+  toast('☕ เริ่มงดคาเฟอีน ' + v.slice(11)); keepScroll();
+}
+function caffQuickContinue() {
+  if (caffBusy) return;
+  caffLock();
+  const v = todayIso() + 'T' + bkkHM();
+  caffMode = '';
+  sync('saveSettings', [{ caff_on: v }], () => { D.settings.caff_on = v; });
+  toast('☕ งดคาเฟอีนต่อตั้งแต่ ' + v.slice(11)); keepScroll();
+}
+function caffEndSel() {
+  if (caffBusy) return;
+  const s = S(); if (!s.caff_on) return;
+  const v = selIso(caffSel || caffNowSel());
+  if (caffMs(v) <= caffMs(s.caff_on)) return alert('เวลาจบต้องหลังเวลาเริ่ม');
+  caffLock(); caffMode = '';
+  caffEnd(caffMs(v), '');
+}
+function caffSlipSel() {
+  if (caffBusy) return;
+  const s = S();
+  const sel = caffSel || caffNowSel(), v = selIso(sel);
+  if (caffMs(v) > Date.now() + 60000) return alert('เวลาอยู่ในอนาคต');
+  caffLock(); caffMode = '';
+  const min = s.caff_on ? Math.max(0, Math.round((caffMs(v) - caffMs(s.caff_on)) / 60000)) : 0;
+  const o = { log_id: newLogId(), kind: 'caff', date: sel.d, time: sel.t, name: 'เผลอดื่มคาเฟอีน', minutes: min, note: 'หลุดหลังตัด', source: 'tap' };
+  sync('saveLog', [o], () => D.log.push(o));
+  if (s.caff_on) sync('saveSettings', [{ caff_on: '' }], () => { D.settings.caff_on = ''; });
+  toast('⚠️ บันทึกเผลอดื่มแล้ว'); keepScroll();
+}
+function caffEnd(atMs, noteExtra) {
+  const s = S(); if (!s.caff_on) return;
+  const startDate = s.caff_on.slice(0, 10), startTime = s.caff_on.slice(11, 16);
+  const cut = caffCutOf(startDate), tg = caffTarget(startDate, cut);
+  const min = Math.max(0, Math.round(((atMs || Date.now()) - caffMs(s.caff_on)) / 60000));
+  const o = { log_id: newLogId(), kind: 'caff', date: startDate, time: startTime, name: 'งดคาเฟอีน', minutes: min, note: noteExtra || ('เป้าถึง ' + tg.bed), source: 'tap' };
+  if (min >= 15) sync('saveLog', [o], () => D.log.push(o));
+  sync('saveSettings', [{ caff_on: '' }], () => { D.settings.caff_on = ''; });
+  if (!noteExtra) { keepScroll(); toast(min >= 15 ? '✅ งดคาเฟอีนได้ ' + hmTxt(min) : 'ยกเลิกรอบงดคาเฟอีนแล้ว'); }
+  else caffRe();
+}
+function caffAutoEnd() {
+  const s = S(); if (!s.caff_on || caffMode || caffBusy) return;
+  const onStr = String(s.caff_on), td = todayIso();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(onStr)) return;
+  const onDate = onStr.slice(0, 10);
+  if (onDate >= td) return;   // ยังเป็นของวันนี้ ไม่ปิดอัตโนมัติ
+  const cut = caffCutOf(onDate), cutMin = hmToMin(cut) || 840, tg = caffTarget(onDate, cut);
+  const st = caffMs(onStr), endMs = st + tg.goalMin * 60000;
+  if (Date.now() < endMs) return;   // ยังไม่เลยเวลานอนเป้าหมาย
+  caffLock(1000);
+  const ld = caffLastDrink(onDate, cutMin);
+  if (ld && ld.ms > st) {
+    sync('saveSettings', [{ caff_on: '' }], () => { D.settings.caff_on = ''; });
+    caffRe();
+    return;
+  }
+  caffEnd(endMs, 'จบอัตโนมัติ · เป้าถึง ' + tg.bed);
+}
+function caffDelLog(id) {
+  if (caffBusy || !confirm('ลบประวัตินี้?')) return;
+  caffLock();
+  sync('deleteLog', [id], () => { D.log = D.log.filter(l => l.log_id !== id); });
+  caffRe();
+}
 
 // ---------- หน้าประวัติ IF (แท็บจริง) ----------
 let ifhEdit = '', ifhS = null, ifhE = null;
@@ -4410,10 +4675,13 @@ function checkUpdate(manual) {
 })();
 // ลิงก์จากการแจ้งเตือน · live = แอปเปิดอยู่แล้ว (ส่งมาจาก SW) ต้องวาดจอเอง
 function openLink(search, live) {
-  if (live && /[?&](if|add)=/.test(String(search))) closeSheet();   // หน้าต่างค้างอยู่ จะบังฟอร์ม
+  if (live && /[?&](if|caff|add)=/.test(String(search))) closeSheet();   // หน้าต่างค้างอยู่ จะบังฟอร์ม
   // ?if=start / ?if=end → เปิดการ์ด IF พร้อมตัวเลือกเวลา
   const ifq = (String(search).match(/[?&]if=(start|end)/) || [])[1];
   if (ifq) { tab = 'today'; ifMode = ifq; ifSel = selNow(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('ifcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
+  // ?caff=start → เปิดการ์ดงดคาเฟอีนพร้อมตัวเลือกเวลาเริ่มงด
+  const caffq = (String(search).match(/[?&]caff=(start)/) || [])[1];
+  if (caffq) { tab = 'today'; caffMode = caffq; caffSel = caffNowSel(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('caffcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
   // ?add=food[&meal=lunch] / ?add=weight → เปิดฟอร์มจดทันที (ไม่มีข้อมูลในเครื่อง = รอโหลด สูงสุด ~6 วิ)
   const qs = new URLSearchParams(search), addK = qs.get('add'), addM = qs.get('meal');
   if (addK === 'food' || addK === 'weight') {

@@ -63,11 +63,12 @@ function pushStatus(opt) {
     try { if (ss_().getSheetByName(SH_.SETS.name)) trainedToday = rows_(SH_.SETS).some(x => String(x.date) === today); } catch (e) {}
   }
   const ss = sleepStats_(dailyMap, today, trainedToday);
-  const cCut = caffCut_(ss.recBed), cCutMin = hmToMin_(cCut) || 840;
+  const cCut = (s.caff_cut_custom && /^\d{1,2}:\d{2}$/.test(String(s.caff_cut_custom))) ? hm2_(s.caff_cut_custom) : caffCut_(ss.recBed), cCutMin = hmToMin_(cCut) || 840;
   const caffLate = food.some(l => (hmToMin_(hm2_(l.time)) || 0) >= cCutMin && CAFF_RE_.test(String(l.name || '')) && !NO_CAFF_RE_.test(String(l.name || '')));
   const sleep = {
     recBed: ss.recBed,
     caffCut: cCut,
+    caffOn: String(s.caff_on || ''),
     debtHr: ss.debtHr,
     isDebt: ss.isDebt,
     pushSleep: s.push_sleep === undefined || s.push_sleep === '' ? true : isTrue_(s.push_sleep),

@@ -58,10 +58,11 @@ function decide(at, dow, st) {
       out.push(item(1, `🛌 อีก ~1 ชม. ถึงเวลาเข้านอน (${sl.recBed})`, msg, '', 'sleep'));
     }
   }
-  if (sl.pushCaff && sl.caffCut && !sl.caffLate && toMin(sl.caffCut) != null) {
+  const caffStartedToday = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(sl.caffOn || '') && sl.caffOn.slice(0, 10) === st.today;
+  if (sl.pushCaff && sl.caffCut && !sl.caffLate && !caffStartedToday && toMin(sl.caffCut) != null) {
     const pre = Math.floor((((toMin(sl.caffCut) - 30) + 1440) % 1440) / 30) * 30;
     if (toMin(at) === pre) {
-      out.push(item(1, `☕ ใกล้จุดตัดคาเฟอีน (${sl.caffCut})`, 'หลังเวลานี้ควรงดกาแฟ ชา และเครื่องดื่มชูกำลัง เพื่อให้นอนหลับง่ายคืนนี้', '', 'caff'));
+      out.push(item(1, `☕ ใกล้จุดตัดคาเฟอีน (${sl.caffCut})`, 'หลังเวลานี้ควรงดกาแฟ ชา และเครื่องดื่มชูกำลัง แตะเพื่อเริ่มนับงดคาเฟอีน', 'caff=start', 'caff'));
     }
   }
 
