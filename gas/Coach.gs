@@ -151,6 +151,37 @@ function coachContext_(s, log, today, quote) {
     if (t.kcal || t.ex) lines.push(`- ${d}: ${Math.round(t.kcal)}/${Math.round(t.protein)}ก./${Math.round(t.ex)}` + (partial(d) ? ' ⚠️ จดไม่ครบ (จดแค่บางมื้อ) — ตัวเลขนี้ไม่ใช่ที่กินจริง' : ''));
   }
   lines.push('หมายเหตุ: วันที่ระบุ "จดไม่ครบ" ห้ามสรุปว่ากินน้อยหรือกินเกิน ให้ชวนจดทุกมื้อแทน · วันนี้ยังไม่จบวัน ตัวเลขวันนี้ยังไม่ครบ');
+  // กินต่ำกว่าขั้นต่ำปลอดภัยต่อเนื่อง (ไม่นับวันนี้ ไม่นับวันจดไม่ครบ)
+  const floor = Math.round(Math.max(s.sex === 'female' ? 1200 : 1500, tg.tdee * 0.75) / 10) * 10;
+  let low7 = 0, run = 0, maxRun = 0;
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays_(today, -i), f = day(d).filter(l => l.kind === 'food');
+    if (f.length && !partial(d) && tot(f).kcal < floor) { low7++; run++; if (run > maxRun) maxRun = run; }
+    else run = 0;
+  }
+  const lowEat = maxRun >= 3 || low7 >= 4;
+  if (lowEat) lines.push(`⚠️ ช่วง 7 วันล่าสุดกินต่ำกว่าขั้นต่ำปลอดภัย (${floor} แคล) ${maxRun >= 3 ? maxRun + ' วันติดกัน' : low7 + ' ใน 7 วัน'} (เฉพาะวันที่จดครบ) → ห้ามชมว่ากินน้อย เสี่ยงร่างกายประหยัดพลังงาน/ล้า แนะนำกินให้ถึงเป้า โดยเฉพาะโปรตีน`);
+  // สัญญาณ NEAT ตก: ก้าวเฉลี่ย 3 วันล่าสุด (ไม่นับวันนี้) ต่ำกว่ามัธยฐาน 14 วันก่อนหน้า ≥25% (ฐาน ≥7 วัน) ร่วมกับกินน้อยต่อเนื่อง หรือ BB ตอนตื่นต่ำ/ความเครียดสูง
+  const stepOf = d => { const x = daily[d]; return x && x.steps !== '' && x.steps != null && num_(x.steps) > 0 ? num_(x.steps) : 0; };
+  const recSteps = [], baseSteps = [];
+  for (let i = 1; i <= 3; i++) { const v = stepOf(addDays_(today, -i)); if (v > 0) recSteps.push(v); }
+  for (let i = 4; i <= 17; i++) { const v = stepOf(addDays_(today, -i)); if (v > 0) baseSteps.push(v); }
+  if (recSteps.length === 3 && baseSteps.length >= 7) {
+    baseSteps.sort((a, b) => a - b);
+    const mid = baseSteps.length >> 1, medSteps = baseSteps.length % 2 ? baseSteps[mid] : (baseSteps[mid - 1] + baseSteps[mid]) / 2;
+    const avgSteps = recSteps.reduce((a, b) => a + b, 0) / recSteps.length;
+    if (medSteps > 0 && (medSteps - avgSteps) / medSteps >= 0.25) {
+      const bbW = num_(tx.bb_wake) || num_(tx.bb_high), bbLow = bbW > 0 && bbW < 50;
+      const stHi = num_(tx.stress) > 50 || num_(yx.stress) > 50;
+      if (lowEat || bbLow || stHi) {
+        const sigs = [];
+        if (lowEat) sigs.push('กินต่ำกว่าขั้นต่ำต่อเนื่อง');
+        if (bbLow) sigs.push('Body Battery ตอนตื่นต่ำ (' + bbW + ')');
+        if (stHi) sigs.push('ความเครียดสูง (' + (num_(tx.stress) > 50 ? num_(tx.stress) : num_(yx.stress)) + ')');
+        lines.push(`⚠️ สัญญาณ NEAT ตก: ก้าว 3 วันล่าสุดเฉลี่ย ${Math.round(avgSteps)} · ปกติ ${Math.round(medSteps)} (−${Math.round((1 - avgSteps / medSteps) * 100)}%) ร่วมกับ${sigs.join(' และ ')} → ร่างกายอาจกำลังลดการขยับตัวเพื่อประหยัดพลังงาน แนะนำกินให้ถึงเป้า พักฟื้น ไม่ตัดแคลเพิ่ม`);
+      }
+    }
+  }
   // IF อดอาหาร
   const fasts = log.filter(l => l.kind === 'fast' && String(l.date) >= addDays_(today, -10)).sort((a, b) => a.date < b.date ? -1 : 1);
   if (s.if_goal || s.if_on || fasts.length) {
@@ -230,6 +261,7 @@ function coachSend(text, images, mime, quote) {
 หน้าที่: (1) จดสิ่งที่ผู้ใช้บอก/ส่งรูป ลงบันทึก (2) ตอบคำถามโดยดูข้อมูลจริงด้านล่าง
 เน้นของผู้ใช้: ${s.focus || '-'}
 สไตล์: ตรง สั้น มีเหตุผล ไม่ดุ ไม่อวยเกิน ไม่ใช้อีโมจิเยอะ · ไม่วินิจฉัยโรค ถ้าเจ็บ/ปวดผิดปกติ → แนะหยุดท่านั้นและไปหาหมอ
+หลักโภชนาการ: ห้ามชมเมื่อผู้ใช้กินต่ำกว่าขั้นต่ำปลอดภัยหรือกินน้อยผิดปกติ ให้ย้ำหลักขาดดุลพอดีที่ทำได้ยาว + เวทเทรนนิ่งรักษากล้ามเนื้อ · ไม่แนะนำสูตรคาร์บสูงตายตัว (จัดตามเป้าโปรตีนและแคลของแต่ละคน)
 
 == ข้อมูลจริง ==
 ${ctx.text}
