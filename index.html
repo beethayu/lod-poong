@@ -81,12 +81,16 @@
     .ico { width: 34px; height: 34px; border-radius: 10px; background: var(--ground); display: grid; place-items: center; font-size: 18px; flex: none; }
     .grow { flex: 1; min-width: 0; }
     .t1 { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t1-p { display: flex; align-items: baseline; gap: 4px; }
+    .t1-p > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .t1-p > small { flex: none; color: var(--muted); }
     .t1 small { color: var(--muted); font-weight: 400; font-size: 14px; }
     .t2 { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .amt { font-weight: 600; white-space: nowrap; text-align: right; }
     .amt small { font-weight: 400; color: var(--muted); font-size: 13px; }
     .empty { padding: 18px 14px; text-align: center; color: var(--muted); font-size: 14px; }
-    .acts { display: flex; gap: 8px; padding: 0 12px 12px; flex-wrap: wrap; }
+    .acts { display: flex; gap: 10px; padding: 0 12px 12px; flex-wrap: wrap; }
+    .acts .btn.sm { min-height: 40px; height: 40px; padding: 0 14px; }
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 12px;
       font-weight: 600; background: var(--ground); border: 1px solid var(--line); }
     .btn.pri { background: var(--brand); color: #fff; border-color: var(--brand); }
@@ -166,15 +170,17 @@
     .pitem { padding: 12px 14px; border-top: 1px solid var(--line); }
     .pitem:first-child { border-top: 0; }
     .phead { display: flex; align-items: flex-start; gap: 8px; }
-    .pdel { width: 40px; height: 40px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 16px; font-weight: 700; flex: none; display: grid; place-items: center; }
+    .pdel { width: 44px; height: 44px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 16px; font-weight: 700; flex: none; display: grid; place-items: center; }
+    .pkval { font-weight: 700; font-size: 16px; color: var(--brand); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; padding-top: 2px; }
+    .pkval small { font-size: 12px; font-weight: 500; color: var(--muted); }
     .psrc { font-size: 12px; color: var(--faint); margin-top: 2px; line-height: 1.35; }
     .pmac { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
     .pscale { display: flex; gap: 6px; margin-top: 8px; }
-    .pscale button { flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: #fff; font-size: 14px; font-weight: 600; color: var(--ink); }
+    .pscale button { flex: 1; height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: #fff; font-size: 14px; font-weight: 600; color: var(--ink); }
     .pscale button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
-    .pinps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .pinps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
     .pinps.one { grid-template-columns: 1fr; }
-    .pinp { display: flex; align-items: center; gap: 6px; background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; height: 44px; }
+    .pinp { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; height: 44px; }
     .pinp span { font-size: 13px; color: var(--muted); flex: none; }
     .pinp input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; text-align: right; font-size: 16px; font-weight: 700; color: var(--ink); padding: 0; }
 
@@ -183,6 +189,7 @@
   .sc { border-radius: 14px; padding: 9px 10px; }
   .sc small { display: block; font-size: 12px; font-weight: 600; opacity: .85; }
   .sc b { font-size: 20px; letter-spacing: -.3px; }
+  .sc .sub { display: block; font-size: 11px; font-weight: 500; opacity: .78; margin-top: 1px; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .sc.eat { background: #FFF1E6; color: #9A4A12; } .sc.ex { background: #F1ECFD; color: #5B3FB0; }
   .sc.left { background: #E3F5EC; color: #17694D; } .sc.over { background: #FDE8E5; color: #B3261E; }
   .sc.blue { background: #EAF3FB; color: #1f5f91; } .sc.orange { background: #FFF1E6; color: #9A4A12; }
@@ -2142,12 +2149,12 @@ function logRow(l, compact) {
   if (l.kind === 'waist') { title = `รอบเอว ${num(l.waist)} ซม.`; }
   if (l.kind === 'weight') { title = `${num(l.weight)} กก.${num(l.fat_pct) ? ` <small>ไขมัน ${num(l.fat_pct)}%</small>` : ''}`; }
   const on = openRow === l.log_id, ps = partsOf(l);
-  if (ps.length) title += ` <small style="color:var(--muted)">${on ? '▴' : '▾'}</small>`;
+  const titleHtml = ps.length ? `<div class="t1 t1-p"><span>${title}</span><small>${on ? '▴' : '▾'}</small></div>` : `<div class="t1">${title}</div>`;
   // แถวรวม (ข้าวราดแกง): แตะแล้วเห็นว่าคิดจากอะไรบ้าง ทีละอย่าง
-  const psHtml = on && ps.length ? `<div style="padding:0 12px 6px 56px">${ps.map(p => `<div class="t2" style="display:flex;gap:8px;white-space:normal;padding:3px 0"><span style="flex:1">${esc(p.n)}${p.q ? ' · ' + esc(p.q) : ''}${p.s ? `<br><small>${esc(p.s)}</small>` : ''}</span><b style="color:var(--ink)">${fmt(num(p.k))}</b></div>`).join('')}
+  const psHtml = on && ps.length ? `<div style="padding:0 12px 6px 56px">${ps.map(p => `<div class="t2" style="display:flex;gap:8px;white-space:normal;padding:3px 0"><span style="flex:1">${esc(p.n)}${p.q ? ' · ' + esc(p.q) : ''}${p.s ? `<br><small>${esc(p.s)}</small>` : ''}</span><b style="color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums">${fmt(num(p.k))} <small style="font-weight:400;color:var(--muted)">แคล</small></b></div>`).join('')}
     ${Math.abs(ps.reduce((a, p) => a + num(p.k), 0) - num(l.kcal)) > 1 ? '<div class="t2">ยอดรวมถูกแก้เองหลังจด (รายการย่อยเป็นค่าเดิม)</div>' : ''}</div>` : '';
   return `<button class="row" onclick="toggleRow('${l.log_id}')"><div class="ico">${l.kind === 'food' ? (MEALS.find(m => m[0] === l.meal) || MEALS[3])[2] : k[1]}</div>
-    <div class="grow"><div class="t1">${title}</div>${sub ? `<div class="t2">${sub}</div>` : ''}</div><div class="amt">${right}</div></button>
+    <div class="grow">${titleHtml}${sub ? `<div class="t2">${sub}</div>` : ''}</div><div class="amt">${right}</div></button>
     ${psHtml}${on ? `<div class="t2" style="padding:0 12px 6px 56px;white-space:normal">${esc(l.time || '')}${l.source === 'chat' ? ' · จดจากแชต' : l.source === 'shortcut' ? ' · Apple Health' : l.source === 'health' ? ' · จากนาฬิกา' : ''}${l.photo_id ? ` · <a class="lnk" onclick="showPhoto('${l.photo_id}')">ดูรูป</a>` : ''}${l.note ? ' · ' + esc(l.note) : ''}</div>
       <div class="acts" style="padding-left:56px"><button class="btn sm" onclick="editLog('${l.log_id}')">แก้</button><button class="btn sm red" onclick="delLog('${l.log_id}')">ลบ</button></div>` : ''}`;
 }
@@ -2195,11 +2202,13 @@ function initParts() {
 function partMacroTxt(p) { return `โปรตีน ${r1(num(p.p))} · คาร์บ ${r1(num(p.c))} · ไขมัน ${r1(num(p.f))} ก.`; }
 function partsEditHtml() {
   if (!F || F.kind !== 'food' || !F._parts || F._parts.length < 2) return '';
-  return `<div id="partsBox"><div class="flbl">รายการในจาน (แก้รายตัว)</div><div class="card">${F._parts.map((p, i) => {
+  const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
+  return `<div id="partsBox"><div class="flbl" id="partsSum">รายการในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)</div><div class="card">${F._parts.map((p, i) => {
     const b = F._pbase[i] || {}, curG = partGrams(p.s), hasG = b.g != null;
     return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}</div>
         ${p.s ? `<div class="psrc" id="ps_${i}">${esc(p.s)}</div>` : ''}
         <div class="pmac" id="pm_${i}">${partMacroTxt(p)}</div></div>
+      <div class="pkval" id="pkv_${i}">${fmt(num(p.k))} <small>แคล</small></div>
       <button type="button" class="pdel" onclick="delPart(${i})" aria-label="ลบ ${esc(p.n)}">✕</button></div>
       <div class="pscale" id="pq_${i}">${PART_SCALES.map(m => `<button type="button" class="${F._pscale[i] === m ? 'on' : ''}" onclick="scalePart(${i},${m})">${m}×</button>`).join('')}</div>
       <div class="pinps${hasG ? '' : ' one'}">${hasG ? `<label class="pinp"><span>กรัม</span><input id="pg_${i}" type="text" inputmode="decimal" value="${curG != null ? curG : ''}" oninput="editPartGram(${i},this.value)"><span>ก.</span></label>` : ''}
@@ -2210,6 +2219,7 @@ function updatePartUi(i, setGramInp, setKcalInp) {
   const p = F._parts[i]; if (!p) return;
   const ps = document.getElementById('ps_' + i); if (ps) ps.textContent = p.s;
   const pm = document.getElementById('pm_' + i); if (pm) pm.textContent = partMacroTxt(p);
+  const pkv = document.getElementById('pkv_' + i); if (pkv) pkv.innerHTML = `${fmt(num(p.k))} <small>แคล</small>`;
   if (setGramInp) { const ge = document.getElementById('pg_' + i); if (ge) { const g = partGrams(p.s); ge.value = g != null ? g : ''; } }
   if (setKcalInp) { const ke = document.getElementById('pk_' + i); if (ke) ke.value = p.k; }
   const pq = document.getElementById('pq_' + i);
@@ -2259,10 +2269,15 @@ function editPartKcal(i, val) {
 }
 function syncPartsTotals() {
   if (!F || !F._parts || !F._parts.length) return;
-  setField('kcal', Math.round(F._parts.reduce((a, p) => a + num(p.k), 0)));
+  const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
+  setField('kcal', totK);
   setField('protein', r1(F._parts.reduce((a, p) => a + num(p.p), 0)));
   setField('carb', r1(F._parts.reduce((a, p) => a + num(p.c), 0)));
   setField('fat', r1(F._parts.reduce((a, p) => a + num(p.f), 0)));
+  const psum = document.getElementById('partsSum');
+  if (psum) psum.textContent = `รายการในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)`;
+  const sb = document.getElementById('saveBtn');
+  if (sb && F._parts.length >= 2) sb.textContent = `บันทึก (${fmt(totK)} แคล)`;
   const qEl = document.getElementById('f_qty'), curQ = qEl ? qEl.value : String(F.qty || '');
   if (/กับ\s*\d+\s*อย่าง/.test(curQ)) {
     const nonRice = F._parts.filter(p => !RICE_PART_RE.test(String(p.n || '').trim())).length;
@@ -2276,6 +2291,7 @@ function syncPartsTotals() {
 }
 function delPart(i) {
   if (!F || !F._parts || !F._parts[i]) return;
+  if (!confirm('ลบ "' + (F._parts[i].n || 'รายการนี้') + '" ออกจากจานนี้?')) return;
   readForm();
   const sc = document.getElementById('app').scrollTop;
   F._parts.splice(i, 1); F._pbase.splice(i, 1); F._pscale.splice(i, 1);
@@ -2306,14 +2322,15 @@ function addHtml() {
     fast: ['minutes', 'นาที', '0'], waist: ['waist', 'ซม.', '0.0'] }[k] || ['kcal', 'แคล', '0'];
   const v = n => esc(F[n] === 0 ? 0 : F[n] || '');
   const row = (label, name, type, sfx, extra) => `<label class="frow"><span>${label}</span><input id="f_${name}" ${type === 'num' ? 'type="text" inputmode="decimal"' : `type="${type}"`} value="${v(name)}" ${extra || ''}>${sfx ? `<span class="sfx">${sfx}</span>` : ''}</label>`;
-  let rows = '';
+  let rows = '', hasP = false;
   if (k === 'food') {
     if (!F._parts && partsOf(F).length >= 2) initParts();
+    hasP = !!(F._parts && F._parts.length >= 2);
     rows = `<div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
       ${partsEditHtml()}
       <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน"')}
         ${row('โปรตีน', 'protein', 'num', 'ก.')}${row('คาร์บ', 'carb', 'num', 'ก.')}${row('ไขมัน', 'fat', 'num', 'ก.')}</div>
-      <div class="aibox"><button class="btn full" id="aiBtn" onclick="aiEstimate()">✨ ไม่รู้แคล? ให้ AI ประมาณจากชื่อ + ปริมาณ</button><div class="note" id="aiNote"></div></div>
+      ${hasP ? '' : '<div class="aibox"><button class="btn full" id="aiBtn" onclick="aiEstimate()">✨ ไม่รู้แคล? ให้ AI ประมาณจากชื่อ + ปริมาณ</button><div class="note" id="aiNote"></div></div>'}
       <div class="flbl">เคยกิน (แตะเพื่อใช้ค่าเดิม)</div><div class="sugg" id="sugg">${suggHtml(F.name)}</div>`;
   } else if (k === 'exercise') {
     rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
@@ -2333,7 +2350,7 @@ function addHtml() {
       ${seg}<label class="amtbox"><input id="f_${big[0]}" type="text" inputmode="decimal" placeholder="${big[2]}" value="${v(big[0])}" ${k === 'exercise' ? 'oninput="exPrev()"' : ''}><span>${big[1]}</span></label>
     </div></div>
     <div class="wrap">${rows}
-      <div style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" onclick="cancelForm()">ยกเลิก</button><button class="btn pri" style="flex:2" onclick="saveForm()">บันทึก</button></div>
+      <div style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" onclick="cancelForm()">ยกเลิก</button><button class="btn pri" id="saveBtn" style="flex:2" onclick="saveForm()">${hasP ? `บันทึก (${fmt(Math.round(F._parts.reduce((a, p) => a + num(p.k), 0)))} แคล)` : 'บันทึก'}</button></div>
     </div>`;
 }
 // ---------- หน้าเลือกอาหาร (ประวัติ / โปรด) ----------
@@ -2611,10 +2628,10 @@ function weekStrip(sel, tg) {
     return `<button class="wd ${d === sel ? 'on' : ''} ${fut ? 'fut' : ''}" ${fut ? '' : `onclick="dDate='${d}';openRow='';render()"`}>${n}${miniRing(t.kcal / tg.kcal, d === td, fut || !t.n)}<b>${new Date(d + 'T12:00:00').getDate()}</b></button>`; }).join('')}</div>`;
 }
 function statFloat(t, tg, extra) {
-  const budget = tg.kcal + exAll(t) / 2, left = Math.round(budget - t.kcal), over = left < 0;
+  const exK = exAll(t), budget = tg.kcal + exK / 2, left = Math.round(budget - t.kcal), over = left < 0;
   const pe = Math.min(100, t.kcal / Math.max(budget, 1) * 100);
-  return `<div class="float"><div class="stat3c"><div class="sc eat"><small>🍽️ กิน</small><b>${fmt(t.kcal)}</b></div><div class="sc ex"><small>🏃 ${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}</small><b>${fmt(exAll(t))}</b></div>
-      <div class="sc ${over ? 'over' : 'left'}"><small>${over ? '⚠️ เกิน' : '✅ เหลือ'}</small><b>${fmt(Math.abs(left))}</b></div></div>
+  return `<div class="float"><div class="stat3c"><div class="sc eat"><small>🍽️ กิน</small><b>${fmt(t.kcal)}</b></div><div class="sc ex"><small>🏃 ${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}</small><b>${fmt(exK)}</b>${exK > 0 ? '<span class="sub">คืนครึ่งหนึ่ง</span>' : ''}</div>
+      <div class="sc ${over ? 'over' : 'left'}"><small>${over ? '⚠️ เกิน' : '✅ เหลือ'}</small><b>${fmt(Math.abs(left))}</b><span class="sub">เป้า ${fmt(tg.kcal)}</span></div></div>
     <div class="kbar"><i style="width:${pe}%;background:${over ? 'linear-gradient(90deg,#f6a07a,#e2553a)' : 'linear-gradient(90deg,#9fe0c4,#2f9e78)'}"></i></div>${extra || ''}</div>`;
 }
 
