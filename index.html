@@ -4372,6 +4372,68 @@ function pushOff() {
     .catch(e => { busy(false); handleErr(e); });
 }
 
+// ---------- แจ้งเตือนผ่าน Telegram (รันจาก Google Apps Script ทุก 30 น.) ----------
+let TG = { chk: false, on: false, triggerOn: false, chatMask: '', open: false, tok: '', cid: '' };
+function tgRefresh() {
+  api('tgInfo').then(r => {
+    if (!r) return;
+    TG.on = !!r.on; TG.triggerOn = !!r.triggerOn; TG.chatMask = r.chatMask || '';
+    if (tab === 'set') render();
+  }).catch(() => {});
+}
+function tgCardHtml() {
+  if (!TG.chk) { TG.chk = true; tgRefresh(); }
+  const sub = TG.on
+    ? `เปิดใช้งานอยู่ (ตรวจทุก 30 น.)${TG.chatMask ? ' · Chat ' + esc(TG.chatMask) : ''}${TG.triggerOn ? '' : '<br><span style="color:var(--warn)">⚠️ ยังไม่ได้เปิดรอบเตือนอัตโนมัติ</span>'}`
+    : 'ยังไม่เชื่อมต่อ · เตือนเสถียรบน iPhone ไม่ต้องพึ่ง Cloudflare';
+  const btns = TG.on
+    ? `<div style="display:flex;gap:6px;flex:none"><button class="btn sm" style="min-height:42px" onclick="tgTestSend()">🔔 ทดสอบส่ง</button><button class="btn sm" style="min-height:42px" onclick="TG.open=!TG.open;render()">${TG.open ? 'ซ่อน' : 'จัดการ'}</button></div>`
+    : `<button class="btn pri" style="min-height:42px;flex:none" onclick="TG.open=!TG.open;render()">${TG.open ? 'ซ่อน' : 'เชื่อมต่อ'}</button>`;
+  const form = TG.open ? `<div style="flex-basis:100%;margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+      <div class="note" style="margin:0 0 8px;line-height:1.5">
+        <b>วิธีตั้งค่า (ทำครั้งเดียว ~2 นาที):</b><br>
+        1. ทัก <b>@BotFather</b> ใน Telegram → พิมพ์ <code>/newbot</code> เพื่อรับ Bot Token<br>
+        2. กดเข้าแชตบอทที่สร้างแล้วกด <b>Start</b><br>
+        3. ทัก <b>@userinfobot</b> เพื่อดูตัวเลข <b>Chat ID</b>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <input type="password" autocomplete="off" placeholder="Bot Token (เช่น 123456:ABC...)" value="${esc(TG.tok)}" oninput="TG.tok=this.value" style="width:100%;box-sizing:border-box;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">
+        <input type="text" inputmode="numeric" autocomplete="off" placeholder="Chat ID (ตัวเลข เช่น 123456789)" value="${esc(TG.cid)}" oninput="TG.cid=this.value" style="width:100%;box-sizing:border-box;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">
+        <div style="display:flex;gap:8px;margin-top:2px">
+          <button class="btn pri" style="flex:1;min-height:44px" onclick="tgSave()">บันทึกและเปิด</button>
+          ${TG.on ? `<button class="btn red" style="min-height:44px" onclick="tgOff()">ตัดการเชื่อมต่อ</button>` : ''}
+        </div>
+      </div>
+    </div>` : '';
+  return `<div class="card verrow" style="flex-wrap:wrap;margin-top:8px"><div class="grow"><div class="t1">✈️ แจ้งเตือนผ่าน Telegram</div><div class="t2" style="white-space:normal">${sub}</div></div>${btns}${form}</div>`;
+}
+function tgSave() {
+  const tok = String(TG.tok || '').trim(), cid = String(TG.cid || '').trim();
+  if (!tok || !cid) return alert('กรุณากรอก Bot Token และ Chat ID ให้ครบ');
+  busy('กำลังเชื่อมต่อ Telegram…');
+  api('saveTgConfig', [tok, cid]).then(r => {
+    busy(false);
+    TG.on = !!(r && r.on); TG.triggerOn = !!(r && r.triggerOn); TG.chatMask = (r && r.chatMask) || '';
+    TG.tok = ''; TG.cid = ''; TG.open = false;
+    toast('✈️ เชื่อมต่อ Telegram แล้ว'); render();
+  }).catch(e => { busy(false); handleErr(e); });
+}
+function tgTestSend() {
+  busy('กำลังส่งข้อความทดสอบ…');
+  api('tgTest').then(() => {
+    busy(false); toast('✅ ส่งข้อความทดสอบเข้า Telegram แล้ว');
+  }).catch(e => { busy(false); handleErr(e); });
+}
+function tgOff() {
+  if (!confirm('ตัดการเชื่อมต่อ Telegram และปิดรอบเตือนอัตโนมัติ?')) return;
+  busy('กำลังตัดการเชื่อมต่อ…');
+  api('saveTgConfig', [null, null]).then(() => {
+    busy(false);
+    TG.on = false; TG.triggerOn = false; TG.chatMask = ''; TG.tok = ''; TG.cid = ''; TG.open = false;
+    toast('ตัดการเชื่อมต่อ Telegram แล้ว'); render();
+  }).catch(e => { busy(false); handleErr(e); });
+}
+
 // ---------- ตั้งค่า (แท็บ) ----------
 let SS = null;
 function setHtml() {
@@ -4384,9 +4446,13 @@ function setHtml() {
     <div class="wrap">
       <div class="card verrow"><div class="grow"><div class="t1">เวอร์ชันแอป</div><div class="t2">อัปเดตล่าสุด ${buildTxt(APP_BUILD)}</div></div><button class="btn" onclick="checkUpdate(true)">เช็กอัปเดต</button></div>
       ${pushCardHtml()}
+      ${tgCardHtml()}
       <div class="card fcard" style="margin-top:8px">
         <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">🛌 เตือนก่อนเข้านอน 1 ชม.<small style="display:block;color:var(--muted);font-size:12.5px">อิงเวลาเข้านอนแนะนำคืนนี้</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_sleep') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_sleep',${v})">${n}</button>`).join('')}</div></div>
         <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">☕ เตือนจุดตัดคาเฟอีน<small style="display:block;color:var(--muted);font-size:12.5px">เตือนก่อนเวลาตัด 30 นาที</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_caff') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_caff',${v})">${n}</button>`).join('')}</div></div>
+        <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">🍱 เตือนอาหาร / น้ำหนัก / IF<small style="display:block;color:var(--muted);font-size:12.5px">จดมื้อ ชั่งน้ำหนัก และเตือน IF / ลืมจบ IF</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_meals') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_meals',${v})">${n}</button>`).join('')}</div></div>
+        <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">💧 เตือนดื่มน้ำ<small style="display:block;color:var(--muted);font-size:12.5px">15:00 (&lt;50%) และ 18:30 (&lt;75%)</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_water') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_water',${v})">${n}</button>`).join('')}</div></div>
+        <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">🚴 เตือนออกกำลัง / ขยับ<small style="display:block;color:var(--muted);font-size:12.5px">17:30 เมื่อยังไม่ขยับ (ข้ามวันอดนอนสะสม)</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_move') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_move',${v})">${n}</button>`).join('')}</div></div>
       </div>
       <div class="card verrow" style="flex-wrap:wrap"><div class="grow"><div class="t1">🧳 โหมดเดินทาง</div><div class="t2">${tripNow() ? 'เปิดอยู่ ถึง ' + thDate(tripOf().to) : 'ไปต่างจังหวัด ไม่มีเครื่องชั่ง'}</div></div>${tripNow() ? `<button class="btn" onclick="setTrip({from:'${tripOf().from}',to:'${addDays(todayIso(), -1)}'})">ปิด</button>` : `<button class="btn" onclick="tripOpen=!tripOpen;render()">ตั้ง</button>`}${tripOpen && !tripNow() ? `<div style="flex-basis:100%">${tripPicker()}</div>` : ''}</div>
       <div class="flbl">เป้าหมาย</div>
@@ -4477,7 +4543,7 @@ function saveSet() {
   document.querySelectorAll('#app input').forEach(el => el.blur());
   const o = Object.assign({}, SS);
   ['goal_weight', 'height', 'age', 'water_goal', 'step_goal', 'move_goal', 'kcal', 'protein', 'carb', 'fat'].forEach(k => o[k] = o[k] === '' ? '' : num(o[k]));
-  o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff');
+  o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff'); o.push_meals = pushFlag(o, 'push_meals'); o.push_water = pushFlag(o, 'push_water'); o.push_move = pushFlag(o, 'push_move');
   if (!o.goal_weight) return alert('ใส่น้ำหนักเป้า');
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, o); SS = null; tab = 'today'; });
   document.getElementById('app').scrollTop = 0;
@@ -4682,9 +4748,9 @@ function openLink(search, live) {
   // ?caff=start → เปิดการ์ดงดคาเฟอีนพร้อมตัวเลือกเวลาเริ่มงด
   const caffq = (String(search).match(/[?&]caff=(start)/) || [])[1];
   if (caffq) { tab = 'today'; caffMode = caffq; caffSel = caffNowSel(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('caffcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
-  // ?add=food[&meal=lunch] / ?add=weight → เปิดฟอร์มจดทันที (ไม่มีข้อมูลในเครื่อง = รอโหลด สูงสุด ~6 วิ)
+  // ?add=food[&meal=lunch] / ?add=weight / ?add=exercise → เปิดฟอร์มจดทันที (ไม่มีข้อมูลในเครื่อง = รอโหลด สูงสุด ~6 วิ)
   const qs = new URLSearchParams(search), addK = qs.get('add'), addM = qs.get('meal');
-  if (addK === 'food' || addK === 'weight') {
+  if (addK === 'food' || addK === 'weight' || addK === 'exercise') {
     history.replaceState(null, '', location.pathname);
     const meal = ['breakfast', 'lunch', 'dinner', 'snack'].indexOf(addM) >= 0 ? addM : undefined;
     if (!(live && tab === 'add')) tab = 'today';   // กำลังกรอกฟอร์มอยู่ = ไม่ทับของที่พิมพ์ค้าง

@@ -36,7 +36,7 @@ function hm2_(t) {
 // opt.week = true เฉพาะรอบสรุปสัปดาห์ · ปิดแจ้งเตือนอยู่ = ไม่อ่านชีตเลย
 function pushStatus(opt) {
   const today = today_(), sub = pushSub_();
-  if (!sub) return { sub: null, today: today };
+  if (!sub && !(opt && opt.allowNoSub)) return { sub: null, today: today };
   const s = settings_();
   const all = rows_(SH_.LOG);
   const logs = all.filter(l => String(l.date) === today);
@@ -76,6 +76,9 @@ function pushStatus(opt) {
     caffLate: caffLate
   };
   const kcal = Math.round(sum(food, 'kcal')), protein = Math.round(sum(food, 'protein'));
+  const waterMl = Math.round(sum(logs.filter(l => l.kind === 'water'), 'ml'));
+  const exMin = Math.round(sum(logs.filter(l => l.kind === 'exercise'), 'minutes'));
+  const stepsToday = dailyMap[today] && dailyMap[today].steps !== '' ? Math.round(num_(dailyMap[today].steps)) : 0;
 
   // จดต่อเนื่องกี่วัน (นับถึงวันนี้ถ้าวันนี้จดแล้ว ไม่งั้นนับถึงเมื่อวาน)
   const foodDays = {};
@@ -116,6 +119,14 @@ function pushStatus(opt) {
     streak: streak,
     ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '16:00', goal: num_(s.if_goal) || 16 },
     sleep: sleep,
+    waterMl: waterMl,
+    waterGoal: num_(s.water_goal) || 2500,
+    exMin: exMin,
+    steps: stepsToday,
+    stepGoal: num_(s.step_goal) || 8000,
+    pushMeals: s.push_meals === undefined || s.push_meals === '' ? true : isTrue_(s.push_meals),
+    pushWater: s.push_water === undefined || s.push_water === '' ? true : isTrue_(s.push_water),
+    pushMove: s.push_move === undefined || s.push_move === '' ? true : isTrue_(s.push_move),
     week: week
   };
 }

@@ -22,7 +22,7 @@ const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 // ค่าเริ่มต้น (จากเครื่องชั่ง Xiaomi 18 ต.ค. 2569)
 const DEFAULT_SET_ = {
   sex: 'male', height: 177, age: '', activity: 1.375, goal_weight: 100, rate: 2, water_goal: 2500,
-  step_goal: 8000, ex_eatback: 0.5, push_sleep: true, push_caff: true, macro_auto: true, kcal: '', protein: '', carb: '', fat: '',
+  step_goal: 8000, ex_eatback: 0.5, push_sleep: true, push_caff: true, push_meals: true, push_water: true, push_move: true, macro_auto: true, kcal: '', protein: '', carb: '', fat: '',
   focus: 'ลดไขมันหน้าท้อง · อาหารไทย/ร้านสะดวกซื้อ · โปรตีนพอเก็บกล้าม · ท่าไม่กระแทกเข่า'
 };
 const FIRST_WEIGHT_ = { date: '2026-10-18', weight: 108.0, fat_pct: 32.3, muscle: 69.1 };
