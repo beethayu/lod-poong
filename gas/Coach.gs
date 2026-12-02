@@ -441,7 +441,7 @@ ${ingLines.join('\n') || '-'}
 
 ตอบเป็น JSON อย่างเดียว:
 {"reply":"ข้อความตอบ","ask":"คำถามกลับ 1 ข้อ หรือ \"\"","replace_last":false,"entries":[
- {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"packaged":false,"brand":"","product":"","barcode":"","servings":1,"label":{"kcal":0,"protein":0,"fat":0,"carb":0,"serving_g":0,"per":"serving|100g"},"conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
+ {"kind":"food","date":"yyyy-mm-dd","time":"HH:MM","meal":"breakfast|lunch|dinner|snack","name":"ชื่ออาหาร","qty":"ปริมาณ เช่น 2 ทัพพี","grams":0,"ref":"รหัสจากตารางอ้างอิง หรือ \"\"","ingredients":[{"ref":"รหัสวัตถุดิบ","grams":0}],"parts":[{"n":"ชื่อส่วนประกอบ","q":"ปริมาณ","k":0,"p":0,"c":0,"f":0,"s":""}],"packaged":false,"brand":"","product":"","barcode":"","servings":1,"label":{"kcal":0,"protein":0,"fat":0,"carb":0,"serving_g":0,"per":"serving|100g"},"conf":"high|mid|low","kcal":0,"protein":0,"carb":0,"fat":0},
  {"kind":"weight","date":"yyyy-mm-dd","weight":0,"fat_pct":null},
  {"kind":"water","date":"yyyy-mm-dd","ml":0},
  {"kind":"exercise","date":"yyyy-mm-dd","time":"HH:MM","name":"ชื่อ","minutes":0,"kcal":0},
@@ -451,6 +451,7 @@ ${ingLines.join('\n') || '-'}
 - จดเฉพาะสิ่งที่ผู้ใช้กิน/ดื่ม/ชั่ง/ออกกำลังแล้ว (หรือบอกว่ากำลังกิน) · ถ้าแค่ถาม/ปรึกษา/วางแผน entries = []
 - ข้อความเดียวหลายเรื่องได้ แยกเป็นหลาย entries · อาหารหลายอย่าง = หลาย entries
 - อาหาร: แยก "ข้าว/เส้น" กับ "กับข้าวแต่ละอย่าง" เป็นคนละ entry เสมอ (ข้าวราดกับข้าว 2 อย่าง = 3 entries) ยกเว้นเมนูจานเดียวที่ตารางมีทั้งจาน (เช่น ข้าวมันไก่ ก๋วยเตี๋ยว)
+- parts (แตกส่วนประกอบเมนูจานเดียว): สำหรับเมนูจานเดียวที่มีหลายองค์ประกอบชัดเจน (เช่น ข้าวราดกะเพราหมูไข่ดาว → ข้าวสวย / ผัดกะเพราหมู / น้ำมันผัด / ไข่ดาว, ข้าวมันไก่ → ข้าวมัน / เนื้อไก่ / น้ำจิ้ม, ก๋วยเตี๋ยว → เส้น / เนื้อสัตว์-ลูกชิ้น / น้ำซุป, ข้าวหมูแดง, ปีกไก่ทอดที่มีแป้ง/น้ำมัน) ให้ใส่ parts แยกส่วนประกอบหลัก 2–6 รายการ เพื่อให้ผู้ใช้ปรับลดแค่บางส่วนได้ในหน้าแก้อาหาร (ส่วนของเดี่ยวชิ้นเดียวชัดเจน เช่น กล้วย 1 ลูก, ไข่ต้ม 2 ฟอง, นมโปรตีน 1 ขวด, กาแฟดำ ไม่ต้องแตก ใส่ []) · ผลรวม k/p/c/f ของทุกตัวใน parts ต้องใกล้เคียงกับทั้งจาน
 - ref: เลือกรหัสจาก "ตารางอาหารอ้างอิง" ด้านล่างที่เป็นอาหารชนิดเดียวกันและวิธีปรุงใกล้กัน (แกงกะทิ↔แกงกะทิ ผัด↔ผัด ทอด↔ทอด) · ไม่มีที่ใกล้พอ ใส่ "" · ห้ามแต่งรหัสเอง · รหัสกับข้าวล้วน (ไม่มีคำว่า ข้าว/ข้าวราด) ใช้กับ entry กับข้าวเท่านั้น grams ไม่รวมข้าว · entry กับข้าว (หมูทอด ไข่เจียว ฯลฯ) ห้ามใช้รหัสที่ชื่อขึ้นต้นด้วย "ข้าว" (เช่น ข้าวหมูทอด = มีข้าวรวม) ให้ใช้รหัสเนื้อสัตว์/ไข่ปรุงสุกของชนิดนั้นแทน · ปลา/ไข่/เนื้อที่นับเป็นตัว/ฟอง/ชิ้น ให้ประมาณกรัมต่อชิ้นตามชนิดและขนาด แล้วบอกใน qty
 - qty กับข้าวที่ตักเป็นช้อน: เขียนหน่วย "ช้อนโต๊ะ" เสมอ (ผู้ใช้พูด ช้อน/ช้อนกินข้าว = ช้อนโต๊ะ ≈ 15 ก.) เช่น "2 ช้อนโต๊ะ" · ข้าวกับกับข้าวยังแยก entry ตามเดิม (ระบบรวมเป็นจานเดียวเอง)
 - grams: น้ำหนักส่วนที่กินจริง (กรัม) ใช้ "หน่วยตวง" ด้านล่างแปลง ทัพพี/ช้อน/ถ้วย/จาน · มีรูป: ประมาณจากรูปโดยเทียบขนาดจาน ช้อน มือ หรือของในรูป · conf = ความมั่นใจเรื่องปริมาณ (low ถ้าเดาจากรูปที่มองไม่ชัด/ไม่มีของเทียบ)
@@ -539,6 +540,8 @@ reply:
           // ไม่มีในตาราง → บวกจากวัตถุดิบ Thai FCD แล้วจำเป็นเมนูประจำบ้าน (ครั้งหน้าได้ค่าเดิม)
           let ing = null;
           if (/^AI ประมาณ/.test(src)) { ing = applyIngredients_(o); if (ing) src = ing.note; }
+          // แตกส่วนประกอบเมนูจานเดียว (parts) ให้ยอดรวม kcal/protein/carb/fat ตรงกับผลรวมของ parts เสมอ
+          reconcileParts_(o, !/^AI ประมาณ/.test(src));
           o.note = [o.note, src, conf].filter(Boolean).join(' · ');
           const clean = cleanLog_(o);   // ผ่านการตรวจก่อน แล้วค่อยจำเมนูบ้าน (กันเขียนชีตค้างถ้ารายการไม่ลง Log)
           // จำเป็นเมนูบ้านเฉพาะเมื่อมั่นใจพอ (ไม่ใช่ low) และมีวัตถุดิบ ≥ 2 อย่าง
@@ -639,6 +642,36 @@ const DRINK_RE_ = /^(กาแฟ|ชา|นม|น้ำ(?!พริก|ตก|
 function partsOf_(l) {
   if (!l || !l.parts) return [];
   try { const a = JSON.parse(l.parts); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+// ปรับส่วนประกอบ (parts) ของเมนูจานเดียวให้ยอดรวม kcal/protein/carb/fat ของรายการหลักเท่ากับผลรวมของ parts เสมอ
+function reconcileParts_(o, authoritative) {
+  if (!o || !Array.isArray(o.parts)) { if (o) o.parts = ''; return; }
+  const r1 = v => Math.max(0, Math.round(num_(v) * 10) / 10);
+  const ps = o.parts.filter(p => p && String(p.n || '').trim()).slice(0, 15).map(p => ({
+    n: String(p.n).trim().slice(0, 80), q: String(p.q || '').trim().slice(0, 40),
+    k: Math.max(0, Math.round(num_(p.k))), p: r1(p.p), c: r1(p.c), f: r1(p.f),
+    s: String(p.s || '').trim().slice(0, 200)
+  }));
+  const sum = key => ps.reduce((a, x) => a + num_(x[key]), 0);
+  const sk = sum('k');
+  if (ps.length < 2 || !(sk > 0)) { o.parts = ''; return; }
+  if (authoritative && num_(o.kcal) > 0) {
+    // ถ้ายอดรวมมาจากตาราง Thai FCD / ฉลาก / เมนูบ้าน → สเกลแต่ละส่วนประกอบให้ผลรวมตรงกับยอดอ้างอิง
+    const rk = num_(o.kcal) / sk;
+    const sp = sum('p'), sc = sum('c'), sf = sum('f');
+    const rp = sp > 0 && num_(o.protein) > 0 ? num_(o.protein) / sp : rk;
+    const rc = sc > 0 && num_(o.carb) > 0 ? num_(o.carb) / sc : rk;
+    const rf = sf > 0 && num_(o.fat) > 0 ? num_(o.fat) / sf : rk;
+    ps.forEach(x => {
+      x.k = Math.max(0, Math.round(x.k * rk));
+      x.p = r1(x.p * rp); x.c = r1(x.c * rc); x.f = r1(x.f * rf);
+    });
+  }
+  o.kcal = Math.round(sum('k'));
+  o.protein = r1(sum('p'));
+  o.carb = r1(sum('c'));
+  o.fat = r1(sum('f'));
+  o.parts = ps;
 }
 function mergePlate_(entries) {
   const groups = {};

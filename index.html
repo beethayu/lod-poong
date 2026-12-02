@@ -32,6 +32,7 @@
     #app { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; background: var(--ground);
       -webkit-overflow-scrolling: touch; overscroll-behavior: none; padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
     #app.chat { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+    #app.addfood { padding-bottom: calc(164px + env(safe-area-inset-bottom)); }
     html, body { touch-action: manipulation; }
     button:active, .row:active, .chip:active, label.cbtn:active { opacity: .6; }
     .btn.pri:active, .wbtn:active { transform: scale(.97); }
@@ -166,9 +167,41 @@
     .sugg .chip { height: auto; min-height: 36px; padding: 5px 12px; white-space: normal; text-align: left; }
     .sugg .chip small { color: var(--muted); margin-left: 4px; }
 .aibox { margin-top: 10px; }
-    /* แก้รายการย่อย (parts) ในหน้าแก้อาหาร */
-    .pitem { padding: 12px 14px; border-top: 1px solid var(--line); }
+    /* แก้รายการย่อย (parts) และหน้าแก้อาหาร */
+    .fsum { padding: 14px; margin-top: 12px; }
+    .fsum-k { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .fsum-k .lbl { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .fsum-k .lbl small { color: var(--brand); font-weight: 700; margin-left: 4px; }
+    .fsum-k .val { display: flex; align-items: baseline; gap: 5px; min-width: 0; flex: 1; justify-content: flex-end; }
+    .fsum-k input { width: 100%; max-width: 140px; min-width: 0; border: 0; outline: 0; background: var(--ground); border-radius: 10px;
+      padding: 4px 10px; text-align: right; font-size: 28px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .fsum-k .unit { font-size: 14px; color: var(--muted); font-weight: 600; flex: none; }
+    .fsum-m { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .fm { border-radius: 12px; padding: 8px 8px 6px; min-width: 0; border: 1px solid transparent; }
+    .fm.pro { background: #EDF4FC; border-color: #D2E4F8; color: var(--c-pro); }
+    .fm.carb { background: #FEF7E6; border-color: #F5E2B8; color: var(--c-carb); }
+    .fm.fat { background: #FFF0EA; border-color: #FAD8C8; color: var(--c-fat); }
+    .fm span { display: block; font-size: 12px; font-weight: 700; line-height: 1.2; }
+    .fm .fmi { display: flex; align-items: baseline; gap: 3px; margin-top: 4px; }
+    .fm input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: rgba(255,255,255,.75); border-radius: 8px;
+      padding: 4px 6px; font-size: 18px; font-weight: 700; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+    .fm small { font-size: 12px; color: var(--muted); flex: none; }
+    .fstick { position: fixed; left: 0; right: 0; z-index: 1050; background: #fff; border-top: 1px solid var(--line);
+      bottom: calc(58px + max(6px, calc(env(safe-area-inset-bottom) - 16px))); padding: 8px 14px; box-shadow: 0 -4px 14px rgba(20,54,48,.08); }
+    body.kb .fstick { bottom: var(--kb, 0px); }
+    .fstick .in { max-width: 560px; margin: 0 auto; display: flex; gap: 8px; }
+    .fstick .btn { min-width: 0; white-space: nowrap; }
+    .pitem { padding: 14px; border-top: 1px solid var(--line); }
     .pitem:first-child { border-top: 0; }
+    .paddbtn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 10px 14px;
+      font-weight: 600; font-size: 14.5px; color: var(--brand); background: #F7FAF9; border-top: 1px solid var(--line); }
+    .paddbtn.solo { border: 1px dashed var(--brand); border-radius: 14px; margin-top: 10px; background: #fff; }
+    .paddf { padding: 14px; background: #F9FBFA; border-top: 1px solid var(--line); }
+    .paddf.solo { border: 1px solid var(--brand); border-radius: 14px; margin-top: 10px; }
+    .paddf .ft { font-size: 14px; font-weight: 700; color: var(--brand); margin-bottom: 8px; }
+    .paddf .row2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
+    .paddf .row4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+    .paddf .inp { height: 42px; font-size: 15px; padding: 0 10px; min-width: 0; }
     .phead { display: flex; align-items: flex-start; gap: 8px; }
     .pdel { width: 44px; height: 44px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 16px; font-weight: 700; flex: none; display: grid; place-items: center; }
     .pkval { font-weight: 700; font-size: 16px; color: var(--brand); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; padding-top: 2px; }
@@ -1458,6 +1491,7 @@ function render() {
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.t === (PARENT[tab] || tab)));
   document.getElementById('compose').style.display = tab === 'coach' && D && !D.needsSetup ? 'block' : 'none';
   app.classList.toggle('chat', tab === 'coach');
+  app.classList.toggle('addfood', tab === 'add' && !!(F && F.kind === 'food'));
   // ยังไม่มีข้อมูลในเครื่อง: เน็ตหลุด/ไม่มีรหัส/รหัสผิด ต้องมีปุ่มไปต่อ (เดิมค้าง "กำลังโหลด…" ตลอด · Tester-UX 1 ธ.ค.)
   if (!D) {
     const noKey = !lsGet(KEY_STORE), btn = noKey ? ['showKeyBox()', 'ใส่รหัสเข้าแอป'] : netErr ? ['load(true)', 'ลองใหม่'] : null;
@@ -2263,6 +2297,12 @@ function partGrams(s) {
 function setPartGrams(s, g) {
   return String(s || '').replace(/(\d+(?:\.\d+)?)\s*ก\./, r1(Math.max(0, g)) + ' ก.');
 }
+function initSingleBase() {
+  if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) { delete F._sbase; delete F._sscale; return; }
+  F._sbase = { k: Math.max(0, Math.round(num(F.kcal))), p: Math.max(0, r1(num(F.protein))),
+    c: Math.max(0, r1(num(F.carb))), f: Math.max(0, r1(num(F.fat))) };
+  F._sscale = 1;
+}
 function initParts() {
   if (!F) return;
   const ps = F.kind === 'food' ? partsOf(F) : [];
@@ -2271,9 +2311,142 @@ function initParts() {
       k: Math.max(0, Math.round(num(p.k))), p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: String(p.s || '').trim() }));
     F._pbase = F._parts.map(p => { const g = partGrams(p.s); return { k: p.k, p: p.p, c: p.c, f: p.f, g: g > 0 ? g : null, s: p.s }; });
     F._pscale = F._parts.map(() => 1);
+    delete F._sbase; delete F._sscale;
   } else {
     delete F._parts; delete F._pbase; delete F._pscale;
+    initSingleBase();
   }
+}
+function updateSaveBtn() {
+  const sb = document.getElementById('saveBtn');
+  if (!sb || !F || F.kind !== 'food') return;
+  const tk = F._parts && F._parts.length >= 2
+    ? Math.round(F._parts.reduce((a, p) => a + num(p.k), 0))
+    : Math.max(0, Math.round(num(F.kcal)));
+  sb.textContent = tk > 0 ? `บันทึก (${fmt(tk)} แคล)` : 'บันทึก';
+}
+function onFoodNumEdit(field, val) {
+  if (!F || F.kind !== 'food') return;
+  F[field] = val;
+  if (!F._parts || F._parts.length < 2) {
+    initSingleBase();
+    const st = document.getElementById('fScaleTag'); if (st) st.textContent = '';
+    const bar = document.getElementById('fScaleBar');
+    if (bar) bar.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('on', PART_SCALES[idx] === 1));
+  }
+  updateSaveBtn();
+}
+function scaleFood(mult) {
+  if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) return;
+  if (!F._sbase) initSingleBase();
+  const b = F._sbase;
+  if (!(b.k > 0 || b.p > 0 || b.c > 0 || b.f > 0)) return toast('ใส่แคลอรี่ก่อนปรับตัวคูณ');
+  setField('kcal', Math.max(0, Math.round(b.k * mult)));
+  setField('protein', Math.max(0, r1(b.p * mult)));
+  setField('carb', Math.max(0, r1(b.c * mult)));
+  setField('fat', Math.max(0, r1(b.f * mult)));
+  F._sscale = mult;
+  const st = document.getElementById('fScaleTag'); if (st) st.textContent = mult === 1 ? '' : ` (×${mult})`;
+  const bar = document.getElementById('fScaleBar');
+  if (bar) bar.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('on', PART_SCALES[idx] === mult));
+  updateSaveBtn();
+}
+function openAddPart() {
+  if (!F || F.kind !== 'food') return;
+  readForm();
+  const sc = document.getElementById('app').scrollTop;
+  F._addPart = { n: '', q: '', k: '', p: '', c: '', f: '', s: '' };
+  render(); document.getElementById('app').scrollTop = sc;
+  setTimeout(() => { const el = document.getElementById('ap_n'); if (el) el.focus(); }, 30);
+}
+function closeAddPart() {
+  if (!F) return;
+  readForm();
+  const sc = document.getElementById('app').scrollTop;
+  delete F._addPart;
+  render(); document.getElementById('app').scrollTop = sc;
+}
+function readAddPart() {
+  if (!F || !F._addPart) return;
+  ['n', 'q', 'k', 'p', 'c', 'f'].forEach(k => { const el = document.getElementById('ap_' + k); if (el) F._addPart[k] = el.value.trim(); });
+}
+function addPartFormHtml(solo) {
+  if (!F || !F._addPart) return '';
+  const ap = F._addPart;
+  return `<div class="paddf${solo ? ' solo' : ''}" id="addPartBox">
+    <div class="ft">＋ เพิ่มส่วนประกอบ${solo ? ' (จะแยกรายการเดิมเป็นส่วนประกอบที่ 1)' : ''}</div>
+    <div class="row2">
+      <input id="ap_n" class="inp" type="text" placeholder="ชื่อ เช่น ไข่ดาว, น้ำจิ้ม" value="${esc(ap.n)}" oninput="F._addPart.n=this.value" autocomplete="off">
+      <input id="ap_q" class="inp" type="text" placeholder="ปริมาณ เช่น 1 ฟอง" value="${esc(ap.q)}" oninput="F._addPart.q=this.value" autocomplete="off">
+    </div>
+    <button type="button" class="btn sm full" id="apAiBtn" onclick="aiEstimatePart()">✨ ให้ AI ประมาณส่วนประกอบนี้</button>
+    <div class="note" id="apAiNote" style="margin-top:4px">${ap.s ? esc(ap.s) : ''}</div>
+    <div class="row4">
+      <label class="pinp"><span>แคล</span><input id="ap_k" type="text" inputmode="decimal" value="${esc(ap.k)}" oninput="F._addPart.k=this.value"><span>แคล</span></label>
+      <label class="pinp"><span>โปรตีน</span><input id="ap_p" type="text" inputmode="decimal" value="${esc(ap.p)}" oninput="F._addPart.p=this.value"><span>ก.</span></label>
+      <label class="pinp"><span>คาร์บ</span><input id="ap_c" type="text" inputmode="decimal" value="${esc(ap.c)}" oninput="F._addPart.c=this.value"><span>ก.</span></label>
+      <label class="pinp"><span>ไขมัน</span><input id="ap_f" type="text" inputmode="decimal" value="${esc(ap.f)}" oninput="F._addPart.f=this.value"><span>ก.</span></label>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button type="button" class="btn sm" style="flex:1;height:40px" onclick="closeAddPart()">ยกเลิก</button>
+      <button type="button" class="btn pri sm" style="flex:1.6;height:40px" onclick="confirmAddPart()">เพิ่มลงจาน</button>
+    </div>
+  </div>`;
+}
+function aiEstimatePart() {
+  if (!F || !F._addPart) return;
+  readAddPart();
+  if (!F._addPart.n) return alert('ใส่ชื่อส่วนประกอบก่อน');
+  if (!D.gemini) return alert('ยังไม่ได้ใส่รหัส Gemini — วันนี้ → ⚙️ ตั้งค่า');
+  const btn = document.getElementById('apAiBtn'), note = document.getElementById('apAiNote');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin sm"></span> กำลังประมาณ…'; }
+  if (note) note.textContent = '';
+  document.querySelectorAll('#addPartBox input').forEach(el => el.blur());
+  api('estimateFood', [F._addPart.n, F._addPart.q]).then(r => {
+    if (tab !== 'add' || !F || !F._addPart) return;
+    F._addPart.q = r.qty || F._addPart.q;
+    F._addPart.k = r.kcal; F._addPart.p = r.protein; F._addPart.c = r.carb; F._addPart.f = r.fat;
+    F._addPart.s = r.note || '';
+    [['q', F._addPart.q], ['k', r.kcal], ['p', r.protein], ['c', r.carb], ['f', r.fat]].forEach(([k, v]) => {
+      const el = document.getElementById('ap_' + k); if (el) el.value = v;
+    });
+    if (btn) { btn.disabled = false; btn.textContent = '✨ ประมาณใหม่'; }
+    if (note) note.textContent = '≈ ค่าประมาณ' + (r.note ? ' · ' + r.note : '');
+  }).catch(e => {
+    if (tab !== 'add' || !F || !F._addPart) return;
+    if (btn) { btn.disabled = false; btn.textContent = '✨ ให้ AI ประมาณส่วนประกอบนี้'; }
+    if (e.auth || e.setup) return handleErr(e);
+    alert(e.message);
+  });
+}
+function confirmAddPart() {
+  if (!F || !F._addPart) return;
+  readAddPart();
+  const ap = F._addPart;
+  if (!ap.n) return alert('ใส่ชื่อส่วนประกอบ');
+  readForm();
+  const sc = document.getElementById('app').scrollTop;
+  const np = { n: ap.n.slice(0, 80), q: String(ap.q || '').slice(0, 40),
+    k: Math.max(0, Math.round(num(ap.k))), p: Math.max(0, r1(num(ap.p))), c: Math.max(0, r1(num(ap.c))), f: Math.max(0, r1(num(ap.f))),
+    s: String(ap.s || '').slice(0, 200) };
+  if (!F._parts || F._parts.length < 2) {
+    const p1 = { n: String(F.name || 'รายการเดิม').trim().slice(0, 80), q: String(F.qty || '').trim().slice(0, 40),
+      k: Math.max(0, Math.round(num(F.kcal))), p: Math.max(0, r1(num(F.protein))), c: Math.max(0, r1(num(F.carb))), f: Math.max(0, r1(num(F.fat))),
+      s: String(F.note || '').trim().slice(0, 200) };
+    F._parts = [p1, np];
+    F._pbase = F._parts.map(x => { const g = partGrams(x.s); return { k: x.k, p: x.p, c: x.c, f: x.f, g: g > 0 ? g : null, s: x.s }; });
+    F._pscale = [1, 1];
+    delete F._sbase; delete F._sscale;
+  } else {
+    F._parts.push(np);
+    const g = partGrams(np.s);
+    F._pbase.push({ k: np.k, p: np.p, c: np.c, f: np.f, g: g > 0 ? g : null, s: np.s });
+    F._pscale.push(1);
+  }
+  delete F._addPart;
+  syncPartsTotals();
+  render(); document.getElementById('app').scrollTop = sc;
+  toast('เพิ่ม "' + np.n + '" ลงจานแล้ว');
 }
 function partMacroTxt(p) { return `โปรตีน ${r1(num(p.p))} · คาร์บ ${r1(num(p.c))} · ไขมัน ${r1(num(p.f))} ก.`; }
 function partScaleTag(p, b) {
@@ -2284,7 +2457,7 @@ function partScaleTag(p, b) {
 function partsEditHtml() {
   if (!F || F.kind !== 'food' || !F._parts || F._parts.length < 2) return '';
   const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
-  return `<div id="partsBox"><div class="flbl" id="partsSum">รายการในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)</div><div class="card">${F._parts.map((p, i) => {
+  return `<div id="partsBox"><div class="flbl" id="partsSum">ส่วนประกอบในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)</div><div class="card">${F._parts.map((p, i) => {
     const b = F._pbase[i] || {}, curG = partGrams(p.s), hasG = b.g != null;
     return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}<small id="pt_${i}" style="color:var(--brand);font-weight:600">${partScaleTag(p, b)}</small></div>
         ${p.s ? `<div class="psrc" id="ps_${i}">${esc(p.s)}</div>` : ''}
@@ -2294,7 +2467,7 @@ function partsEditHtml() {
       <div class="pscale" id="pq_${i}">${PART_SCALES.map(m => `<button type="button" class="${F._pscale[i] === m ? 'on' : ''}" onclick="scalePart(${i},${m})">${m}×</button>`).join('')}</div>
       <div class="pinps${hasG ? '' : ' one'}">${hasG ? `<label class="pinp"><span>กรัม</span><input id="pg_${i}" type="text" inputmode="decimal" value="${curG != null ? curG : ''}" oninput="editPartGram(${i},this.value)"><span>ก.</span></label>` : ''}
         <label class="pinp"><span>แคล</span><input id="pk_${i}" type="text" inputmode="decimal" value="${p.k}" oninput="editPartKcal(${i},this.value)"><span>แคล</span></label></div></div>`;
-  }).join('')}</div></div>`;
+  }).join('')}${F._addPart ? addPartFormHtml(false) : `<button type="button" class="paddbtn" onclick="openAddPart()">＋ เพิ่มส่วนประกอบ</button>`}</div></div>`;
 }
 function updatePartUi(i, setGramInp, setKcalInp) {
   const p = F._parts[i]; if (!p) return;
@@ -2357,9 +2530,8 @@ function syncPartsTotals() {
   setField('carb', r1(F._parts.reduce((a, p) => a + num(p.c), 0)));
   setField('fat', r1(F._parts.reduce((a, p) => a + num(p.f), 0)));
   const psum = document.getElementById('partsSum');
-  if (psum) psum.textContent = `รายการในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)`;
-  const sb = document.getElementById('saveBtn');
-  if (sb && F._parts.length >= 2) sb.textContent = `บันทึก (${fmt(totK)} แคล)`;
+  if (psum) psum.textContent = `ส่วนประกอบในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)`;
+  updateSaveBtn();
   const qEl = document.getElementById('f_qty'), curQ = qEl ? qEl.value : String(F.qty || '');
   if (/กับ\s*\d+\s*อย่าง/.test(curQ)) {
     const nonRice = F._parts.filter(p => !RICE_PART_RE.test(String(p.n || '').trim())).length;
@@ -2388,7 +2560,8 @@ function delPart(i) {
     F.parts = '';
     const cleanedNote = String(F.note || '').replace(/รวม\s*\d+\s*รายการ\s*(?:·\s*)?/, '').trim();
     F.note = cleanedNote || last.s || '';
-    delete F._parts; delete F._pbase; delete F._pscale;
+    delete F._parts; delete F._pbase; delete F._pscale; delete F._addPart;
+    initSingleBase();
     render(); document.getElementById('app').scrollTop = sc;
     toast('เหลือ 1 รายการ — เปลี่ยนเป็นอาหารเดี่ยวแล้ว');
     return;
@@ -2404,16 +2577,29 @@ function addHtml() {
     fast: ['minutes', 'นาที', '0'], waist: ['waist', 'ซม.', '0.0'] }[k] || ['kcal', 'แคล', '0'];
   const v = n => esc(F[n] === 0 ? 0 : F[n] || '');
   const row = (label, name, type, sfx, extra) => `<label class="frow"><span>${label}</span><input id="f_${name}" ${type === 'num' ? 'type="text" inputmode="decimal"' : `type="${type}"`} value="${v(name)}" ${extra || ''}>${sfx ? `<span class="sfx">${sfx}</span>` : ''}</label>`;
-  let rows = '', hasP = false;
+  let rows = '', hasP = false, foot = '';
   if (k === 'food') {
     if (!F._parts && partsOf(F).length >= 2) initParts();
     hasP = !!(F._parts && F._parts.length >= 2);
-    rows = `<div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
-      ${partsEditHtml()}
-      <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน"')}
-        ${row('โปรตีน', 'protein', 'num', 'ก.')}${row('คาร์บ', 'carb', 'num', 'ก.')}${row('ไขมัน', 'fat', 'num', 'ก.')}</div>
-      ${hasP ? '' : '<div class="aibox"><button class="btn full" id="aiBtn" onclick="aiEstimate()">✨ ไม่รู้แคล? ให้ AI ประมาณจากชื่อ + ปริมาณ</button><div class="note" id="aiNote"></div></div>'}
+    if (!hasP && !F._sbase) initSingleBase();
+    const sTag = !hasP && F._sscale && F._sscale !== 1 ? ` (×${F._sscale})` : '';
+    const totK = hasP ? Math.round(F._parts.reduce((a, p) => a + num(p.k), 0)) : Math.max(0, Math.round(num(F.kcal)));
+    const sumCard = `<div class="card fsum">
+      <label class="fsum-k"><span class="lbl">🔥 แคลอรี่รวม<small id="fScaleTag">${sTag}</small></span>
+        <span class="val"><input id="f_kcal" type="text" inputmode="decimal" placeholder="0" value="${v('kcal')}" oninput="onFoodNumEdit('kcal',this.value)"><span class="unit">แคล</span></span></label>
+      <div class="fsum-m">
+        <label class="fm pro"><span>โปรตีน</span><div class="fmi"><input id="f_protein" type="text" inputmode="decimal" placeholder="0" value="${v('protein')}" oninput="onFoodNumEdit('protein',this.value)"><small>ก.</small></div></label>
+        <label class="fm carb"><span>คาร์บ</span><div class="fmi"><input id="f_carb" type="text" inputmode="decimal" placeholder="0" value="${v('carb')}" oninput="onFoodNumEdit('carb',this.value)"><small>ก.</small></div></label>
+        <label class="fm fat"><span>ไขมัน</span><div class="fmi"><input id="f_fat" type="text" inputmode="decimal" placeholder="0" value="${v('fat')}" oninput="onFoodNumEdit('fat',this.value)"><small>ก.</small></div></label>
+      </div>
+      ${hasP ? '' : `<div class="pscale" id="fScaleBar" style="margin-top:10px">${PART_SCALES.map(m => `<button type="button" class="${(F._sscale || 1) === m ? 'on' : ''}" onclick="scaleFood(${m})">${m}×</button>`).join('')}</div>`}
+    </div><div class="note" id="aiNote" style="margin:6px 2px 0"></div>`;
+    rows = `${sumCard}
+      <div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
+      <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน"')}</div>
+      ${hasP ? partsEditHtml() : (F._addPart ? addPartFormHtml(true) : `<button type="button" class="paddbtn solo" onclick="openAddPart()">＋ เพิ่มส่วนประกอบ</button>`)}
       <div class="flbl">เคยกิน (แตะเพื่อใช้ค่าเดิม)</div><div class="sugg" id="sugg">${suggHtml(F.name)}</div>`;
+    foot = `<div class="fstick"><div class="in">${hasP ? '' : `<button type="button" class="btn" id="aiBtn" style="flex:1" onclick="aiEstimate()">✨ ประมาณ</button>`}<button type="button" class="btn pri" id="saveBtn" style="flex:1.6" onclick="saveForm()">${totK > 0 ? `บันทึก (${fmt(totK)} แคล)` : 'บันทึก'}</button></div></div>`;
   } else if (k === 'exercise') {
     rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
       <div class="flbl">นานเท่าไร (หรือพิมพ์บนหัว)</div><div class="hscroll">${[10, 15, 20, 30, 45, 60, 90].map(m => `<button class="chip ${num(F.minutes) === m ? 'on' : ''}" onclick="readForm();F.minutes=${m};render()">${m} นาที</button>`).join('')}</div>
@@ -2429,11 +2615,11 @@ function addHtml() {
     <label class="frow tall"><span>โน้ต</span><textarea id="f_note" placeholder="ไม่ใส่ก็ได้">${v('note')}</textarea></label></div>`;
   return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="cancelForm()">‹</button>
       <div class="hd-title">${isNew ? 'เพิ่ม' + KIND[k][0] : 'แก้' + KIND[k][0]}</div>${!isNew ? `<button class="hd-btn" onclick="delLog('${F.log_id}')" aria-label="ลบ">🗑️</button>` : ''}</div>
-      ${seg}<label class="amtbox"><input id="f_${big[0]}" type="text" inputmode="decimal" placeholder="${big[2]}" value="${v(big[0])}" ${k === 'exercise' ? 'oninput="exPrev()"' : ''}><span>${big[1]}</span></label>
+      ${seg}${k === 'food' ? '' : `<label class="amtbox"><input id="f_${big[0]}" type="text" inputmode="decimal" placeholder="${big[2]}" value="${v(big[0])}" ${k === 'exercise' ? 'oninput="exPrev()"' : ''}><span>${big[1]}</span></label>`}
     </div></div>
     <div class="wrap">${rows}
-      <div style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" onclick="cancelForm()">ยกเลิก</button><button class="btn pri" id="saveBtn" style="flex:2" onclick="saveForm()">${hasP ? `บันทึก (${fmt(Math.round(F._parts.reduce((a, p) => a + num(p.k), 0)))} แคล)` : 'บันทึก'}</button></div>
-    </div>`;
+      ${k === 'food' ? '' : `<div style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" onclick="cancelForm()">ยกเลิก</button><button class="btn pri" id="saveBtn" style="flex:2" onclick="saveForm()">บันทึก</button></div>`}
+    </div>${foot}`;
 }
 // ---------- หน้าเลือกอาหาร (ประวัติ / โปรด) ----------
 let P = null;
@@ -2522,7 +2708,7 @@ function suggHtml(q) {
   let list = pastFoods();
   if (q) list = list.filter(o => String(o.l.name).toLowerCase().indexOf(q) >= 0);
   list = list.slice(0, 8);
-  if (!list.length) return `<div class="note">${q ? 'ยังไม่เคยจดอาหารชื่อนี้ — กดปุ่ม AI ด้านบน' : 'ยังไม่มี จดไปเรื่อย ๆ แล้วจะขึ้นตรงนี้'}</div>`;
+  if (!list.length) return `<div class="note">${q ? 'ยังไม่เคยจดอาหารชื่อนี้ — กดปุ่ม ✨ ประมาณด้านล่าง' : 'ยังไม่มี จดไปเรื่อย ๆ แล้วจะขึ้นตรงนี้'}</div>`;
   return list.map(o => `<button class="chip" onclick="useFood('${o.l.log_id}')">${esc(o.l.name)}<small>${esc(o.l.qty || '')} · ${fmt(num(o.l.kcal))} แคล</small></button>`).join('');
 }
 function suggest() { const el = document.getElementById('f_name'), box = document.getElementById('sugg'); if (el && box) box.innerHTML = suggHtml(el.value); }
@@ -2531,7 +2717,7 @@ function useFood(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
   readForm();
   ['name', 'qty', 'kcal', 'protein', 'carb', 'fat'].forEach(n => setField(n, l[n] === '' || l[n] == null ? '' : l[n]));
-  if (F) { F.parts = l.parts || ''; initParts(); }   // ใช้จานรวมเดิม = รายการย่อยตามไปด้วย · เมนูอื่น = ล้างของเก่า
+  if (F) { F.parts = l.parts || ''; delete F._addPart; initParts(); }   // ใช้จานรวมเดิม = รายการย่อยตามไปด้วย · เมนูอื่น = ล้างของเก่า
   render(); toast('ใช้ค่าเดิมแล้ว แก้ปริมาณ/ตัวเลขได้');
 }
 function aiEstimate() {
@@ -2541,16 +2727,22 @@ function aiEstimate() {
   const pb = document.getElementById('partsBox'); if (pb) pb.remove();
   if (!D.gemini) return alert('ยังไม่ได้ใส่รหัส Gemini — วันนี้ → ⚙️ ตั้งค่า');
   const btn = document.getElementById('aiBtn'), note = document.getElementById('aiNote');
-  btn.disabled = true; btn.innerHTML = '<span class="spin sm"></span> AI กำลังประมาณ…'; note.textContent = '';
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin sm"></span> กำลังประมาณ…'; }
+  if (note) note.textContent = '';
   document.querySelectorAll('#app input').forEach(el => el.blur());
   api('estimateFood', [F.name, F.qty]).then(r => {
     if (tab !== 'add') return;
     ['qty', 'kcal', 'protein', 'carb', 'fat'].forEach(n => setField(n, r[n]));
-    btn.disabled = false; btn.textContent = '✨ ประมาณใหม่';
-    note.textContent = '≈ ค่าประมาณ' + (r.note ? ' · ' + r.note : '') + ' — แก้ตัวเลขได้ก่อนบันทึก';
+    initSingleBase();
+    const st = document.getElementById('fScaleTag'); if (st) st.textContent = '';
+    const bar = document.getElementById('fScaleBar');
+    if (bar) bar.querySelectorAll('button').forEach((b, idx) => b.classList.toggle('on', PART_SCALES[idx] === 1));
+    updateSaveBtn();
+    if (btn) { btn.disabled = false; btn.textContent = '✨ ประมาณใหม่'; }
+    if (note) note.textContent = '≈ ค่าประมาณ' + (r.note ? ' · ' + r.note : '') + ' — แก้ตัวเลขได้ก่อนบันทึก';
   }).catch(e => {
     if (tab !== 'add') return;
-    btn.disabled = false; btn.textContent = '✨ ไม่รู้แคล? ให้ AI ประมาณจากชื่อ + ปริมาณ';
+    if (btn) { btn.disabled = false; btn.textContent = '✨ ประมาณ'; }
     if (e.auth || e.setup) return handleErr(e);
     alert(e.message);
   });
@@ -2580,7 +2772,7 @@ function saveForm() {
     o.parts = F._parts.length >= 2 ? JSON.stringify(F._parts.map(p => ({ n: p.n, q: p.q, k: Math.max(0, Math.round(num(p.k))),
       p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: p.s }))) : '';
   }
-  delete o._parts; delete o._pbase; delete o._pscale;
+  delete o._parts; delete o._pbase; delete o._pscale; delete o._sbase; delete o._sscale; delete o._addPart;
   if (o.kind === 'food' && !o.name) return alert('ใส่ชื่ออาหาร');
   if (o.kind === 'weight' && !num(o.weight)) return alert('ใส่น้ำหนัก');
   if (o.kind === 'waist' && !num(o.waist)) return alert('ใส่รอบเอว');
