@@ -91,7 +91,7 @@ function pushStatus(opt) {
     trip: !!(trip && trip.from && trip.to && trip.from <= today && today <= trip.to),
     target: { kcal: tg.kcal, protein: tg.protein },
     eaten: { kcal: kcal, protein: protein, ex: Math.round(ex) },
-    left: Math.round(tg.kcal - kcal + ex / 2),
+    left: Math.round(tg.kcal - kcal + ex * exEatback_(s)),
     pLeft: Math.max(0, Math.round(tg.protein - protein)),
     streak: streak,
     ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '16:00', goal: num_(s.if_goal) || 16 },

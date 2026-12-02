@@ -113,7 +113,7 @@ function importSleep_(lines) {
 }
 
 const WO_MAP_ = [
-  [/run|วิ่ง/i, 'วิ่ง', 8], [/hik|เดินป่า/i, 'เดินป่า', 6], [/walk|เดิน/i, 'เดินเร็ว', 4.3], [/cycl|bik|ปั่น/i, 'ปั่นจักรยาน', 6],
+  [/run|วิ่ง/i, 'วิ่ง', 8], [/hik|เดินป่า/i, 'เดินป่า', 6], [/walk|เดิน/i, 'เดินเร็ว', 4.8], [/cycl|bik|ปั่น/i, 'ปั่นจักรยาน', 6],
   [/swim|ว่าย/i, 'ว่ายน้ำ', 6], [/strength|weight|ความแข็งแรง|ความแข็งแกร่ง|เวท|ยกน้ำหนัก/i, 'เวท', 5],
   [/hiit|interval/i, 'HIIT', 8], [/yoga|โยคะ/i, 'โยคะ', 2.5], [/ellip|อีลิป/i, 'เครื่องเดินวงรี', 5], [/row|พาย/i, 'พายเรือ', 6]
 ];
@@ -122,7 +122,10 @@ function importWorkouts_(lines) {
   const log = rows_(SH_.LOG), skip = settings_().hk_skip || [];
   const lw = latestWeight_(log) || { weight: 100 };
   let added = 0;
-  lines.forEach(line => {
+  lines.forEach(item => {
+    const line = typeof item === 'string' ? item : String((item && item.line) || '');
+    const avgHr = typeof item === 'object' && item && item.avg_hr ? Math.round(num_(item.avg_hr)) : 0;
+    const distM = typeof item === 'object' && item && item.dist_m ? num_(item.dist_m) : 0;
     ISO_RE_.lastIndex = 0;
     const a = ISO_RE_.exec(line), b = a && ISO_RE_.exec(line);
     if (!a || !b) return;
@@ -134,16 +137,26 @@ function importWorkouts_(lines) {
     if (skip.indexOf(id) >= 0) return;
     const date = bkk_(s, 'yyyy-MM-dd'), time = bkk_(s, 'HH:mm');
     const kcal = Math.round(mp[2] * lw.weight * min / 60);
+    // แนบ HR เฉลี่ยและระยะทางลง note เฉพาะคาร์ดิโอ/เดิน/วิ่ง (ไม่ใช้ HR ข้อมือกับเวท/ความแข็งแรง)
+    const isStrength = /strength|weight|ความแข็งแรง|ความแข็งแกร่ง|เวท|ยกน้ำหนัก/i.test(type + ' ' + mp[1]);
+    const isCardio = !isStrength && /run|วิ่ง|walk|เดิน|hik|cycl|bik|ปั่น|swim|ว่าย|hiit|interval|ellip|อีลิป|row|พาย|cardio|คาร์ดิโอ|aerobic/i.test(type + ' ' + mp[1]);
+    const extra = [];
+    if (isCardio && avgHr > 30 && avgHr < 230) extra.push('HR เฉลี่ย ' + avgHr);
+    if (isCardio && distM >= 100) extra.push((distM / 1000).toFixed(1) + ' กม.');
+    const note = ['Garmin/Apple Health', type && type !== mp[1] ? type : ''].concat(extra).filter(Boolean).join(' · ');
     const have = log.find(l => l.msg_id === id);
     if (have) {
-      if (num_(have.minutes) !== min) { have.minutes = min; have.kcal = kcal; upsert_(SH_.LOG, have); }
+      let chg = false;
+      if (num_(have.minutes) !== min) { have.minutes = min; have.kcal = kcal; chg = true; }
+      if (extra.length && !/HR เฉลี่ย|กม\./.test(String(have.note || ''))) { have.note = note; chg = true; }
+      if (chg) upsert_(SH_.LOG, have);
       return;
     }
     // จดไว้ในแอปแล้ว (เวลาใกล้กัน ±90 นาที) → ไม่ลงซ้ำ
     const tm = x => { const p = String(x || '00:00').split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); };
     if (log.some(l => l.kind === 'exercise' && l.date === date && l.source !== 'health' && Math.abs(tm(l.time) - tm(time)) <= 90)) return;
     const o = cleanLog_({ kind: 'exercise', date: date, time: time, name: 'นาฬิกา: ' + mp[1], minutes: min, kcal: kcal,
-      source: 'health', msg_id: id, note: 'Garmin/Apple Health' + (type && type !== mp[1] ? ' · ' + type : '') });
+      source: 'health', msg_id: id, note: note });
     upsert_(SH_.LOG, o); log.push(o); added++;
   });
   return { added: added };

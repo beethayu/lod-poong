@@ -999,7 +999,66 @@ function stepKcal(d) { const i = stepInfo(d); return i ? i.kcal : 0; }
 // ยอดรวมของวัน + แคลจากก้าว (t.step) — โควต้า = เป้า + (ออกกำลัง + ก้าว) ÷ 2
 function dayT(d) { const t = totals(dayLogs(d)); t.step = stepKcal(d); return t; }
 const exAll = t => t.ex + (t.step || 0);
+// สัดส่วนคืนแคลออกกำลัง+ก้าวเกินฐาน (ค่าเริ่มต้น 0.5 = 50% · เลือกได้ 0.5 / 0.25 / 0)
+function exEatback(s) {
+  const v = (s || S()).ex_eatback;
+  if (v === '' || v == null) return 0.5;
+  const n = Number(v);
+  return isFinite(n) && n >= 0 && n <= 1 ? n : 0.5;
+}
+const exBack = (k, s) => k * exEatback(s);
+function exBackLbl(s) {
+  const p = Math.round(exEatback(s) * 100);
+  return p === 50 ? 'คืนครึ่งหนึ่ง' : p === 0 ? 'ไม่คืนแคล' : 'คืน ' + p + '%';
+}
 function sleepTxt(min) { min = Math.round(num(min)); return Math.floor(min / 60) + ' ชม.' + (min % 60 ? ' ' + (min % 60) + ' นาที' : ''); }
+function sleepRange(x) {
+  const f = String((x && x.sleep_from) || '').trim(), t = String((x && x.sleep_to) || '').trim();
+  return f && t ? f + '–' + t : f ? 'เข้านอน ' + f : t ? 'ตื่น ' + t : '';
+}
+function hmToMin(t) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '').trim());
+  if (!m) return null;
+  const h = Number(m[1]), mn = Number(m[2]);
+  return h >= 0 && h < 24 && mn >= 0 && mn < 60 ? h * 60 + mn : null;
+}
+function minToHm(m) {
+  const x = ((Math.round(m) % 1440) + 1440) % 1440;
+  return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
+}
+// สถิติการนอน 5–14 คืน: อดนอนสะสม + หนี้การนอน 7 คืน + ความสม่ำเสมอเวลาเข้านอน (กันข้ามเที่ยงคืน) + เวลาเข้านอนแนะนำคืนนี้
+function sleepStats(td) {
+  let short5 = 0, n5 = 0, short7 = 0, n7 = 0, debtMin = 0;
+  const beds = [], wakes = [];
+  for (let i = 0; i < 14; i++) {
+    const x = dailyOf(addDays(td, -i));
+    if (!x) continue;
+    const sl = gv(x, 'sleep_min');
+    if (!(sl > 0)) continue;
+    if (i < 5) { n5++; if (sl < 360) short5++; }
+    if (i < 7) { n7++; if (sl < 360) short7++; debtMin += Math.max(0, 420 - sl); }
+    const bf = hmToMin(x.sleep_from), bt = hmToMin(x.sleep_to);
+    if (bf != null) beds.push((bf - 1080 + 1440) % 1440);          // เลื่อนแกนเป็นนาทีหลัง 18:00
+    if (bt != null) wakes.push(bt >= 1080 ? bt - 1440 : bt);       // เลื่อนแกนเป็นนาทีหลัง 00:00
+  }
+  let bedAvg = '', bedSd = 0, wakeAvg = '', wakeAvgMin = null, recBed = '';
+  if (beds.length >= 3) {
+    const avg = beds.reduce((a, b) => a + b, 0) / beds.length;
+    const sd = Math.sqrt(beds.reduce((a, b) => a + (b - avg) * (b - avg), 0) / beds.length);
+    bedAvg = minToHm(avg + 1080);
+    bedSd = Math.round(sd);
+  }
+  if (wakes.length >= 3) {
+    wakeAvgMin = wakes.reduce((a, b) => a + b, 0) / wakes.length;
+    wakeAvg = minToHm(wakeAvgMin);
+    const trainedToday = (D.sets || []).some(x => x.date === td) || dayLogs(td).some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name));
+    let need = 420 + Math.min(90, Math.round(debtMin * 0.25)) + (trainedToday ? 30 : 0);
+    need = Math.max(420, Math.min(540, Math.round(need / 10) * 10));
+    recBed = minToHm(wakeAvgMin - need);
+  }
+  return { short5, n5, short7, n7, debtMin: Math.round(debtMin), debtHr: Math.round(debtMin / 6) / 10,
+    bedAvg, bedSd, wakeAvg, recBed, isDebt: short5 >= 3 };
+}
 
 // ===== ข้อมูลจาก Garmin Connect (garmin/sync.py ทุกเช้า → ชีต Daily) =====
 const gv = (x, k) => x && x[k] !== '' && x[k] != null && isFinite(Number(x[k])) ? Number(x[k]) : null;
@@ -1045,30 +1104,33 @@ function readiness(d) {
   const x = dailyOf(d); if (!x || !x.garmin_at) return null;
   const bb = bbWake(d), rhr = gv(x, 'rhr'), base = rhrBase(d), sl = gv(x, 'sleep_min');
   const diff = rhr && base ? Math.round(rhr - base) : null;
-  if (bb == null && diff == null) return null;
+  const ss = sleepStats(d), slDebt = ss.isDebt, slShort = !!(sl && sl < 360);
+  if (bb == null && diff == null && !slShort && !slDebt) return null;
   if (rhrAlert(d)) return { lv: 'rest', head: 'วันนี้พักดีกว่า', tip: 'ชีพจรพักสูงกว่าปกติ 3 วันติด ร่างกายอาจล้าสะสมหรือกำลังจะป่วย เดินเบา ๆ พอ', why: ['ชีพจรพัก ' + rhr + ' (ปกติ ' + rhrAlert(d).base + ')'], bb, rhr, base, diff, sl };
   const why = [], nw = bbNow(d), now = nw ? nw.v : null;
   if (bb != null) why.push('Body Battery ตอนตื่น ' + bb);
   if (now != null) why.push('Body Battery ตอนนี้ ' + now + (nw.at ? ' (' + nw.at + ')' : ''));
   if (rhr) why.push('ชีพจรพัก ' + rhr + (diff != null ? (diff >= 5 ? ' (สูงกว่าปกติ +' + diff + ')' : ' (ปกติ)') : ''));
   if (sl) why.push('นอน ' + sleepTxt(sl));
+  if (slDebt) why.push('อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน');
   // แบตระหว่างวัน (เกณฑ์ Garmin: 0–25 ต่ำมาก ควรพัก · 26–50 ต่ำ–ปานกลาง) — ตอนตื่นดีแต่ร่วงหนักระหว่างวัน = ลดระดับตาม
   const nowLow = now != null && now <= 25, nowMid = now != null && now <= 50;
   let lv = 'ok';
   if ((bb != null && bb < 30) || (diff != null && diff >= 8) || nowLow) lv = 'rest';
-  else if ((bb != null && bb < 60) || (diff != null && diff >= 5) || (sl && sl < 360) || nowMid) lv = 'light';
+  else if ((bb != null && bb < 60) || (diff != null && diff >= 5) || slShort || slDebt || nowMid) lv = 'light';
   const head = { ok: 'พร้อมฝึกตามแผน', light: 'วันนี้ฝึกเบาลง', rest: 'วันนี้พักดีกว่า' }[lv];
   // สาเหตุที่ดึงระดับลง — บอกตรง ๆ ทั้งสองฝั่ง ไม่ให้วง BB บอกดีแต่กล่องล่างบอกไม่ดี (ผู้ใช้: การ์ดเดียวห้ามพูดขัดกัน)
-  const slShort = !!(sl && sl < 360), rhrHi = diff != null && diff >= 5;
+  const rhrHi = diff != null && diff >= 5;
   const low = [];
   if (nowMid) low.push('แบตตอนนี้เหลือ ' + now);
   if (bb != null && bb < 60) low.push('แบตตอนตื่นแค่ ' + bb);
-  if (slShort) low.push('นอนแค่ ' + sleepTxt(sl));
+  if (slDebt) low.push('อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน');
+  else if (slShort) low.push('นอนแค่ ' + sleepTxt(sl));
   if (rhrHi) low.push('ชีพจรพักสูงกว่าปกติ +' + diff);
   const cause = lv === 'ok' ? '' : (bb != null && bb >= 60 ? 'แบตตอนตื่นดี (' + bb + ') แต่' + low.join(' และ ') : low.join(' · '));
   const act = {
     ok: sl && sl >= 420 ? 'นอนพอ ฟื้นตัวดี วันนี้ฝึกตามแผนได้เลย' : 'ร่างกายฟื้นตัวดี วันนี้ฝึกตามแผนได้เลย',
-    light: 'ลดลงท่าละ 1 เซ็ต น้ำหนักเท่าเดิม' + (slShort ? ' · ระวังหิวง่ายวันนี้' : ''),
+    light: slDebt ? 'ลดลงท่าละ 1 เซ็ต แต่ยังฝึกเวทต่อเพื่อรักษากล้ามเนื้อ · อย่าตัดแคลเพิ่ม' : 'ลดลงท่าละ 1 เซ็ต น้ำหนักเท่าเดิม' + (slShort ? ' · ระวังหิวง่ายวันนี้' : ''),
     rest: 'เดินเบา ๆ 20–30 นาทีพอ ถ้ารู้สึกไหวจะฝึกแบบเบาก็ได้'
   }[lv];
   return { lv, head, cause, act, tip: cause ? cause + ' · ' + act : act, why, bb, rhr, base, diff, sl };
@@ -1188,7 +1250,8 @@ function bodyCardToday(td) {
   if (sl) {
     const dp = gv(x, 'sleep_deep') || 0, lt = gv(x, 'sleep_light') || 0, rm = gv(x, 'sleep_rem') || 0, aw = gv(x, 'sleep_awake') || 0;
     const parts = [[dp, '#353A99', 'หลับลึก'], [rm, '#6B70D6', 'REM'], [lt, '#9DA1E6', 'หลับตื้น'], [aw, '#D6D8F4', 'ตื่น']].filter(p => p[0] > 0);
-    slp = `<div class="slp"><div class="hd2"><span>นอนเมื่อคืน${gv(x, 'sleep_score') ? ' · คะแนน ' + gv(x, 'sleep_score') : ''}</span><span>${esc(x.sleep_from)}–${esc(x.sleep_to)}</span></div>
+    const sr = sleepRange(x);
+    slp = `<div class="slp"><div class="hd2"><span>นอนเมื่อคืน${gv(x, 'sleep_score') ? ' · คะแนน ' + gv(x, 'sleep_score') : ''}</span>${sr ? `<span>${esc(sr)}</span>` : ''}</div>
       <b>${sleepTxt(sl)}</b>
       ${parts.length ? `<div class="slbar">${parts.map(p => `<i style="flex:${p[0]};background:${p[1]}"></i>`).join('')}</div><div class="lg">${parts.map(p => `<span>${p[2]} ${hmClock(p[0])}</span>`).join('')}</div>` : ''}</div>`;
   } else slp = `<div class="slp"><div class="hd2"><span>นอนเมื่อคืน</span></div><div class="t2" style="color:#5A5E9E">ไม่มีข้อมูล · ใส่นาฬิกาตอนนอนเพื่อดูการนอน</div></div>`;
@@ -1249,14 +1312,23 @@ function rhrCalmCard(td) {
     <div class="note2">ถ้าสูงกว่าปกติ 5 ครั้ง/นาที ติดกัน 3 วัน มักเป็นสัญญาณล้าสะสมหรือกำลังจะป่วย แอปจะเตือนทันที</div>
     <div class="ref" style="padding-top:6px">ค่าปกติ = มัธยฐาน 2 สัปดาห์ก่อนหน้า · Radin 2020 · Lancet Digital Health</div></div>`;
 }
-// นอนน้อย → วันนี้หิวง่าย · Al Khatib 2017 (นอนน้อยกินเพิ่ม ~385 แคล/วัน)
+// นอนน้อย / อดนอนสะสม → โหมดฟื้นตัว · Al Khatib 2017 · Nedeltcheva 2010 · Saner 2020
 function hungerCard(td) {
-  const sl = gv(dailyOf(td), 'sleep_min'); if (rhrAlert(td)) return '';
+  const sl = gv(dailyOf(td), 'sleep_min'), ss = sleepStats(td), slDebt = ss.isDebt, slShort = !!(sl && sl < 360);
+  if (rhrAlert(td)) {
+    if (!slDebt && !slShort) return '';
+    return `<div class="alert warn">😴 ${slDebt ? 'อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน (หนี้ ' + ss.debtHr + ' ชม.) · ไม่ตัดแคลเพิ่ม เน้นโปรตีน' : 'เมื่อคืนนอนแค่ ' + sleepTxt(sl) + ' · วันนี้มักหิวง่าย เน้นโปรตีนให้อิ่ม'}${ss.recBed ? ' · คืนนี้แนะเข้านอน ' + ss.recBed : ''}</div>`;
+  }
+  if (slDebt) {
+    return `<div class="hungc"><div class="hh"><div class="hi">🛌</div><div class="grow"><div class="kick">โหมดฟื้นตัว · อดนอนสะสม</div><b>อดนอนสะสม ${ss.short5} ใน 5 คืน (หนี้ ${ss.debtHr} ชม.)</b><div class="fact">${sl ? 'เมื่อคืนนอน <strong>' + sleepTxt(sl) + '</strong> · ' : ''}${ss.recBed ? 'คืนนี้แนะเข้านอน <strong>' + ss.recBed + '</strong>' : 'คืนนี้ลองเข้านอนเร็วกว่าปกติ'}</div><div class="note2" style="padding:4px 0 0">อดนอนสะสมทำให้เสียกล้ามเนื้อและหิวง่ายขึ้น — ช่วงนี้เน้นฟื้นตัว ไม่กดดันตัวเอง</div></div></div>
+      <ol><li><b>ไม่ตัดแคลเพิ่ม</b> กินให้ถึงเป้า และ<b>ดันโปรตีนให้ถึงเป้า</b>เพื่อรักษากล้ามเนื้อ</li><li>ฝึกเวทเบาลง (−1 เซ็ต) แต่ยังฝึกต่อ เพื่อส่งสัญญาณให้ร่างกายเก็บกล้าม</li><li>${ss.recBed ? 'ตั้งเป้าเข้านอนราว <b>' + ss.recBed + '</b>' : 'เข้านอนเร็วขึ้น 30–60 นาที'} · เลี่ยงมื้อใหญ่ก่อนนอน 3 ชม. และคาเฟอีนหลัง 14:00</li></ol>
+      <div class="hf"><span class="ref">Nedeltcheva 2010 · Saner 2020</span><a class="lnk" onclick="go('coach');sendChat('อดนอนสะสมหลายคืน วันนี้จัดมื้อกินและฝึกยังไงดี')">ถามโค้ช: จัดวันฟื้นตัว ›</a></div></div>`;
+  }
   if (!sl) return `<div class="hungc calm"><div class="hh"><div class="hi">😴</div><div class="grow"><div class="kick">การนอน · ความหิว</div><b>วันนี้จะหิวง่ายไหม</b><div class="fact">ยังไม่มีข้อมูลการนอนเมื่อคืน<br>ใส่นาฬิกานอน แล้วแอปจะบอกทุกเช้า</div></div></div>
     <div class="hf"><span class="ref">นอนน้อยกว่า 6 ชม. คนมักกินเพิ่มราว 385 แคล/วัน · Al Khatib 2017</span></div></div>`;
-  if (sl >= 360) return `<div class="hungc calm"><div class="hh"><div class="hi">😴</div><div class="grow"><div class="kick">การนอน · ความหิว</div><b>${sl >= 420 ? 'นอนพอ ความหิววันนี้น่าจะปกติ' : 'นอนพอใช้ ความหิวไม่น่าเพิ่มมาก'}</b><div class="fact">เมื่อคืนนอน <strong>${sleepTxt(sl)}</strong>${sl < 420 ? '<br>คืนนี้ลองให้ถึง 7 ชม.' : ''}</div><div class="note2" style="padding:4px 0 0">คนที่นอนน้อยกว่า 6 ชม. มักกินเพิ่มราว 385 แคล/วัน</div></div></div>
+  if (sl >= 360) return `<div class="hungc calm"><div class="hh"><div class="hi">😴</div><div class="grow"><div class="kick">การนอน · ความหิว</div><b>${sl >= 420 ? 'นอนพอ ความหิววันนี้น่าจะปกติ' : 'นอนพอใช้ ความหิวไม่น่าเพิ่มมาก'}</b><div class="fact">เมื่อคืนนอน <strong>${sleepTxt(sl)}</strong>${sl < 420 ? '<br>' + (ss.recBed ? 'คืนนี้แนะเข้านอน <strong>' + ss.recBed + '</strong> เพื่อเก็บให้ถึง 7 ชม.' : 'คืนนี้ลองให้ถึง 7 ชม.') : ''}</div><div class="note2" style="padding:4px 0 0">คนที่นอนน้อยกว่า 6 ชม. มักกินเพิ่มราว 385 แคล/วัน</div></div></div>
     <div class="hf"><span class="ref">Al Khatib 2017 · Eur J Clin Nutr</span></div></div>`;
-  return `<div class="hungc"><div class="hh"><div class="hi">🍳</div><div class="grow"><div class="kick">การนอน · ความหิว</div><b>วันนี้มักหิวง่ายกว่าปกติ</b><div class="fact">เมื่อคืนนอนแค่ <strong>${sleepTxt(sl)}</strong></div><div class="note2" style="padding:4px 0 0">งานวิจัยพบคนนอนน้อยกินเพิ่มราว 385 แคล/วัน</div></div></div>
+  return `<div class="hungc"><div class="hh"><div class="hi">🍳</div><div class="grow"><div class="kick">การนอน · ความหิว</div><b>วันนี้มักหิวง่ายกว่าปกติ</b><div class="fact">เมื่อคืนนอนแค่ <strong>${sleepTxt(sl)}</strong>${ss.recBed ? ' · คืนนี้แนะเข้านอน <strong>' + ss.recBed + '</strong>' : ''}</div><div class="note2" style="padding:4px 0 0">งานวิจัยพบคนนอนน้อยกินเพิ่มราว 385 แคล/วัน</div></div></div>
     <ol><li>มื้อแรกเน้นโปรตีน 30 ก. ขึ้นไป (ไข่ 3 ฟอง + อกไก่ / นมโปรตีน) อิ่มนานกว่า</li><li>หิวช่วงบ่าย ดื่มน้ำ 1 แก้ว รอ 10 นาทีก่อนตัดสินใจ</li><li>วันนี้ไม่ซื้อขนมติดมือจากร้านสะดวกซื้อ</li></ol>
     <div class="hf"><span class="ref">Al Khatib 2017 · Eur J Clin Nutr</span><a class="lnk" onclick="go('coach');sendChat('นอนน้อย วันนี้กินอะไรดีให้อิ่มนาน')">ถามโค้ช: วันนี้กินอะไรดี ›</a></div></div>`;
 }
@@ -1266,7 +1338,7 @@ function weightBounce(tg, td) {
   const cur = dw[n - 1], prev = n > 1 ? dw[n - 2] : null;
   const up = prev ? r1(cur.w - prev.w) : 0;
   if (cur.date !== td || !prev || dayDiff(prev.date, td) > 4 || up < 0.3) return weightCalm(tg, td, dw, cur, prev);
-  const yd = addDays(td, -1), t = dayT(yd), budget = tg.kcal + exAll(t) / 2, part = !t.n || partialDay(yd, tg), surplus = Math.round(t.kcal - budget);
+  const yd = addDays(td, -1), t = dayT(yd), budget = tg.kcal + exBack(exAll(t)), part = !t.n || partialDay(yd, tg), surplus = Math.round(t.kcal - budget);
   const causes = [];
   if ((D.sets || []).some(x => x.date === yd) || dayLogs(yd).some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name))) causes.push('ฝึกเวทเมื่อวาน');
   const sl = gv(dailyOf(td), 'sleep_min'); if (sl && sl < 360) causes.push('นอน ' + sleepTxt(sl));
@@ -1328,7 +1400,7 @@ function toughDay(tg) {
   const yd = addDays(todayIso(), -1), sl = gv(dailyOf(yd), 'sleep_min');
   if (!sl || sl >= 360) return false;
   const t = dayT(yd); if (!t.n || partialDay(yd, tg)) return false;
-  return t.kcal <= tg.kcal + exAll(t) / 2 + 100;
+  return t.kcal <= tg.kcal + exBack(exAll(t)) + 100;
 }
 // เดินชดเชย: วันนี้ฝึกแบบเบา หรือร่างกายยังไม่พร้อม (ไม่ใช่ชีพจรสูงที่ควรพัก) → ชวนเดินให้ถึงเป้าก้าวแทน
 function neatHint(td, si, goal) {
@@ -1466,14 +1538,14 @@ function planCard(tg, t, td, budget) {
 }
 function todayHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso(), t = dayT(td);
-  const budget = tg.kcal + exAll(t) / 2, left = Math.round(budget - t.kcal), over = left < 0;
+  const eb = exEatback(s), exAdd = exAll(t) * eb, budget = tg.kcal + exAdd, left = Math.round(budget - t.kcal), over = left < 0;
   const ex = dayLogs(td).filter(l => l.kind === 'exercise');
   return `<div class="hd tall"><div class="hd-in">
       <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
         <button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div>
       <div class="ringbox"><div class="ring">${ringSvg(t.kcal, budget, over)}<div class="c"><b>${fmt(Math.abs(left))}</b><small>${over ? 'เกินเป้า' : 'เหลือกินได้'}<br>แคล</small></div></div>
         <div class="eq"><div><span>เป้า</span><b>${fmt(tg.kcal)}</b></div><div><span>กินแล้ว</span><b>− ${fmt(t.kcal)}</b></div>
-          <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'} ÷ 2</span><b>+ ${fmt(exAll(t) / 2)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
+          <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
     </div></div>
     <div class="wrap">
       ${(pc => pc ? pc + `<div class="after-p">${wkCard(tg)}${coachCard(tg)}</div>` : coachCard(tg) + wkCard(tg))(planCard(tg, t, td, budget))}
@@ -1593,7 +1665,7 @@ const tripBackNote = () => `<div class="wbox trip" style="margin-bottom:8px"><b>
 const WK = [
   ['log', '📝 จดครบทุกมื้อ', (d, tg, t) => t.n > 0 && !partialDay(d, tg)],
   ['protein', '💪 โปรตีนถึงเป้า', (d, tg, t) => t.protein >= tg.protein * 0.9],
-  ['kcal', '🍽️ ไม่เกินเป้าแคล', (d, tg, t) => t.n > 0 && !partialDay(d, tg) && t.kcal <= tg.kcal + exAll(t) / 2],
+  ['kcal', '🍽️ ไม่เกินเป้าแคล', (d, tg, t) => t.n > 0 && !partialDay(d, tg) && t.kcal <= tg.kcal + exBack(exAll(t))],
   ['water', '💧 น้ำถึงเป้า', (d, tg, t) => t.water >= (num(S().water_goal) || 2500)],
   ['sleep', '😴 นอน ≥ 7 ชม.', d => num((dailyOf(d) || {}).sleep_min) >= 420],
   ['move', '🚶 ขยับครบเป้าสัปดาห์', null]
@@ -1633,20 +1705,21 @@ function stepCard(td) {
   const last = (D.daily || []).filter(r => hasSteps(r)).sort((a, b) => a.date < b.date ? -1 : 1).pop();
   let top;
   if (si) {
-    const p = Math.min(100, si.steps / goal * 100);
+    const p = Math.min(100, si.steps / goal * 100), eb = exEatback(), stAdd = si.kcal * eb;
     top = `<button class="stp" onclick="stepOpen=!stepOpen;keepScroll()">
-      <div class="top"><div class="big">${fmt(si.steps)} <small>/ ${fmt(goal)} ก้าว</small></div><span class="kc">${si.kcal ? '+' + fmt(si.kcal / 2) + ' แคล' : 'ยังไม่ได้คืน'}</span></div>
+      <div class="top"><div class="big">${fmt(si.steps)} <small>/ ${fmt(goal)} ก้าว</small></div><span class="kc">${si.kcal && eb > 0 ? '+' + fmt(stAdd) + ' แคล' : eb === 0 ? 'ไม่คืนแคล' : 'ยังไม่ได้คืน'}</span></div>
       <div class="sbar"><i style="width:${p}%"></i><em style="left:${Math.min(100, STEP_BASE / goal * 100)}%"></em></div>
       <div class="meta"><span>${si.steps >= goal ? 'ถึงเป้าแล้ว 🎉' : 'อีก ' + fmt(goal - si.steps) + ' ก้าว ≈ ' + Math.ceil((goal - si.steps) / 110) + ' นาที'}</span><span>${si.at ? 'อัปเดต ' + si.at : ''} ⓘ</span></div>
       ${stepOpen ? `<div class="why">ก้าวปกติวันละ ${fmt(STEP_BASE)} รวมอยู่ในเป้า ${fmt(calcTarget(S()).kcal)} แคลแล้ว จึงนับเฉพาะส่วนที่เกิน<br>
         ${fmt(si.steps)}${si.used ? ' − ' + fmt(si.used) + ' (ช่วงเดิน/วิ่งที่จดเป็นออกกำลังแล้ว)' : ''} − ${fmt(STEP_BASE)} = <b>${fmt(si.extra)} ก้าว</b> ≈ ${fmt(si.kcal)} แคล<br>
-        บวกคืนครึ่งเดียวเหมือนออกกำลัง = <b>+${fmt(si.kcal / 2)} แคล</b><br><span style="opacity:.75">เลขแคลในแอปสุขภาพนับการขยับทุกอย่าง รวมช่วงที่จดแยกไว้แล้ว ตัวเลขจึงไม่เท่ากัน</span></div>` : ''}
+        ${eb === 0 ? 'ตั้งค่าไม่คืนแคลออกกำลัง (0%)' : (eb === 0.5 ? 'บวกคืนครึ่งเดียวเหมือนออกกำลัง' : 'บวกคืน ' + Math.round(eb * 100) + '% เหมือนออกกำลัง') + ' = <b>+' + fmt(stAdd) + ' แคล</b>'}<br><span style="opacity:.75">เลขแคลในแอปสุขภาพนับการขยับทุกอย่าง รวมช่วงที่จดแยกไว้แล้ว ตัวเลขจึงไม่เท่ากัน</span></div>` : ''}
     </button>`;
   } else {
     top = `<div class="row"><div class="ico">👣</div><div class="grow"><div class="t1">ยังไม่มีก้าววันนี้</div><div class="t2">${last ? 'ล่าสุด ' + dayLabel(last.date) + ' ' + fmt(num(last.steps)) + ' ก้าว · ' : ''}เปิด Garmin Connect แล้วปิด เพื่อดึงใหม่</div></div></div>`;
   }
   const sl = x && num(x.sleep_min) > 0 && !x.garmin_at ? x : null;   // มีการ์ดร่างกายวันนี้แล้ว ไม่ซ้ำการนอน
-  const slr = sl ? `<div class="slrow"><div class="ico">😴</div><div class="grow"><b>${sleepTxt(sl.sleep_min)}</b><div class="t2">เมื่อคืน ${esc(sl.sleep_from)}–${esc(sl.sleep_to)}${num(sl.sleep_min) < 360 ? ' · นอนน้อย หิวง่ายขึ้น ระวังมื้อดึก' : ''}</div></div></div>` : '';
+  const slSr = sl ? sleepRange(sl) : '';
+  const slr = sl ? `<div class="slrow"><div class="ico">😴</div><div class="grow"><b>${sleepTxt(sl.sleep_min)}</b><div class="t2">เมื่อคืน${slSr ? ' ' + esc(slSr) : ''}${num(sl.sleep_min) < 360 ? ' · นอนน้อย หิวง่ายขึ้น ระวังมื้อดึก' : ''}</div></div></div>` : '';
   return `<div class="card stepcard">${top}${si ? neatHint(td, si, goal) : ''}${moveCard()}${slr}</div>`;
 }
 
@@ -2101,7 +2174,7 @@ function ifhDel(id) { if (!confirm('ลบรายการนี้?')) return
 let tipState = '';
 // สถานะวันนี้ที่โค้ชควรรู้: o = แคลเกิน, n = เหลือ < 200 · p = โปรตีนขาด ≥ 15 ก.
 function tipKey() {
-  const tg = calcTarget(S()), td = todayIso(), t = dayT(td), left = tg.kcal + exAll(t) / 2 - t.kcal;
+  const tg = calcTarget(S()), td = todayIso(), t = dayT(td), left = tg.kcal + exBack(exAll(t)) - t.kcal;
   if (!t.n) return td;
   return td + '|' + (left < 0 ? 'o' : left < 200 ? 'n' : 'k') + (tg.protein - t.protein >= 15 ? 'p' : '');
 }
@@ -2487,11 +2560,12 @@ const EX_MET = [['เดินเร็ว', 4.8], ['เดินชิล', 3],
 function exMet(name) { const e = EX_MET.find(x => name && (name.indexOf(x[0]) >= 0 || x[0].indexOf(name) >= 0)); return e ? e[1] : 4; }
 function exKcal(name, min) { return Math.round(exMet(name) * (latestW() || { weight: 100 }).weight * num(min) / 60); }
 function exPrevTxt() {
-  const name = F.name, min = num(F.minutes), k = num(F.kcal);
-  if (k) return `ใช้ ${fmt(k)} แคล ตามที่กรอก · บวกคืนโควต้าครึ่งเดียว = +${fmt(k / 2)}`;
+  const name = F.name, min = num(F.minutes), k = num(F.kcal), eb = exEatback(), pct = Math.round(eb * 100);
+  const backStr = v => eb === 0 ? 'ไม่คืนโควต้า (ตั้งค่า 0%)' : (eb === 0.5 ? 'บวกคืนโควต้าครึ่งเดียว' : 'บวกคืนโควต้า ' + pct + '%') + ' = +' + fmt(v * eb);
+  if (k) return `ใช้ ${fmt(k)} แคล ตามที่กรอก · ${backStr(k)}`;
   if (!min) return 'ใส่จำนวนนาทีบนหัว แล้วแอปคิดแคลให้';
   const w = (latestW() || { weight: 100 }).weight, kc = exKcal(name, min);
-  return `≈ <b>${fmt(kc)} แคล</b> (${esc(name || 'ทั่วไป')} ${exMet(name)} MET × ${w} กก. × ${min} นาที) · บวกคืนโควต้า +${fmt(kc / 2)}`;
+  return `≈ <b>${fmt(kc)} แคล</b> (${esc(name || 'ทั่วไป')} ${exMet(name)} MET × ${w} กก. × ${min} นาที) · ${backStr(kc)}`;
 }
 function exPrev() { readForm(); const el = document.getElementById('exPrev'); if (el) el.innerHTML = exPrevTxt(); }
 function readForm() {
@@ -2637,9 +2711,9 @@ function weekStrip(sel, tg) {
     return `<button class="wd ${d === sel ? 'on' : ''} ${fut ? 'fut' : ''}" ${fut ? '' : `onclick="dDate='${d}';openRow='';render()"`}>${n}${miniRing(t.kcal / tg.kcal, d === td, fut || !t.n)}<b>${new Date(d + 'T12:00:00').getDate()}</b></button>`; }).join('')}</div>`;
 }
 function statFloat(t, tg, extra) {
-  const exK = exAll(t), budget = tg.kcal + exK / 2, left = Math.round(budget - t.kcal), over = left < 0;
+  const exK = exAll(t), eb = exEatback(), budget = tg.kcal + exK * eb, left = Math.round(budget - t.kcal), over = left < 0;
   const pe = Math.min(100, t.kcal / Math.max(budget, 1) * 100);
-  return `<div class="float"><div class="stat3c"><div class="sc eat"><small>🍽️ กิน</small><b>${fmt(t.kcal)}</b></div><div class="sc ex"><small>🏃 ${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}</small><b>${fmt(exK)}</b>${exK > 0 ? '<span class="sub">คืนครึ่งหนึ่ง</span>' : ''}</div>
+  return `<div class="float"><div class="stat3c"><div class="sc eat"><small>🍽️ กิน</small><b>${fmt(t.kcal)}</b></div><div class="sc ex"><small>🏃 ${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}</small><b>${fmt(exK)}</b>${exK > 0 ? `<span class="sub">${exBackLbl()}</span>` : ''}</div>
       <div class="sc ${over ? 'over' : 'left'}"><small>${over ? '⚠️ เกิน' : '✅ เหลือ'}</small><b>${fmt(Math.abs(left))}</b><span class="sub">เป้า ${fmt(tg.kcal)}</span></div></div>
     <div class="kbar"><i style="width:${pe}%;background:${over ? 'linear-gradient(90deg,#f6a07a,#e2553a)' : 'linear-gradient(90deg,#9fe0c4,#2f9e78)'}"></i></div>${extra || ''}</div>`;
 }
@@ -2665,9 +2739,9 @@ function diaryHtml() {
       ${meals}
       <div class="meal m-ex"><div class="mh"><div class="mi">🏃</div><b>ออกกำลัง</b><span>${ex.length ? fmt(t.ex) + ' <small>แคล</small>' : ''}</span></div>
         ${ex.map(l => logRow(l)).join('')}<button class="addr" onclick="openForm('exercise')">＋ เพิ่มการออกกำลัง</button></div>
-      ${si || (dx && num(dx.sleep_min) > 0) || gmRow(dDate) ? `<div class="meal m-step"><div class="mh"><div class="mi">👣</div><b>ก้าว · การนอน</b><span>${si && si.kcal ? '+' + fmt(si.kcal / 2) + ' <small>แคล</small>' : ''}</span></div>
-        ${si ? `<div class="row"><div class="ico">👣</div><div class="grow"><div class="t1">เดิน ${fmt(si.steps)} ก้าว</div><div class="t2">เกินปกติ ${fmt(si.extra)} ก้าว · ได้คืนครึ่งเดียว</div></div><div class="amt">+${fmt(si.kcal / 2)} <small>แคล</small></div></div>` : ''}
-        ${dx && num(dx.sleep_min) > 0 ? `<div class="row"><div class="ico">😴</div><div class="grow"><div class="t1">นอน ${sleepTxt(dx.sleep_min)}</div><div class="t2">คืนก่อน ${esc(dx.sleep_from)}–${esc(dx.sleep_to)}</div></div></div>` : ''}${gmRow(dDate)}</div>` : ''}
+      ${si || (dx && num(dx.sleep_min) > 0) || gmRow(dDate) ? `<div class="meal m-step"><div class="mh"><div class="mi">👣</div><b>ก้าว · การนอน</b><span>${si && si.kcal && exEatback() > 0 ? '+' + fmt(si.kcal * exEatback()) + ' <small>แคล</small>' : ''}</span></div>
+        ${si ? `<div class="row"><div class="ico">👣</div><div class="grow"><div class="t1">เดิน ${fmt(si.steps)} ก้าว</div><div class="t2">เกินปกติ ${fmt(si.extra)} ก้าว · ${exBackLbl()}</div></div><div class="amt">${exEatback() > 0 ? '+' + fmt(si.kcal * exEatback()) : '0'} <small>แคล</small></div></div>` : ''}
+        ${dx && num(dx.sleep_min) > 0 ? `<div class="row"><div class="ico">😴</div><div class="grow"><div class="t1">นอน ${sleepTxt(dx.sleep_min)}</div>${sleepRange(dx) ? `<div class="t2">คืนก่อน ${esc(sleepRange(dx))}</div>` : ''}</div></div>` : ''}${gmRow(dDate)}</div>` : ''}
       <div class="meal m-water"><div class="mh"><div class="mi">💧</div><b>น้ำ</b><span>${fmt(t.water)} <small>/ ${fmt(wg)} มล.</small></span></div>
         <div class="wmini"><div class="bar"><i style="width:${Math.min(100, t.water / wg * 100)}%"></i></div>${t.water ? `<button class="wsm" onclick="water(-1)">−</button>` : ''}<button class="wsm" onclick="water(250)">+250</button></div></div>
       <div class="meal m-weight"><div class="mh"><div class="mi">⚖️</div><b>น้ำหนัก</b><span>${wt.length ? num(wt[wt.length - 1].weight) + ' <small>กก.</small>' : ''}</span></div>
@@ -2678,7 +2752,7 @@ function diaryHtml() {
 // ---------- โค้ช ----------
 function coachHtml() {
   const tg = calcTarget(S()), t = dayT(todayIso());
-  const left = Math.round(tg.kcal + exAll(t) / 2 - t.kcal), pl = Math.round(tg.protein - t.protein);
+  const left = Math.round(tg.kcal + exBack(exAll(t)) - t.kcal), pl = Math.round(tg.protein - t.protein);
   const h = Number(nowHM().split(':')[0]);
   const quick = [h < 15 ? 'มื้อต่อไปกินอะไรดี' : 'เย็นนี้กินอะไรดี', 'สรุปวันนี้', 'ฝึกอะไรวันนี้', 'ทำไมน้ำหนักไม่ลง'];
   const chat = (D.chat || []).filter(c => c.role === 'user' || c.role === 'model');
@@ -3691,7 +3765,7 @@ function kcalChart(days, tg) {
   let g = '';
   [0, 0.5, 1].forEach(f => { const v = Math.round(hi * f / 100) * 100; g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E6E8E3"/><text x="${L - 5}" y="${Y(v) + 4}" font-size="10.5" text-anchor="end" fill="#8A9294">${v >= 1000 ? r1(v / 1000) + 'k' : v}</text>`; });
   days.forEach((d, i) => {
-    const x = L + i * bw + bw * 0.18, w = bw * 0.64, budget = tg.kcal + d.ex / 2, h = Y(0) - Y(d.kcal);
+    const x = L + i * bw + bw * 0.18, w = bw * 0.64, budget = tg.kcal + exBack(d.ex), h = Y(0) - Y(d.kcal);
     const col = !d.kcal ? '#E6E8E3' : d.kcal > budget + 100 ? 'var(--c-fat)' : 'var(--c-pro)';
     g += `<rect x="${x.toFixed(1)}" y="${(Y(0) - Math.max(h, 2)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h, 2).toFixed(1)}" rx="3" fill="${col}"/>
       <rect x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${H - T - B}" fill="transparent" onclick="kTip(${i})"/>`;
@@ -3722,19 +3796,21 @@ function barChart(id, pts, goal, color, lab, unit, inv) {
 }
 function stepCharts(td) {
   if (!(D.daily || []).length) return '';
-  const goal = num(S().step_goal) || 8000, sp = [], np = [];
+  const goal = num(S().step_goal) || 8000, eb = exEatback(), sp = [], np = [];
   for (let i = 13; i >= 0; i--) {
     const d = addDays(td, -i), x = dailyOf(d), si = stepInfo(d);
-    sp.push({ d, v: si ? si.steps : 0, tip: `<b>${thDate(d, true)}</b> · ${si ? fmt(si.steps) + ' ก้าว' + (si.kcal ? ' · ได้คืน +' + fmt(si.kcal / 2) + ' แคล' : '') : 'ไม่มีข้อมูล'}` });
-    const m = x ? num(x.sleep_min) : 0;
-    np.push({ d, v: m / 60, tip: `<b>${thDate(d, true)}</b> · ${m ? 'นอน ' + sleepTxt(m) + ' (' + esc(x.sleep_from) + '–' + esc(x.sleep_to) + ')' : 'ไม่มีข้อมูล'}` });
+    sp.push({ d, v: si ? si.steps : 0, tip: `<b>${thDate(d, true)}</b> · ${si ? fmt(si.steps) + ' ก้าว' + (si.kcal && eb > 0 ? ' · ได้คืน +' + fmt(si.kcal * eb) + ' แคล' : '') : 'ไม่มีข้อมูล'}` });
+    const m = x ? num(x.sleep_min) : 0, sr = sleepRange(x);
+    np.push({ d, v: m / 60, tip: `<b>${thDate(d, true)}</b> · ${m ? 'นอน ' + sleepTxt(m) + (sr ? ' (' + esc(sr) + ')' : '') : 'ไม่มีข้อมูล'}` });
   }
   const sv = sp.filter(p => p.v && p.d !== td), nv = np.filter(p => p.v);
   const avgS = sv.length ? sv.reduce((s, p) => s + p.v, 0) / sv.length : 0, avgN = nv.length ? nv.reduce((s, p) => s + p.v, 0) / nv.length : 0;
+  const ss = sleepStats(td);
+  const regLine = ss.bedAvg ? `<div class="t2" style="text-align:center;margin-top:6px;white-space:normal">เข้านอนเฉลี่ย <b>${ss.bedAvg}</b> (±${ss.bedSd} น.)${ss.bedSd > 60 ? ' · เวลาเข้านอนแกว่ง (ควรคุมไม่เกิน ±60 น.)' : ''}</div>` : '';
   return `<div class="ccard c-s" id="c_steps"><div class="ch"><div class="mi">👣</div><b>ก้าวเดิน 14 วัน</b><span>${avgS ? 'เฉลี่ย ' + fmt(avgS) + '/วัน' : ''}</span></div>
       <div class="chart"><div class="legend"><span><i style="height:0;border-top:2px dashed #1B2224"></i>เป้า ${fmt(goal)}</span><span>แท่งจาง = ไม่ถึงเป้า</span></div>${barChart('cs', sp, goal, '#E8662A', v => v >= 1000 ? r1(v / 1000) + 'k' : Math.round(v), 2000)}<div class="ctip" id="cs_tip">แตะแท่งเพื่อดูตัวเลข</div></div></div>
     ${nv.length ? `<div class="ccard c-n"><div class="ch"><div class="mi">😴</div><b>การนอน 14 คืน</b><span>เฉลี่ย ${sleepTxt(avgN * 60)}</span></div>
-      <div class="chart"><div class="legend"><span><i style="height:0;border-top:2px dashed #1B2224"></i>7 ชม.</span></div>${barChart('cn', np, 7, '#5A5FD0', v => r1(v) + 'h', 2)}<div class="ctip" id="cn_tip">แตะแท่งเพื่อดูเวลา</div></div></div>` : ''}`;
+      <div class="chart"><div class="legend"><span><i style="height:0;border-top:2px dashed #1B2224"></i>7 ชม.</span></div>${barChart('cn', np, 7, '#5A5FD0', v => r1(v) + 'h', 2)}<div class="ctip" id="cn_tip">แตะแท่งเพื่อดูเวลา</div>${regLine}</div></div>` : ''}`;
 }
 // ร่างกายจาก Garmin: ชีพจรขณะพัก 30 วัน (เส้นเฉลี่ย 7 วัน) · Body Battery ตอนตื่น / ความเครียด 14 วัน
 function gmCharts(td) {
@@ -3842,7 +3918,9 @@ function setHtml() {
         <div class="frow"><span>สัดส่วน</span><div class="seg" style="flex:1">${SPLIT.map(([v, n]) => `<button class="${splitOf(s)[0] === v ? 'on' : ''}" onclick="SS.macro_split='${v}';render()">${n}</button>`).join('')}</div></div>
         ${isTrue(s.macro_auto) ? `<div class="preview">แคล ${fmt(tg.kcal)} · โปรตีน ${tg.protein} · คาร์บ ${tg.carb} · ไขมัน ${tg.fat} ก.</div>` :
           fr('แคลอรี่', 'kcal', 'แคล', tg.auto.kcal) + fr('โปรตีน', 'protein', 'ก.', tg.auto.protein) + fr('คาร์บ', 'carb', 'ก.', tg.auto.carb) + fr('ไขมัน', 'fat', 'ก.', tg.auto.fat)}
-        ${fr('น้ำดื่มต่อวัน', 'water_goal', 'มล.')}${fr('เป้าก้าวต่อวัน', 'step_goal', 'ก้าว', '8000')}${fr('เป้านาทีขยับต่อสัปดาห์', 'move_goal', 'นาที', '250')}</div>
+        ${fr('น้ำดื่มต่อวัน', 'water_goal', 'มล.')}${fr('เป้าก้าวต่อวัน', 'step_goal', 'ก้าว', '8000')}${fr('เป้านาทีขยับต่อสัปดาห์', 'move_goal', 'นาที', '250')}
+        <div class="frow"><span>คืนแคลออกกำลัง</span><div class="seg" style="flex:1">${[[0.5, '50%'], [0.25, '25%'], [0, '0%']].map(([v, n]) => `<button class="${exEatback(s) === v ? 'on' : ''}" onclick="SS.ex_eatback=${v};render()">${n}</button>`).join('')}</div></div>
+        <div class="preview" style="font-size:12.5px;margin-top:0">${exEatback(s) === 0.5 ? 'ค่าเริ่มต้น: บวกคืนครึ่งเดียวของแคลออกกำลัง+ก้าวเกินฐาน' : exEatback(s) === 0.25 ? 'บวกคืน 25% — เหมาะเมื่อน้ำหนักลงช้าแต่ยังอยากได้แคลเพิ่มวันฝึกหนัก' : 'ไม่คืนแคล (แนว MacroFactor) — กินตามเป้าคงที่ เหมาะช่วงน้ำหนักนิ่ง 2–3 สัปดาห์'}</div></div>
       <details class="refs"><summary>📚 ตัวเลขพวกนี้อิงงานวิจัยไหน</summary>
         <p><b>พลังงาน (BMR)</b> — สูตร Katch-McArdle คิดจากมวลไม่รวมไขมัน (ใช้ % ไขมันจากเครื่องชั่ง)</p>
         <p><b>ความเร็วลด / ขั้นต่ำ</b> — Jensen MD et al. 2013 AHA/ACC/TOS Guideline for the Management of Overweight and Obesity (Circulation 2014): ขาดวันละ 500–750 แคล · ผู้ชายราว 1,500–1,800 แคล → แอปให้ขาดได้ไม่เกิน 25% และไม่ต่ำกว่า 1,500<br>
@@ -3911,7 +3989,7 @@ function saveSet() {
   document.querySelectorAll('#app input').forEach(el => el.blur());
   const o = Object.assign({}, SS);
   ['goal_weight', 'height', 'age', 'water_goal', 'step_goal', 'move_goal', 'kcal', 'protein', 'carb', 'fat'].forEach(k => o[k] = o[k] === '' ? '' : num(o[k]));
-  o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto);
+  o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.ex_eatback = exEatback(o);
   if (!o.goal_weight) return alert('ใส่น้ำหนักเป้า');
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, o); SS = null; tab = 'today'; });
   document.getElementById('app').scrollTop = 0;

@@ -234,8 +234,18 @@ def acts(api, start, end):
             e = s + timedelta(seconds=float(a.get("duration") or 0))
         except (KeyError, ValueError, TypeError):
             continue
-        out.append({"start": s.strftime("%Y-%m-%dT%H:%M:%SZ"), "end": e.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "type": ((a.get("activityType") or {}).get("typeKey") or "").replace("_", " ")})
+        item = {
+            "start": s.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end": e.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "type": ((a.get("activityType") or {}).get("typeKey") or "").replace("_", " "),
+        }
+        hr = num(a.get("averageHR"))
+        if hr is not None and hr > 0:
+            item["avg_hr"] = hr
+        dist = num(a.get("distance"))
+        if dist is not None and dist > 0:
+            item["dist_m"] = dist
+        out.append(item)
     return out
 
 

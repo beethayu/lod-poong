@@ -22,7 +22,7 @@ const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 // ค่าเริ่มต้น (จากเครื่องชั่ง Xiaomi 18 ต.ค. 2569)
 const DEFAULT_SET_ = {
   sex: 'male', height: 177, age: '', activity: 1.375, goal_weight: 100, rate: 2, water_goal: 2500,
-  step_goal: 8000, macro_auto: true, kcal: '', protein: '', carb: '', fat: '',
+  step_goal: 8000, ex_eatback: 0.5, macro_auto: true, kcal: '', protein: '', carb: '', fat: '',
   focus: 'ลดไขมันหน้าท้อง · อาหารไทย/ร้านสะดวกซื้อ · โปรตีนพอเก็บกล้าม · ท่าไม่กระแทกเข่า'
 };
 const FIRST_WEIGHT_ = { date: '2026-10-18', weight: 108.0, fat_pct: 32.3, muscle: 69.1 };
@@ -163,6 +163,13 @@ function isoDate_(s) {
   throw new Error('วันที่ไม่ถูกต้อง: ' + s);
 }
 function isTrue_(x) { return x === true || String(x).toUpperCase() === 'TRUE' || x === 1 || x === '1'; }
+// สัดส่วนคืนแคลออกกำลัง+ก้าวเกินฐาน (ค่าเริ่มต้น 0.5 = 50% · เลือกได้ 0.5 / 0.25 / 0)
+function exEatback_(s) {
+  const v = s && s.ex_eatback;
+  if (v === '' || v == null) return 0.5;
+  const n = Number(v);
+  return isFinite(n) && n >= 0 && n <= 1 ? n : 0.5;
+}
 var inLock_ = false;
 function withLock_(f) {
   if (inLock_) return f();

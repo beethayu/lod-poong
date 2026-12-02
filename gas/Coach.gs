@@ -76,9 +76,53 @@ function quoteLines_(q) {
   return out;
 }
 
+// แปลง HH:mm ↔ นาที + สถิติการนอน 5–14 คืน (กันบั๊กข้ามเที่ยงคืน — ตรงกับ sleepStats ในหน้าเว็บ)
+function hmToMin_(t) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '').trim());
+  if (!m) return null;
+  const h = Number(m[1]), mn = Number(m[2]);
+  return h >= 0 && h < 24 && mn >= 0 && mn < 60 ? h * 60 + mn : null;
+}
+function minToHm_(m) {
+  const x = ((Math.round(m) % 1440) + 1440) % 1440;
+  return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
+}
+function sleepStats_(daily, today, trainedToday) {
+  let short5 = 0, n5 = 0, short7 = 0, n7 = 0, debtMin = 0;
+  const beds = [], wakes = [];
+  for (let i = 0; i < 14; i++) {
+    const x = daily[addDays_(today, -i)];
+    if (!x) continue;
+    const sl = num_(x.sleep_min);
+    if (!(sl > 0)) continue;
+    if (i < 5) { n5++; if (sl < 360) short5++; }
+    if (i < 7) { n7++; if (sl < 360) short7++; debtMin += Math.max(0, 420 - sl); }
+    const bf = hmToMin_(x.sleep_from), bt = hmToMin_(x.sleep_to);
+    if (bf != null) beds.push((bf - 1080 + 1440) % 1440);          // เลื่อนแกนเป็นนาทีหลัง 18:00 (22:00=240, 00:30=390)
+    if (bt != null) wakes.push(bt >= 1080 ? bt - 1440 : bt);       // เลื่อนแกนเป็นนาทีหลัง 00:00 (กันข้ามวันเพี้ยนช่วง >18:00/<02:00)
+  }
+  let bedAvg = '', bedSd = 0, wakeAvg = '', wakeAvgMin = null, recBed = '';
+  if (beds.length >= 3) {
+    const avg = beds.reduce((a, b) => a + b, 0) / beds.length;
+    const sd = Math.sqrt(beds.reduce((a, b) => a + (b - avg) * (b - avg), 0) / beds.length);
+    bedAvg = minToHm_(avg + 1080);
+    bedSd = Math.round(sd);
+  }
+  if (wakes.length >= 3) {
+    wakeAvgMin = wakes.reduce((a, b) => a + b, 0) / wakes.length;
+    wakeAvg = minToHm_(wakeAvgMin);
+    let need = 420 + Math.min(90, Math.round(debtMin * 0.25)) + (trainedToday ? 30 : 0);
+    need = Math.max(420, Math.min(540, Math.round(need / 10) * 10));
+    recBed = minToHm_(wakeAvgMin - need);
+  }
+  return { short5: short5, n5: n5, short7: short7, n7: n7, debtMin: Math.round(debtMin), debtHr: Math.round(debtMin / 6) / 10,
+    bedAvg: bedAvg, bedSd: bedSd, wakeAvg: wakeAvg, recBed: recBed, isDebt: short5 >= 3 };
+}
+
 // สรุปข้อมูลจริงให้ AI เห็น (quote = คำคมวันนี้จากการ์ด ไม่ส่งก็ได้)
 function coachContext_(s, log, today, quote) {
   const tg = calcTarget_(s, log);
+  const eb = exEatback_(s);
   const day = d => log.filter(l => l.date === d);
   const tot = list => {
     const t = { kcal: 0, protein: 0, carb: 0, fat: 0, ex: 0, water: 0 };
@@ -92,18 +136,20 @@ function coachContext_(s, log, today, quote) {
   const td = day(today), tt = tot(td);
   const daily = {};
   if (ss_().getSheetByName(SH_.DAILY.name)) rows_(SH_.DAILY).forEach(r => daily[r.date] = r);
+  const sets = rows_(SH_.SETS).filter(x => String(x.date) >= addDays_(today, -14));
   const stepK = d => daily[d] && daily[d].steps !== '' ? stepKcal_(daily[d].steps, tg.weight, day(d)) : 0;
   tt.ex += stepK(today);
-  const left = Math.round(tg.kcal - tt.kcal + tt.ex / 2);
+  const left = Math.round(tg.kcal - tt.kcal + tt.ex * eb);
+  const ebTxt = eb === 0.5 ? 'บวกคืนครึ่งเดียว (50%)' : eb === 0 ? 'ไม่บวกคืน (0%)' : 'บวกคืน ' + Math.round(eb * 100) + '%';
   const lines = [];
   lines.push(`โปรไฟล์: ${s.sex === 'female' ? 'หญิง' : 'ชาย'} สูง ${s.height || '?'} ซม.${ageOf_(s) ? ' อายุ ' + ageOf_(s) : ''} · น้ำหนักล่าสุด ${tg.weight} กก.${tg.fat_pct ? ' ไขมัน ' + tg.fat_pct + '%' : ''} · เป้า ${s.goal_weight} กก. ลด ${s.rate} กก./เดือน`);
   lines.push(`เป้าต่อวัน: ${tg.kcal} แคล · โปรตีน ${tg.protein} ก. คาร์บ ${tg.carb} ก. ไขมัน ${tg.fat} ก. · BMR ${tg.bmr} TDEE ${tg.tdee} · น้ำ ${s.water_goal} มล.`);
-  lines.push(`กติกา: แคลอรี่ออกกำลังบวกคืนครึ่งเดียว · ก้าวเดินนับเฉพาะส่วนที่เกิน ${STEP_BASE_} ก้าว (ก้าวปกติรวมในเป้าแล้ว) แล้วบวกคืนครึ่งเดียวเหมือนกัน · ตัวเลข "ออกกำลัง" ด้านล่างรวมแคลจากก้าวแล้ว · เป้าก้าว ${s.step_goal || 8000}/วัน`);
+  lines.push(`กติกา: แคลอรี่ออกกำลัง${ebTxt} · ก้าวเดินนับเฉพาะส่วนที่เกิน ${STEP_BASE_} ก้าว (ก้าวปกติรวมในเป้าแล้ว) แล้ว${ebTxt}เหมือนกัน · ตัวเลข "ออกกำลัง" ด้านล่างรวมแคลจากก้าวแล้ว · เป้าก้าว ${s.step_goal || 8000}/วัน`);
   lines.push(`วันนี้กินแล้ว ${Math.round(tt.kcal)} แคล (โปรตีน ${Math.round(tt.protein)} คาร์บ ${Math.round(tt.carb)} ไขมัน ${Math.round(tt.fat)}) · ออกกำลัง ${Math.round(tt.ex)} แคล · น้ำ ${tt.water} มล. · เหลือกินได้ ${left} แคล โปรตีนขาดอีก ${Math.max(0, Math.round(tg.protein - tt.protein))} ก.`);
   lines.push('รายการวันนี้:');
   td.forEach(l => {
     if (l.kind === 'food') lines.push(`- [${MEAL_TH_[l.meal] || l.meal} ${l.time}] ${l.name}${partsOf_(l).length ? ' (' + partsOf_(l).map(p => p.n + (p.q ? ' ' + p.q : '')).join(', ') + ')' : ''} ${l.qty || ''} ${l.kcal} แคล P${l.protein} C${l.carb} F${l.fat}`);
-    else if (l.kind === 'exercise') lines.push(`- [ออกกำลัง ${l.time}] ${l.name} ${l.minutes} นาที ${l.kcal} แคล`);
+    else if (l.kind === 'exercise') lines.push(`- [ออกกำลัง ${l.time}] ${l.name} ${l.minutes} นาที ${l.kcal} แคล${l.note && /HR เฉลี่ย|กม\./.test(String(l.note)) ? ' (' + l.note + ')' : ''}`);
     else if (l.kind === 'weight') lines.push(`- [น้ำหนัก] ${l.weight} กก.${l.fat_pct ? ' ไขมัน ' + l.fat_pct + '%' : ''}`);
   });
   if (!td.length) lines.push('- (ยังไม่มี)');
@@ -112,7 +158,10 @@ function coachContext_(s, log, today, quote) {
     const d = addDays_(today, -i), x = daily[d]; if (!x) continue;
     const p = [];
     if (x.steps !== '') p.push(`ก้าว ${x.steps}${i === 0 && x.steps_at ? ' (ถึง ' + x.steps_at + ' ยังไม่จบวัน)' : ''}`);
-    if (x.sleep_min !== '' && num_(x.sleep_min) > 0) p.push(`นอน ${(num_(x.sleep_min) / 60).toFixed(1)} ชม. (${x.sleep_from}–${x.sleep_to})${x.sleep_score ? ' คะแนน ' + x.sleep_score : ''}`);
+    if (x.sleep_min !== '' && num_(x.sleep_min) > 0) {
+      const sr = x.sleep_from && x.sleep_to ? ` (${x.sleep_from}–${x.sleep_to})` : x.sleep_from ? ` (เข้านอน ${x.sleep_from})` : x.sleep_to ? ` (ตื่น ${x.sleep_to})` : '';
+      p.push(`นอน ${(num_(x.sleep_min) / 60).toFixed(1)} ชม.${sr}${x.sleep_score ? ' คะแนน ' + x.sleep_score : ''}`);
+    }
     const g = [];
     if (x.rhr) g.push('ชีพจรพัก ' + x.rhr);
     if (x.hrv) g.push('HRV ' + x.hrv + (x.hrv_week ? ' (เฉลี่ย 7 วัน ' + x.hrv_week + ')' : '') + (x.hrv_status ? ' ' + x.hrv_status : ''));
@@ -124,23 +173,74 @@ function coachContext_(s, log, today, quote) {
     if (p.length) dl.push(`- ${d}: ${p.join(' · ')}`);
   }
   if (dl.length) { lines.push('ก้าวเดิน / การนอน / ร่างกาย (จากนาฬิกา Garmin, นอนและ HRV = คืนก่อนวันนั้น · Body Battery 0–100 · ความเครียด 0–100 ยิ่งต่ำยิ่งดี):'); dl.forEach(x => lines.push(x)); }
+  // หนี้การนอน 7 วัน + ความสม่ำเสมอเวลาเข้านอน + เวลาเข้านอนแนะนำคืนนี้ + พฤติกรรมรบกวนการนอน
+  const trainedToday = sets.some(x => String(x.date) === today) || td.some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name));
+  const ss = sleepStats_(daily, today, trainedToday);
+  if (ss.n7 > 0 || ss.bedAvg) {
+    lines.push(`สรุปการนอน 7 คืนล่าสุด: นอนไม่ถึง 6 ชม. ${ss.short7}/${ss.n7} คืน (5 คืนล่าสุด ${ss.short5}/${ss.n5}) · หนี้การนอนสะสม ${ss.debtHr} ชม.` +
+      (ss.bedAvg ? ` · เข้านอนเฉลี่ย ${ss.bedAvg} (±${ss.bedSd} น.)${ss.bedSd > 60 ? ' [เวลาเข้านอนแกว่ง >60 น.]' : ''}` : '') +
+      (ss.recBed ? ` · แนะนำเข้านอนคืนนี้ ${ss.recBed}` : ''));
+  }
+  if (ss.isDebt) {
+    lines.push(`⚠️ โหมดฟื้นตัว (อดนอนสะสม ${ss.short5} ใน 5 คืน · หนี้ ${ss.debtHr} ชม.): ห้ามแนะนำตัดแคลเพิ่ม ให้กินถึงเป้าและดันโปรตีนให้ถึงเพื่อรักษากล้ามเนื้อ · แนะฝึกเวทเบาลง (−1 เซ็ต) และชมเมื่อเข้านอนเร็วขึ้น`);
+  }
+  // วิเคราะห์พฤติกรรมจาก Log 7 วันล่าสุดที่อาจรบกวนการนอน: มื้อดึก <3 ชม. ก่อนเข้านอน / คาเฟอีนหลัง 14:00 / ออกกำลังหนัก ≥20:00
+  const CAFF_RE_ = /กาแฟ|อเมริกาโน|ลาเต้|คาปู|เอสเปรสโซ|มอคค่า|เอสเย็น|ชาเย็น|ชาเขียว|ชาไทย|ชานม|มัทฉะ|matcha|coffee|latte|espresso|\btea\b|ชูกำลัง|M-?150|กระทิงแดง|เรดบูล|red\s*bull|ลิโพ|โค้ก|เป๊ปซี่|โคล่า|cola/i;
+  const NO_CAFF_RE_ = /ไม่มีคาเฟอีน|decaf|ชาสมุนไพร|คาโมมาย/i;
+  const slBeh = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays_(today, -i), prev = addDays_(d, -1), x = daily[d] || {};
+    const sl = num_(x.sleep_min), shortTag = sl > 0 && sl < 360 ? ' [คืนนี้นอนสั้น ' + (sl / 60).toFixed(1) + ' ชม.]' : '';
+    const bf = hmToMin_(x.sleep_from);
+    const hits = [];
+    if (bf != null) {
+      const bedAx = (bf - 1080 + 1440) % 1440;
+      let latestAx = -1, latestTxt = '';
+      day(prev).filter(l => l.kind === 'food').forEach(l => {
+        const tm = hmToMin_(l.time); if (tm == null || tm < 1080) return;
+        const ax = (tm - 1080 + 1440) % 1440;
+        if (ax > latestAx) { latestAx = ax; latestTxt = l.time + ' ' + l.name; }
+      });
+      day(d).filter(l => l.kind === 'food').forEach(l => {
+        const tm = hmToMin_(l.time); if (tm == null || tm >= 300) return;
+        const ax = (tm - 1080 + 1440) % 1440;
+        if (ax > latestAx) { latestAx = ax; latestTxt = l.time + ' ' + l.name; }
+      });
+      if (latestAx >= 0 && bedAx - latestAx >= 0 && bedAx - latestAx < 180) {
+        hits.push(`มื้อสุดท้ายห่างเข้านอน <3 ชม. (${latestTxt} → นอน ${x.sleep_from})`);
+      }
+    }
+    const caff = day(prev).filter(l => l.kind === 'food' && (hmToMin_(l.time) || 0) >= 840 && CAFF_RE_.test(String(l.name || '')) && !NO_CAFF_RE_.test(String(l.name || '')));
+    if (caff.length) hits.push('คาเฟอีนหลัง 14:00 (' + caff.map(l => l.time + ' ' + l.name).slice(0, 2).join(', ') + ')');
+    const lateEx = day(prev).filter(l => l.kind === 'exercise' && (hmToMin_(l.time) || 0) >= 1200 && (num_(l.minutes) >= 20 || num_(l.kcal) >= 150 || /วิ่ง|HIIT|เวท|weight|strength|ปั่น|ว่าย|ฟุตบอล|แบด/i.test(String(l.name || ''))));
+    if (lateEx.length) hits.push('ออกกำลังหนักช่วงค่ำ (' + lateEx.map(l => l.time + ' ' + l.name).slice(0, 2).join(', ') + ')');
+    if (hits.length) slBeh.push(`- ก่อนคืน ${d}${shortTag}: ${hits.join(' · ')}`);
+  }
+  if (slBeh.length) {
+    lines.push('พฤติกรรมที่อาจรบกวนการนอน (7 วันล่าสุด — ใช้เชื่อมโยงกับคืนที่นอนสั้นได้):');
+    slBeh.forEach(b => lines.push(b));
+  }
   // เตือนจากข้อมูลร่างกาย (ตรงกับ hungerCard / rhrAlert ในหน้าเว็บ)
   const tx = daily[today] || {};
   if (num_(tx.sleep_min) > 0 && num_(tx.sleep_min) < 360) lines.push('⚠️ เมื่อคืนนอนไม่ถึง 6 ชม. → วันนี้มักหิวง่าย (Al Khatib 2017: นอนน้อยกินเพิ่ม ~385 แคล/วัน) ถ้าถามเรื่องกิน แนะนำแบบอิ่มนาน โปรตีนสูง ไม่ดุ');
   const yx = daily[addDays_(today, -1)] || {};
   if (num_(yx.sleep_min) > 0 && num_(yx.sleep_min) < 360) {
     const yt = tot(day(addDays_(today, -1)));
-    if (day(addDays_(today, -1)).filter(l => l.kind === 'food').length >= 2 && yt.kcal > tg.kcal * 0.5 && yt.kcal <= tg.kcal + (yt.ex + stepK(addDays_(today, -1))) / 2 + 100)
+    if (day(addDays_(today, -1)).filter(l => l.kind === 'food').length >= 2 && yt.kcal > tg.kcal * 0.5 && yt.kcal <= tg.kcal + (yt.ex + stepK(addDays_(today, -1))) * eb + 100)
       lines.push('⭐ เมื่อวานนอนไม่ถึง 6 ชม. แต่ยังคุมอาหารอยู่ในเป้า (วันที่ยาก) → ชมเรื่องนี้สั้น ๆ ได้');
   }
   const rr = [2, 1, 0].map(i => num_((daily[addDays_(today, -i)] || {}).rhr));
   // ค่าปกตินับเฉพาะวันที่มีข้อมูลนอน (ตรงกับ rhrSl ในหน้าเว็บ) — วันไม่ใส่นอน Garmin คิดชีพจรพักสูงเพี้ยน
   const rb = []; for (let i = 3; i <= 16; i++) { const dx = daily[addDays_(today, -i)] || {}, v = num_(dx.rhr); if (v && num_(dx.sleep_min) > 0) rb.push(v); }
   if (rb.length < 4 && num_(tx.rhr) > 0) lines.push(`ℹ️ ค่าปกติชีพจรพักยังเก็บไม่ครบ (มีวันที่ใส่นอน ${rb.length}/4 วัน) → ห้ามเทียบชีพจรพักกับ "ปกติ" หรือสรุปว่าสูง/ต่ำกว่าปกติ · ชีพจรพักช่วงที่ไม่ได้ใส่นาฬิกานอนมักสูงกว่าจริง ตัวเลขที่ลดลงหลังเริ่มใส่นอนไม่ได้แปลว่าร่างกายดีขึ้น`);
+  let rhr3Up = false;
   if (rb.length >= 4 && rr.every(v => v > 0)) {
     rb.sort((a, b) => a - b);   // มัธยฐาน (ตรงกับ rhrMedian ในหน้าเว็บ)
     const base = rb.length % 2 ? rb[rb.length >> 1] : (rb[(rb.length >> 1) - 1] + rb[rb.length >> 1]) / 2;
-    if (rr.every(v => v - base >= 5)) lines.push(`⚠️ ชีพจรพักสูงกว่าปกติ 3 วันติด (${rr.join(', ')} · ปกติ ${Math.round(base)}) อาจล้าสะสมหรือกำลังจะป่วย → แนะนำพัก/เดินเบา ไม่ฝึกหนัก ถ้ามีไข้ เจ็บคอ ให้พบแพทย์`);
+    if (rr.every(v => v - base >= 5)) {
+      rhr3Up = true;
+      lines.push(`⚠️ ชีพจรพักสูงกว่าปกติ 3 วันติด (${rr.join(', ')} · ปกติ ${Math.round(base)}) อาจล้าสะสมหรือกำลังจะป่วย → แนะนำพัก/เดินเบา ไม่ฝึกหนัก ถ้ามีไข้ เจ็บคอ ให้พบแพทย์`);
+    }
   }
   lines.push('14 วันก่อนหน้า (วันที่: กิน/โปรตีน/ออกกำลัง แคล):');
   // วันที่จดอาหารน้อยมาก (มื้อเดียว หรือต่ำกว่าครึ่งเป้า) = จดไม่ครบ ไม่ใช่กินน้อย
@@ -161,7 +261,8 @@ function coachContext_(s, log, today, quote) {
   }
   const lowEat = maxRun >= 3 || low7 >= 4;
   if (lowEat) lines.push(`⚠️ ช่วง 7 วันล่าสุดกินต่ำกว่าขั้นต่ำปลอดภัย (${floor} แคล) ${maxRun >= 3 ? maxRun + ' วันติดกัน' : low7 + ' ใน 7 วัน'} (เฉพาะวันที่จดครบ) → ห้ามชมว่ากินน้อย เสี่ยงร่างกายประหยัดพลังงาน/ล้า แนะนำกินให้ถึงเป้า โดยเฉพาะโปรตีน`);
-  // สัญญาณ NEAT ตก: ก้าวเฉลี่ย 3 วันล่าสุด (ไม่นับวันนี้) ต่ำกว่ามัธยฐาน 14 วันก่อนหน้า ≥25% (ฐาน ≥7 วัน) ร่วมกับกินน้อยต่อเนื่อง หรือ BB ตอนตื่นต่ำ/ความเครียดสูง
+  // สัญญาณ NEAT ตก: ก้าวเฉลี่ย 3 วันล่าสุด (ไม่นับวันนี้) ต่ำกว่ามัธยฐาน 14 วันก่อนหน้า ≥25% (ฐาน ≥7 วัน) ร่วมกับกินน้อยต่อเนื่อง หรือ BB ตอนตื่นต่ำ/ความเครียดสูง/อดนอนสะสม
+  const bbW = num_(tx.bb_wake) || num_(tx.bb_high), bbLow = bbW > 0 && bbW < 50;
   const stepOf = d => { const x = daily[d]; return x && x.steps !== '' && x.steps != null && num_(x.steps) > 0 ? num_(x.steps) : 0; };
   const recSteps = [], baseSteps = [];
   for (let i = 1; i <= 3; i++) { const v = stepOf(addDays_(today, -i)); if (v > 0) recSteps.push(v); }
@@ -171,15 +272,48 @@ function coachContext_(s, log, today, quote) {
     const mid = baseSteps.length >> 1, medSteps = baseSteps.length % 2 ? baseSteps[mid] : (baseSteps[mid - 1] + baseSteps[mid]) / 2;
     const avgSteps = recSteps.reduce((a, b) => a + b, 0) / recSteps.length;
     if (medSteps > 0 && (medSteps - avgSteps) / medSteps >= 0.25) {
-      const bbW = num_(tx.bb_wake) || num_(tx.bb_high), bbLow = bbW > 0 && bbW < 50;
       const stHi = num_(tx.stress) > 50 || num_(yx.stress) > 50;
-      if (lowEat || bbLow || stHi) {
+      if (lowEat || bbLow || stHi || ss.isDebt) {
         const sigs = [];
         if (lowEat) sigs.push('กินต่ำกว่าขั้นต่ำต่อเนื่อง');
+        if (ss.isDebt) sigs.push('อดนอนสะสม (' + ss.short5 + ' ใน 5 คืน)');
         if (bbLow) sigs.push('Body Battery ตอนตื่นต่ำ (' + bbW + ')');
         if (stHi) sigs.push('ความเครียดสูง (' + (num_(tx.stress) > 50 ? num_(tx.stress) : num_(yx.stress)) + ')');
-        lines.push(`⚠️ สัญญาณ NEAT ตก: ก้าว 3 วันล่าสุดเฉลี่ย ${Math.round(avgSteps)} · ปกติ ${Math.round(medSteps)} (−${Math.round((1 - avgSteps / medSteps) * 100)}%) ร่วมกับ${sigs.join(' และ ')} → ร่างกายอาจกำลังลดการขยับตัวเพื่อประหยัดพลังงาน แนะนำกินให้ถึงเป้า พักฟื้น ไม่ตัดแคลเพิ่ม`);
+        lines.push(`⚠️ สัญญาณ NEAT ตก: ก้าว 3 วันล่าสุดเฉลี่ย ${Math.round(avgSteps)} · ปกติ ${Math.round(medSteps)} (−${Math.round((1 - avgSteps / medSteps) * 100)}%) ร่วมกับ${sigs.join(' และ ')} → ร่างกายอาจกำลังลดการขยับตัวเพื่อประหยัดพลังงาน${ss.isDebt ? ' (อธิบายให้ผู้ใช้เข้าใจว่าก้าวตกมาจากอดนอนสะสม ไม่ใช่ขี้เกียจ)' : ''} แนะนำกินให้ถึงเป้า พักฟื้น ไม่ตัดแคลเพิ่ม`);
       }
+    }
+  }
+  // นาทีขยับสัปดาห์นี้ (จ.–วันนี้, ตรงกับ moveWeek ในหน้าเว็บ) + จำนวนวันฝึกเวทสัปดาห์นี้
+  {
+    const dow = new Date(today + 'T12:00:00+07:00').getDay();
+    const mon = addDays_(today, -((dow + 6) % 7));
+    let wkMin = 0, wkStr = 0, fut = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays_(mon, i);
+      if (d > today) { fut++; continue; }
+      const dLogs = day(d);
+      const exMin = dLogs.filter(l => l.kind === 'exercise').reduce((a, l) => a + num_(l.minutes), 0);
+      wkMin += Math.max(num_((daily[d] || {}).int_min), exMin);
+      if (sets.some(x => String(x.date) === d) || dLogs.some(l => l.kind === 'exercise' && /เวท|weight|strength|บอดี้เวท/i.test(String(l.name || '')))) wkStr++;
+    }
+    const mvGoal = num_(s.move_goal) || 250;
+    lines.push(`ขยับสัปดาห์นี้ (จ.–วันนี้): ${Math.round(wkMin)} / ${mvGoal} นาที (เหลือ ${fut + 1} วัน รวมวันนี้) · ฝึกเวทสัปดาห์นี้ ${wkStr} วัน`);
+  }
+  // ชวนเดินหลังมื้ออาหาร 10–15 นาที วันที่ก้าวยังเหลือเยอะหรือเพิ่งกินมื้อใหญ่/คาร์บสูง
+  {
+    const stGoal = num_(s.step_goal) || 8000, stNow = num_(tx.steps), stLeft = stGoal - stNow;
+    const mealMap = {};
+    td.filter(l => l.kind === 'food').forEach(l => {
+      const k = l.meal || l.time || 'm';
+      if (!mealMap[k]) mealMap[k] = { kcal: 0, carb: 0 };
+      mealMap[k].kcal += num_(l.kcal); mealMap[k].carb += num_(l.carb);
+    });
+    const bigMeal = Object.keys(mealMap).some(k => mealMap[k].kcal >= 600 || mealMap[k].carb >= 60);
+    if (stLeft >= 2000 || bigMeal) {
+      const why = [];
+      if (stLeft >= 2000) why.push('ยังเหลือก้าวอีก ' + Math.round(stLeft) + ' ก้าว');
+      if (bigMeal) why.push('วันนี้มีมื้อใหญ่/คาร์บสูง');
+      lines.push(`💡 ชวนเดินหลังมื้ออาหาร: ${why.join(' และ ')} → แนะนำเดิน 10–15 นาทีหลังมื้ออาหาร (ช่วยลดน้ำตาลหลังมื้อและเก็บก้าว/นาทีขยับได้คุ้มสุด)`);
     }
   }
   // IF อดอาหาร
@@ -206,10 +340,26 @@ function coachContext_(s, log, today, quote) {
   const plan = s.plan && s.plan.days ? s.plan : null;
   lines.push('อุปกรณ์: ' + ((s.equip || []).map(k => eq[k] || k).join(', ') || 'ยังไม่ได้ตั้ง') + (s.db_kg && s.db_kg.length ? ' · ดัมเบล' + (s.db_adj && s.db_adj.mode === 'adj' ? 'ปรับน้ำหนัก ' + s.db_adj.min + '–' + s.db_adj.max + ' กก. ปรับทีละ ' + s.db_adj.step + ' กก. · ' : ' ') + s.db_kg.join('/') + ' กก.' : '') + (s.sand_kg ? ' · แซนด์แบ็ก ' + s.sand_kg + ' กก.' : ''));
   if (plan) plan.days.forEach((d, i) => lines.push(`แผนวัน ${i + 1} "${d.name}": ` + (d.items || []).map(x => `${x.name} ${x.sets}×${x.lo}-${x.hi}${x.kg ? ' @' + x.kg + 'กก.' : ''}`).join(', ')));
-  const sets = rows_(SH_.SETS).filter(x => String(x.date) >= addDays_(today, -14));
   const ses = {};
-  sets.forEach(x => { (ses[x.session_id] = ses[x.session_id] || { date: x.date, ex: {} }).ex[x.ex_name] = (ses[x.session_id].ex[x.ex_name] || []).concat([x.reps + (num_(x.kg) ? '@' + x.kg : '')]); });
-  Object.keys(ses).forEach(k => lines.push(`ฝึก ${ses[k].date}: ` + Object.keys(ses[k].ex).map(n => n + ' ' + ses[k].ex[n].join('/')).join(', ')));
+  sets.forEach(x => {
+    const o = ses[x.session_id] = ses[x.session_id] || { date: x.date, ex: {}, hard: {} };
+    o.ex[x.ex_name] = (o.ex[x.ex_name] || []).concat([x.reps + (num_(x.kg) ? '@' + x.kg : '')]);
+    if (x.feel === 'hard') o.hard[x.ex_name] = 1;
+  });
+  let hardSes = 0, hardEx = 0;
+  Object.keys(ses).forEach(k => {
+    const hNames = Object.keys(ses[k].hard);
+    if (hNames.length) { hardSes++; hardEx += hNames.length; }
+    lines.push(`ฝึก ${ses[k].date}: ` + Object.keys(ses[k].ex).map(n => n + ' ' + ses[k].ex[n].join('/')).join(', ') + (hNames.length ? ' [รู้สึกยาก: ' + hNames.join(', ') + ']' : ''));
+  });
+  // สัญญาณ Reactive Deload: กด "ยาก" ติดกันหลายท่า/หลายวัน ร่วมกับอดนอนสะสมหรือ Body Battery ต่ำ/ชีพจรพักสูง
+  if ((hardSes >= 2 || hardEx >= 3) && (ss.isDebt || bbLow || rhr3Up)) {
+    const dlWhy = [];
+    if (ss.isDebt) dlWhy.push('อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน');
+    if (bbLow) dlWhy.push('Body Battery ตอนตื่นต่ำ (' + bbW + ')');
+    if (rhr3Up) dlWhy.push('ชีพจรพักสูง 3 วันติด');
+    lines.push(`⚠️ สัญญาณ Reactive Deload: กด "ยาก" ในการฝึกเวท ${hardEx} ท่า (${hardSes} ครั้งใน 14 วัน) ร่วมกับ${dlWhy.join(' และ ')} → เสนอสัปดาห์ฝึกเบาลง (คงจำนวนวันฝึกเดิม แต่ลดจำนวนเซ็ตลง 30–40% เพื่อให้ฟื้นตัว)`);
+  }
   return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
 }
 
@@ -262,6 +412,7 @@ function coachSend(text, images, mime, quote) {
 เน้นของผู้ใช้: ${s.focus || '-'}
 สไตล์: ตรง สั้น มีเหตุผล ไม่ดุ ไม่อวยเกิน ไม่ใช้อีโมจิเยอะ · ไม่วินิจฉัยโรค ถ้าเจ็บ/ปวดผิดปกติ → แนะหยุดท่านั้นและไปหาหมอ
 หลักโภชนาการ: ห้ามชมเมื่อผู้ใช้กินต่ำกว่าขั้นต่ำปลอดภัยหรือกินน้อยผิดปกติ ให้ย้ำหลักขาดดุลพอดีที่ทำได้ยาว + เวทเทรนนิ่งรักษากล้ามเนื้อ · ไม่แนะนำสูตรคาร์บสูงตายตัว (จัดตามเป้าโปรตีนและแคลของแต่ละคน)
+หลักการนอน (Garmin Instinct 1): ห้ามตีความหลับลึก (Deep) หรือ REM รายคืนของ Instinct 1 เกินจริง (เซนเซอร์รุ่นนี้แยกช่วงหลับไม่แม่น) ให้ดูแนวโน้มชั่วโมงนอนรวม หนี้การนอนสะสม และความสม่ำเสมอของเวลาเข้านอน-ตื่นเป็นหลัก
 
 == ข้อมูลจริง ==
 ${ctx.text}

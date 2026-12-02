@@ -42,13 +42,17 @@ function importGarmin(p) {
       nd++;
     });
     // ออกกำลังจากนาฬิกา → ใช้ทางเดียวกับ Apple Health (รหัส H+เวลาเริ่ม จึงไม่ลงซ้ำกับที่ทางลัดส่งมา)
-    const lines = (p.acts || []).filter(a => a && a.start && a.end).map(a => 'o ' + a.start + ' ' + a.end + ' ' + (a.type || ''));
-    const no = lines.length ? importWorkouts_(lines) : { added: 0 };
+    // ส่ง avg_hr / dist_m แนบไปด้วย (เฉพาะคาร์ดิโอ/เดิน/วิ่ง importWorkouts_ จะใส่ใน note)
+    const acts = (p.acts || []).filter(a => a && a.start && a.end).map(a => ({
+      line: 'o ' + a.start + ' ' + a.end + ' ' + (a.type || ''),
+      avg_hr: a.avg_hr, dist_m: a.dist_m
+    }));
+    const no = acts.length ? importWorkouts_(acts) : { added: 0 };
     try {
-      upsert_(SH_.SET, { key: 'gm_last', value: JSON.stringify({ at: at, days: nd, acts: lines.length, added: no.added,
+      upsert_(SH_.SET, { key: 'gm_last', value: JSON.stringify({ at: at, days: nd, acts: acts.length, added: no.added,
         fields: (p.days || []).length ? Object.keys(p.days[p.days.length - 1]).filter(k => GM_FIELDS_.indexOf(k) >= 0) : [] }) });
     } catch (e) {}
-    return { ok: true, days: nd, acts: lines.length, added: no.added };
+    return { ok: true, days: nd, acts: acts.length, added: no.added };
   });
 }
 
