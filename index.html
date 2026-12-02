@@ -161,6 +161,21 @@
     .sugg .chip { height: auto; min-height: 36px; padding: 5px 12px; white-space: normal; text-align: left; }
     .sugg .chip small { color: var(--muted); margin-left: 4px; }
 .aibox { margin-top: 10px; }
+    /* แก้รายการย่อย (parts) ในหน้าแก้อาหาร */
+    .pitem { padding: 12px 14px; border-top: 1px solid var(--line); }
+    .pitem:first-child { border-top: 0; }
+    .phead { display: flex; align-items: flex-start; gap: 8px; }
+    .pdel { width: 40px; height: 40px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 16px; font-weight: 700; flex: none; display: grid; place-items: center; }
+    .psrc { font-size: 12px; color: var(--faint); margin-top: 2px; line-height: 1.35; }
+    .pmac { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .pscale { display: flex; gap: 6px; margin-top: 8px; }
+    .pscale button { flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: #fff; font-size: 14px; font-weight: 600; color: var(--ink); }
+    .pscale button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .pinps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .pinps.one { grid-template-columns: 1fr; }
+    .pinp { display: flex; align-items: center; gap: 6px; background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; height: 44px; }
+    .pinp span { font-size: 13px; color: var(--muted); flex: none; }
+    .pinp input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; text-align: right; font-size: 16px; font-weight: 700; color: var(--ink); padding: 0; }
 
   .float { position: relative; margin: -42px 0 0; background: #fff; border-radius: 18px; box-shadow: 0 6px 22px rgba(20,54,48,.16); overflow: hidden; }
   .stat3c { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px; }
@@ -2152,7 +2167,135 @@ function openForm(kind, meal) {
 function editLog(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
   F = Object.assign({}, l, { back: tab === 'coach' ? 'coach' : tab });
+  initParts();
   go('add');
+}
+const PART_SCALES = [0.5, 0.75, 1, 1.5];
+const RICE_PART_RE = /^ข้าว(\s*(สวย|เหนียว|กล้อง|ไรซ์เบอ(ร์)?รี่|หอมมะลิ|ขาว|เจ้า))?(\s*(หุง)?สุก|\s*นึ่ง)?$/;
+function partGrams(s) {
+  const m = String(s || '').match(/(\d+(?:\.\d+)?)\s*ก\./);
+  return m ? Number(m[1]) : null;
+}
+function setPartGrams(s, g) {
+  return String(s || '').replace(/(\d+(?:\.\d+)?)\s*ก\./, r1(Math.max(0, g)) + ' ก.');
+}
+function initParts() {
+  if (!F) return;
+  const ps = F.kind === 'food' ? partsOf(F) : [];
+  if (ps.length >= 2) {
+    F._parts = ps.map(p => ({ n: String(p.n || '').trim(), q: String(p.q || '').trim(),
+      k: Math.max(0, Math.round(num(p.k))), p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: String(p.s || '').trim() }));
+    F._pbase = F._parts.map(p => { const g = partGrams(p.s); return { k: p.k, p: p.p, c: p.c, f: p.f, g: g > 0 ? g : null, s: p.s }; });
+    F._pscale = F._parts.map(() => 1);
+  } else {
+    delete F._parts; delete F._pbase; delete F._pscale;
+  }
+}
+function partMacroTxt(p) { return `โปรตีน ${r1(num(p.p))} · คาร์บ ${r1(num(p.c))} · ไขมัน ${r1(num(p.f))} ก.`; }
+function partsEditHtml() {
+  if (!F || F.kind !== 'food' || !F._parts || F._parts.length < 2) return '';
+  return `<div id="partsBox"><div class="flbl">รายการในจาน (แก้รายตัว)</div><div class="card">${F._parts.map((p, i) => {
+    const b = F._pbase[i] || {}, curG = partGrams(p.s), hasG = b.g != null;
+    return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}</div>
+        ${p.s ? `<div class="psrc" id="ps_${i}">${esc(p.s)}</div>` : ''}
+        <div class="pmac" id="pm_${i}">${partMacroTxt(p)}</div></div>
+      <button type="button" class="pdel" onclick="delPart(${i})" aria-label="ลบ ${esc(p.n)}">✕</button></div>
+      <div class="pscale" id="pq_${i}">${PART_SCALES.map(m => `<button type="button" class="${F._pscale[i] === m ? 'on' : ''}" onclick="scalePart(${i},${m})">${m}×</button>`).join('')}</div>
+      <div class="pinps${hasG ? '' : ' one'}">${hasG ? `<label class="pinp"><span>กรัม</span><input id="pg_${i}" type="text" inputmode="decimal" value="${curG != null ? curG : ''}" oninput="editPartGram(${i},this.value)"><span>ก.</span></label>` : ''}
+        <label class="pinp"><span>แคล</span><input id="pk_${i}" type="text" inputmode="decimal" value="${p.k}" oninput="editPartKcal(${i},this.value)"><span>แคล</span></label></div></div>`;
+  }).join('')}</div></div>`;
+}
+function updatePartUi(i, setGramInp, setKcalInp) {
+  const p = F._parts[i]; if (!p) return;
+  const ps = document.getElementById('ps_' + i); if (ps) ps.textContent = p.s;
+  const pm = document.getElementById('pm_' + i); if (pm) pm.textContent = partMacroTxt(p);
+  if (setGramInp) { const ge = document.getElementById('pg_' + i); if (ge) { const g = partGrams(p.s); ge.value = g != null ? g : ''; } }
+  if (setKcalInp) { const ke = document.getElementById('pk_' + i); if (ke) ke.value = p.k; }
+  const pq = document.getElementById('pq_' + i);
+  if (pq) pq.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('on', F._pscale[i] === PART_SCALES[idx]));
+}
+function scalePart(i, mult) {
+  if (!F || !F._parts || !F._parts[i] || !F._pbase || !F._pbase[i]) return;
+  const p = F._parts[i], b = F._pbase[i];
+  p.k = Math.max(0, Math.round(b.k * mult));
+  p.p = Math.max(0, r1(b.p * mult));
+  p.c = Math.max(0, r1(b.c * mult));
+  p.f = Math.max(0, r1(b.f * mult));
+  if (b.g != null) p.s = setPartGrams(b.s, b.g * mult);
+  F._pscale[i] = mult;
+  updatePartUi(i, true, true);
+  syncPartsTotals();
+}
+function editPartGram(i, val) {
+  if (!F || !F._parts || !F._parts[i] || !F._pbase || !F._pbase[i]) return;
+  const p = F._parts[i], b = F._pbase[i];
+  if (!(b.g > 0)) return;
+  const ng = Math.max(0, num(val)), ratio = ng / b.g;
+  p.k = Math.max(0, Math.round(b.k * ratio));
+  p.p = Math.max(0, r1(b.p * ratio));
+  p.c = Math.max(0, r1(b.c * ratio));
+  p.f = Math.max(0, r1(b.f * ratio));
+  p.s = setPartGrams(b.s, ng);
+  F._pscale[i] = null;
+  updatePartUi(i, false, true);
+  syncPartsTotals();
+}
+function editPartKcal(i, val) {
+  if (!F || !F._parts || !F._parts[i] || !F._pbase || !F._pbase[i]) return;
+  const p = F._parts[i], b = F._pbase[i];
+  const nk = Math.max(0, Math.round(num(val)));
+  p.k = nk;
+  if (b.k > 0) {
+    const ratio = nk / b.k;
+    p.p = Math.max(0, r1(b.p * ratio));
+    p.c = Math.max(0, r1(b.c * ratio));
+    p.f = Math.max(0, r1(b.f * ratio));
+    if (b.g != null) p.s = setPartGrams(b.s, b.g * ratio);
+  }
+  F._pscale[i] = null;
+  updatePartUi(i, b.k > 0 && b.g != null, false);
+  syncPartsTotals();
+}
+function syncPartsTotals() {
+  if (!F || !F._parts || !F._parts.length) return;
+  setField('kcal', Math.round(F._parts.reduce((a, p) => a + num(p.k), 0)));
+  setField('protein', r1(F._parts.reduce((a, p) => a + num(p.p), 0)));
+  setField('carb', r1(F._parts.reduce((a, p) => a + num(p.c), 0)));
+  setField('fat', r1(F._parts.reduce((a, p) => a + num(p.f), 0)));
+  const qEl = document.getElementById('f_qty'), curQ = qEl ? qEl.value : String(F.qty || '');
+  if (/กับ\s*\d+\s*อย่าง/.test(curQ)) {
+    const nonRice = F._parts.filter(p => !RICE_PART_RE.test(String(p.n || '').trim())).length;
+    let nq = curQ.replace(/กับ\s*\d+\s*อย่าง/, 'กับ ' + (nonRice || F._parts.length) + ' อย่าง');
+    if (nonRice === F._parts.length) nq = nq.replace(/^ข้าว\s*[^·]+·\s*/, '');
+    setField('qty', nq);
+  }
+  const nEl = document.getElementById('f_note'), curN = nEl ? nEl.value : String(F.note || '');
+  if (/รวม\s*\d+\s*รายการ/.test(curN)) setField('note', curN.replace(/รวม\s*\d+\s*รายการ/, 'รวม ' + F._parts.length + ' รายการ'));
+  F.parts = F._parts.length >= 2 ? JSON.stringify(F._parts) : '';
+}
+function delPart(i) {
+  if (!F || !F._parts || !F._parts[i]) return;
+  readForm();
+  const sc = document.getElementById('app').scrollTop;
+  F._parts.splice(i, 1); F._pbase.splice(i, 1); F._pscale.splice(i, 1);
+  if (F._parts.length === 1) {
+    const last = F._parts[0];
+    F.name = last.n || F.name;
+    F.qty = last.q || '';
+    F.kcal = Math.max(0, Math.round(num(last.k)));
+    F.protein = Math.max(0, r1(num(last.p)));
+    F.carb = Math.max(0, r1(num(last.c)));
+    F.fat = Math.max(0, r1(num(last.f)));
+    F.parts = '';
+    const cleanedNote = String(F.note || '').replace(/รวม\s*\d+\s*รายการ\s*(?:·\s*)?/, '').trim();
+    F.note = cleanedNote || last.s || '';
+    delete F._parts; delete F._pbase; delete F._pscale;
+    render(); document.getElementById('app').scrollTop = sc;
+    toast('เหลือ 1 รายการ — เปลี่ยนเป็นอาหารเดี่ยวแล้ว');
+    return;
+  }
+  syncPartsTotals();
+  render(); document.getElementById('app').scrollTop = sc;
 }
 function addHtml() {
   const k = F.kind, isNew = !F.log_id;
@@ -2164,7 +2307,9 @@ function addHtml() {
   const row = (label, name, type, sfx, extra) => `<label class="frow"><span>${label}</span><input id="f_${name}" ${type === 'num' ? 'type="text" inputmode="decimal"' : `type="${type}"`} value="${v(name)}" ${extra || ''}>${sfx ? `<span class="sfx">${sfx}</span>` : ''}</label>`;
   let rows = '';
   if (k === 'food') {
+    if (!F._parts && partsOf(F).length >= 2) initParts();
     rows = `<div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
+      ${partsEditHtml()}
       <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน"')}
         ${row('โปรตีน', 'protein', 'num', 'ก.')}${row('คาร์บ', 'carb', 'num', 'ก.')}${row('ไขมัน', 'fat', 'num', 'ก.')}</div>
       <div class="aibox"><button class="btn full" id="aiBtn" onclick="aiEstimate()">✨ ไม่รู้แคล? ให้ AI ประมาณจากชื่อ + ปริมาณ</button><div class="note" id="aiNote"></div></div>
@@ -2252,7 +2397,8 @@ function toggleFav(id) {
 function pickEdit(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
   openForm('food', P.meal);
-  Object.assign(F, { name: l.name, qty: l.qty, kcal: l.kcal, protein: l.protein, carb: l.carb, fat: l.fat, date: P.date, time: pickTime(), back: 'pick' });
+  Object.assign(F, { name: l.name, qty: l.qty, kcal: l.kcal, protein: l.protein, carb: l.carb, fat: l.fat, parts: l.parts || '', date: P.date, time: pickTime(), back: 'pick' });
+  initParts();
   render();
 }
 function pickNew(ai) {
@@ -2283,14 +2429,16 @@ function suggest() { const el = document.getElementById('f_name'), box = documen
 function setField(n, v) { const el = document.getElementById('f_' + n); if (el) el.value = v; F[n] = v; }
 function useFood(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
+  readForm();
   ['name', 'qty', 'kcal', 'protein', 'carb', 'fat'].forEach(n => setField(n, l[n] === '' || l[n] == null ? '' : l[n]));
-  if (F) F.parts = l.parts || '';   // ใช้จานรวมเดิม = รายการย่อยตามไปด้วย · เมนูอื่น = ล้างของเก่า
-  suggest(); toast('ใช้ค่าเดิมแล้ว แก้ปริมาณ/ตัวเลขได้');
+  if (F) { F.parts = l.parts || ''; initParts(); }   // ใช้จานรวมเดิม = รายการย่อยตามไปด้วย · เมนูอื่น = ล้างของเก่า
+  render(); toast('ใช้ค่าเดิมแล้ว แก้ปริมาณ/ตัวเลขได้');
 }
 function aiEstimate() {
   readForm();
   if (!F.name) return alert('ใส่ชื่ออาหารก่อน');
-  F.parts = '';   // AI ประมาณใหม่ทั้งจาน → รายการย่อยเดิมใช้ไม่ได้แล้ว
+  F.parts = ''; initParts();   // AI ประมาณใหม่ทั้งจาน → รายการย่อยเดิมใช้ไม่ได้แล้ว
+  const pb = document.getElementById('partsBox'); if (pb) pb.remove();
   if (!D.gemini) return alert('ยังไม่ได้ใส่รหัส Gemini — วันนี้ → ⚙️ ตั้งค่า');
   const btn = document.getElementById('aiBtn'), note = document.getElementById('aiNote');
   btn.disabled = true; btn.innerHTML = '<span class="spin sm"></span> AI กำลังประมาณ…'; note.textContent = '';
@@ -2327,6 +2475,11 @@ function readForm() {
 function saveForm() {
   readForm();
   const o = Object.assign({}, F); delete o.back; delete o.placeholder;
+  if (o.kind === 'food' && F._parts) {
+    o.parts = F._parts.length >= 2 ? JSON.stringify(F._parts.map(p => ({ n: p.n, q: p.q, k: Math.max(0, Math.round(num(p.k))),
+      p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: p.s }))) : '';
+  }
+  delete o._parts; delete o._pbase; delete o._pscale;
   if (o.kind === 'food' && !o.name) return alert('ใส่ชื่ออาหาร');
   if (o.kind === 'weight' && !num(o.weight)) return alert('ใส่น้ำหนัก');
   if (o.kind === 'waist' && !num(o.waist)) return alert('ใส่รอบเอว');
