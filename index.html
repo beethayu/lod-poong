@@ -822,6 +822,45 @@
     .coach-sum { margin-top: 10px; }
     .coach-sum .coach { margin: 0; box-shadow: 0 2px 10px rgba(20,54,48,.08); border: 1px solid #D7E9DF; border-radius: 14px; }
     .coach-sum .foldbar { background: linear-gradient(90deg,#EDF8F2,#fff); border-color: #CFE8DA; }
+    /* ชุด A: แถบซิงก์ Garmin 4 สถานะนอกกล่องยุบ */
+    .gmbar { margin-top: 10px; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; }
+    .gmbar.syncing { background: #EAF3FB; border-color: #B8D6F0; color: #1F4E8C; font-weight: 600; min-height: 44px; }
+    .gmbar.done { background: #E6F3EC; border-color: #B5DFC8; color: #17694D; font-weight: 600; min-height: 44px; }
+    .gmbar.stale { display: block; background: #FFF8EB; border-color: #F6C36B; color: #7A4400; padding: 12px; }
+    .gmbar.stale .gm-msg { font-weight: 700; font-size: 14px; line-height: 1.4; }
+    .gmbar.stale .gm-acts { display: flex; gap: 8px; margin-top: 10px; }
+    .gmbtn { flex: 1; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #fff; border: 1px solid #E5B96B; color: #7A4400; font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; gap: 5px; }
+    .gmbtn.pri { background: #B45309; border-color: #B45309; color: #fff; }
+    .gmbar.ok { padding: 6px 10px 6px 12px; min-height: 46px; }
+    .gmdot { width: 8px; height: 8px; border-radius: 50%; background: #1E7B4D; flex: none; }
+    .gmdot.idle { background: #B5BBB7; }
+    .gmbar.ok .gm-t { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gm-smbtn { min-height: 36px; padding: 0 10px; border-radius: 99px; background: var(--ground); border: 1px solid var(--line); color: var(--brand); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; flex: none; position: relative; }
+    .gm-smbtn::after { content: ''; position: absolute; inset: -4px; }
+    /* ชุด B: การ์ดเตรียมเข้านอนตามช่วงเวลา */
+    .bedcard { margin-top: 12px; border-radius: 16px; padding: 14px; background: linear-gradient(155deg,#EEF0FD 0%,#F7F7FE 60%,#fff 100%); border: 1px solid #D5D9F7; color: #262B6B; }
+    .bedcard.late { background: linear-gradient(155deg,#F3EEFD 0%,#FAF7FE 60%,#fff 100%); border-color: #DFD2F7; color: #3D286B; }
+    .bedcard.off { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; min-height: 48px; background: #EEF0FD; border-color: #D5D9F7; font-size: 14px; font-weight: 600; }
+    .bed-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .bed-k { font-size: 13.5px; font-weight: 700; color: #353A99; }
+    .bedcard.late .bed-k { color: #5B3FB0; }
+    .bed-pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+    .bed-pill.ok { background: #E3F5EC; color: #17694D; }
+    .bed-pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .bed-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+    .bed-win { font-size: 24px; font-weight: 700; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+    .bed-cd { font-size: 13.5px; font-weight: 700; color: #4A4FC4; }
+    .bedcard.late .bed-cd { color: #6B4FD0; }
+    .bed-why { font-size: 13.5px; color: #4A4F7A; margin-top: 4px; line-height: 1.45; }
+    .bed-acts { display: flex; gap: 8px; margin-top: 10px; }
+    .bedbtn { flex: 1; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #fff; border: 1px solid #C8CCF0; color: #353A99; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+    .bedbtn.pri { background: #353A99; border-color: #353A99; color: #fff; }
+    .bedcard.late .bedbtn.pri { background: #5B3FB0; border-color: #5B3FB0; }
+    .bed-undo { min-height: 44px; padding: 0 12px; border-radius: 10px; background: #fff; border: 1px solid #C8CCF0; color: #353A99; font-size: 13.5px; font-weight: 600; flex: none; }
+    /* ตัวเลือกเสริม: ปุ่มสลับแมโคร กินแล้ว ⇄ เหลือ */
+    .mactgl { min-height: 36px; padding: 0 10px; border-radius: 99px; background: #fff; border: 1px solid var(--line); color: var(--brand); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; position: relative; }
+    .mactgl::after { content: ''; position: absolute; inset: -4px; }
+    .maccard { cursor: pointer; }
   </style>
 </head>
 <body>
@@ -1238,11 +1277,31 @@ function readiness(d) {
   return { lv, head, cause, act, tip: cause ? cause + ' · ' + act : act, why, bb, rhr, base, diff, sl };
 }
 // ===== ปุ่ม ↻ ซิงก์ Garmin ตอนนี้: เซิร์ฟเวอร์สั่ง GitHub Actions รัน แล้วแอปรอจนข้อมูลชุดใหม่เข้า (ราว 1–2 นาที) =====
-let gmSyncing = 0;
+let gmSyncing = 0, gmDoneAt = 0, gmDoneTimer = 0;
 function gmBtn() {
   if (!D || !D.gh_sync) return '';   // ยังไม่ได้ตั้ง token GitHub = ไม่โชว์ปุ่ม (รอบอัตโนมัติ 3 รอบยังทำงาน)
   // อยู่บนหัวข้อ "ร่างกายวันนี้" ข้างลิงก์กราฟ (เดิมอยู่ในการ์ดใต้เวลาซิงก์ ทับกันบนจอแคบ)
   return `<button class="gmsync" ${gmSyncing ? 'disabled' : ''} onclick="event.stopPropagation();gmSyncNow()">${gmSyncing ? '<span class="spin sm"></span> กำลังซิงก์' : '↻ ซิงก์'}</button>`;
+}
+// ชุด A: แถบซิงก์ Garmin นอกกล่องยุบ (4 สถานะ: กำลังซิงก์ / เสร็จ / เก่า >60 น. / ปกติ)
+function garminSyncBar(td) {
+  if (!hasGarmin()) return '';
+  if (gmSyncing) {
+    return `<div class="gmbar syncing"><span class="spin sm"></span><span class="grow">กำลังดึงข้อมูลจาก Garmin (~18 วิ)…</span></div>`;
+  }
+  if (gmDoneAt && Date.now() - gmDoneAt < 4500) {
+    return `<div class="gmbar done"><span class="grow">✓ อัปเดตข้อมูลจาก Garmin แล้ว</span></div>`;
+  }
+  const x = dailyOf(td);
+  if (devOld(x)) {
+    const tStr = esc(String((x && x.gm_dev_at) || '').slice(0, 5));
+    return `<div class="gmbar stale"><div class="gm-msg">⚠️ นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${tStr}</div>
+      <div class="gm-acts"><a class="gmbtn pri" href="gcm-ciq://">1. เปิด Garmin</a>${D && D.gh_sync ? '<button class="gmbtn" onclick="gmSyncNow()">2. ↻ ซิงก์เข้าแอป</button>' : ''}</div></div>`;
+  }
+  const at = x && x.gm_dev_at ? String(x.gm_dev_at).slice(0, 5) : x && x.garmin_at ? String(x.garmin_at).slice(11, 16) : '';
+  const lbl = at ? 'Garmin อัปเดต ' + at : 'Garmin ยังไม่มีข้อมูลวันนี้';
+  return `<div class="gmbar ok"><span class="gmdot${at ? '' : ' idle'}"></span><span class="gm-t">${esc(lbl)}</span>
+    <a class="gm-smbtn" href="gcm-ciq://">เปิด Garmin</a>${D && D.gh_sync ? '<button class="gm-smbtn" onclick="gmSyncNow()">↻ ซิงก์</button>' : ''}</div>`;
 }
 // ===== Body Battery: กราฟทั้งวัน (แตะวงแบต) — เส้นแบต + แท่งความเครียดทุก 15 นาที แบบหน้า Body Battery ของ Garmin =====
 let bbOpen = false, bbDay = 0;   // bbDay 0 = วันนี้ · -1 = เมื่อวาน
@@ -1315,15 +1374,25 @@ function bbPanel(td) {
 }
 function gmSyncNow() {
   if (gmSyncing) return toast('กำลังซิงก์อยู่ รอสักครู่');
+  gmDoneAt = 0; clearTimeout(gmDoneTimer);
   gmSyncing = Date.now(); keepScroll();   // วาดทันที ให้ปุ่มหมุนตอนแตะ (อยู่หน้าวันนี้ ไม่ใช่ฟอร์ม)
-  const done = (d, msg) => { gmSyncing = 0; if (d) setData(d, true); renderSoon(); toast(msg); };   // soft: ไม่วาดทับฟอร์มที่กรอกค้าง
+  const done = (d, msg, ok) => {
+    gmSyncing = 0;
+    if (d) setData(d, true);
+    if (ok) {
+      gmDoneAt = Date.now();
+      clearTimeout(gmDoneTimer);
+      gmDoneTimer = setTimeout(() => { gmDoneAt = 0; if (tab === 'today') keepScroll(); }, 4000);
+    }
+    renderSoon(); toast(msg);
+  };   // soft: ไม่วาดทับฟอร์มที่กรอกค้าง
   api('garminSyncNow').then(r => {
     if (!r.started) { gmSyncing = 0; renderSoon(); return toast('เพิ่งซิงก์ไป กดใหม่ได้ในอีก ' + r.wait + ' นาที'); }
     toast('สั่งซิงก์แล้ว รอราว 1–2 นาที (ใช้แอปต่อได้)');
     const t0 = Date.now();
     const poll = () => api('getAll').then(d => {
       const g = (d.settings || {}).gm_last;
-      if (g && g.at && g.at !== r.since) return done(d, '⌚ ได้ข้อมูล Garmin ล่าสุดแล้ว');
+      if (g && g.at && g.at !== r.since) return done(d, '⌚ ได้ข้อมูล Garmin ล่าสุดแล้ว', true);
       if (Date.now() - t0 > 5 * 60e3) return done(d, 'ข้อมูลยังไม่เข้า (GitHub อาจคิวยาว) ลองดูอีกครั้งในไม่กี่นาที');
       setTimeout(poll, 15000);
     }).catch(() => { if (Date.now() - t0 > 5 * 60e3) done(null, 'เชื่อมต่อไม่ได้ ลองใหม่'); else setTimeout(poll, 15000); });
@@ -1343,10 +1412,9 @@ function bodyCardToday(td) {
   const bbTxt = main == null ? '' : nw ? (main > 50 ? 'แบตยังเหลือดี' : main > 25 ? 'แบตเหลือปานกลาง' : 'แบตต่ำ ควรพัก') : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
   const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn');
   const sub = [nw && bb != null ? 'ตอนตื่น ' + bb : '', chg != null ? 'ชาร์จ +' + chg : '', drn != null ? 'ใช้ไป −' + drn : ''].filter(Boolean).join(' · ');
-  const devWarn = devOld(x) ? `<div class="alert warn" style="margin:0 12px 12px">⚠️ นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${esc(String(x.gm_dev_at).slice(0, 5))} · <a href="gcm-ciq://" style="color:inherit;text-decoration:underline;font-weight:700" onclick="event.stopPropagation()">เปิด Garmin Connect</a> ให้ซิงก์ แล้วกด ↻</div>` : '';
   const ring = main == null ? '' : `<div class="bbrow" onclick="bbOpen=!bbOpen;bbRedraw()"><div class="bbring big" style="background:conic-gradient(${col} 0 ${main}%,#EEF0EC ${main}% 100%)"><div><b>${main}</b><small>${nw ? 'ตอนนี้' : 'ตอนตื่น'}</small></div></div>
       <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2" style="white-space:normal">${sub}</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
-      <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${devWarn}${bbOpen ? bbPanel(td) : ''}`;
+      <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${bbOpen ? bbPanel(td) : ''}`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
   if (sl) {
@@ -1590,17 +1658,89 @@ function ringSvg(used, total, over) {
     <circle cx="75" cy="75" r="${r}" fill="none" stroke="${over ? '#ffb4a8' : '#9fe0c4'}" stroke-width="13" stroke-linecap="round"
       stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}"/></svg>`;
 }
+// โหมดแสดงแมโคร: 'eaten' (กินแล้ว) หรือ 'left' (เหลือ/ขาด)
+function macMode() { return lsGet('lp_mac_mode') === 'left' ? 'left' : 'eaten'; }
+function macToggle() { lsSet('lp_mac_mode', macMode() === 'left' ? 'eaten' : 'left'); keepScroll(); }
 function macroBars(t, tg) {
   // โปรตีน = ยิ่งถึงยิ่งดี (ครบ = เขียว) · คาร์บ/ไขมัน = เพดาน เกิน 10% = แดง "เกิน"
+  const leftMode = macMode() === 'left';
   const one = (name, v, goal, color, cap) => {
     const over = cap && goal && v > goal * 1.1, done = !cap && goal && v >= goal;
-    const p = goal ? Math.min(100, v / goal * 100) : 0;
-    const txt = over ? '⛔ เกิน ' + fmt(v - goal) + ' ก.' : done ? '✓ ครบแล้ว' : cap ? (v >= goal ? 'เต็มพอดี' : 'เหลือ ' + fmt(goal - v)) : 'ขาด ' + fmt(goal - v);
-    const bar = over ? `<i style="width:100%;background:#d9473d"></i><s style="left:${(goal / v * 100).toFixed(1)}%"></s>` : `<i style="width:${p}%;background:${done ? 'linear-gradient(90deg,#5cc08f,#1e7b4d)' : color}"></i>`;
-    return `<div class="mbar${over ? ' over' : ''}${done ? ' done' : ''}"><div class="l"><b>${name}</b><span>${fmt(v)} / ${fmt(goal)} ก. · ${txt}</span></div>
+    const rem = Math.max(0, goal - v);
+    const p = goal ? Math.min(100, (leftMode && !done ? rem : v) / goal * 100) : 0;
+    let info;
+    if (over) info = `${fmt(v)} / ${fmt(goal)} ก. · ⛔ เกิน ${fmt(v - goal)} ก.`;
+    else if (leftMode) {
+      info = done ? `<b>✓ ครบแล้ว</b> · กิน ${fmt(v)}/${fmt(goal)} ก.`
+        : cap ? `${rem > 0 ? '<b>เหลือ ' + fmt(rem) + ' ก.</b>' : '<b>เต็มพอดี</b>'} · กิน ${fmt(v)}/${fmt(goal)}`
+        : `<b>ขาดอีก ${fmt(rem)} ก.</b> · กิน ${fmt(v)}/${fmt(goal)}`;
+    } else {
+      const txt = done ? '✓ ครบแล้ว' : cap ? (v >= goal ? 'เต็มพอดี' : 'เหลือ ' + fmt(rem)) : 'ขาด ' + fmt(rem);
+      info = `${fmt(v)} / ${fmt(goal)} ก. · ${txt}`;
+    }
+    const bar = over ? `<i style="width:100%;background:#d9473d"></i><s style="left:${(goal / v * 100).toFixed(1)}%"></s>`
+      : `<i style="width:${done ? 100 : p}%;background:${done ? 'linear-gradient(90deg,#5cc08f,#1e7b4d)' : color}"></i>`;
+    return `<div class="mbar${over ? ' over' : ''}${done ? ' done' : ''}"><div class="l"><b>${name}</b><span>${info}</span></div>
       <div class="bar">${bar}</div></div>`;
   };
-  return `<div class="card maccard">${one('💪 โปรตีน', t.protein, tg.protein, 'linear-gradient(90deg,#6aa8ea,#2a78d6)')}${one('🍚 คาร์บ', t.carb, tg.carb, 'linear-gradient(90deg,#f3c75a,#c98a00)', 1)}${one('🥑 ไขมัน', t.fat, tg.fat, 'linear-gradient(90deg,#f6a07a,#eb6834)', 1)}</div>`;
+  return `<div class="card maccard" role="button" tabindex="0" onclick="macToggle()">${one('💪 โปรตีน', t.protein, tg.protein, 'linear-gradient(90deg,#6aa8ea,#2a78d6)')}${one('🍚 คาร์บ', t.carb, tg.carb, 'linear-gradient(90deg,#f3c75a,#c98a00)', 1)}${one('🥑 ไขมัน', t.fat, tg.fat, 'linear-gradient(90deg,#f6a07a,#eb6834)', 1)}</div>`;
+}
+// ชุด B: การ์ด "🌙 เตรียมเข้านอน" แบบเปลี่ยนตามช่วงเวลา (Asia/Bangkok · รองรับข้ามเที่ยงคืน)
+const BED_LEAD_MIN = 90, BED_WIN_MIN = 30;
+function bedLightsOff(d) { lsSet('lp_bed_off', d || ''); if (d) lsSet('lp_bed_snz', ''); keepScroll(); }
+function bedSnooze() { lsSet('lp_bed_snz', String(Date.now() + 30 * 60e3)); toast('⏰ ซ่อนการ์ดเตรียมเข้านอน 30 นาที'); keepScroll(); }
+function bedtimeCard(td) {
+  const nowBkk = new Date(Date.now() + 7 * 3600e3);
+  const nowMin = nowBkk.getUTCHours() * 60 + nowBkk.getUTCMinutes();
+  if (nowMin >= 180 && nowMin < 1080) return '';   // ช่วงเช้า–บ่าย (03:00–17:59) ไม่แสดง
+  const nightKey = nowMin < 180 ? addDays(td, -1) : td;   // หลังเที่ยงคืนนับเป็นคืนเดิม
+  const ss = sleepStats(td), cut = caffCutOf(td);
+  let recMin = hmToMin(ss && ss.recBed);
+  if (recMin == null) { const cm = hmToMin(cut); recMin = cm != null ? (cm + 510) % 1440 : 22 * 60 + 30; }
+  const nowAdj = nowMin < 180 ? nowMin + 1440 : nowMin;
+  const recAdj = recMin < 360 ? recMin + 1440 : recMin;
+  const diff = nowAdj - recAdj;
+  if (diff < -BED_LEAD_MIN) return '';   // ก่อนเวลานอนแนะนำมากกว่า 90 นาที ไม่แสดง
+  if (lsGet('lp_bed_off') === nightKey) {
+    return `<div class="bedcard off"><span class="grow">🌙 บันทึกปิดไฟนอนแล้ว · ฝันดีครับ</span><button class="bed-undo" onclick="bedLightsOff('')">เลิกทำ</button></div>`;
+  }
+  const snz = Number(lsGet('lp_bed_snz') || 0);
+  if (snz && Date.now() < snz) return '';
+  const tdEsc = esc(nightKey).replace(/'/g, "\\'");
+  if (diff <= BED_WIN_MIN) {
+    const winStr = minToHm(recMin) + ' – ' + minToHm(recMin + BED_WIN_MIN);
+    const cd = diff < 0
+      ? (Math.round(-diff) >= 60 ? 'อีก ' + Math.floor(Math.round(-diff) / 60) + ' ชม.' + (Math.round(-diff) % 60 ? ' ' + (Math.round(-diff) % 60) + ' น.' : '') : 'อีก ' + Math.round(-diff) + ' นาที')
+      : 'ถึงช่วงเข้านอนแล้ว';
+    const cutMin = hmToMin(cut) || 840;
+    const caffLate = dayLogs(td).filter(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')));
+    const caffBadge = caffLate.length
+      ? `<span class="bed-pill warn">☕ มีคาเฟอีนหลัง ${esc(cut)}</span>`
+      : `<span class="bed-pill ok">☕ คุมคาเฟอีนแล้ว ✓</span>`;
+    const sl = gv(dailyOf(td), 'sleep_min');
+    const why = ss && ss.debtHr >= 1 ? 'หนี้นอนสะสม ' + ss.debtHr + ' ชม. · คืนนี้พักให้พอเพื่อฟื้นตัว'
+      : sl && sl < 360 ? 'เมื่อคืนนอนแค่ ' + sleepTxt(sl) + ' · คืนนี้เก็บคืนให้พอ'
+      : ss && ss.wakeAvg ? 'รักษารอบการนอน · ปกติตื่นราว ' + ss.wakeAvg
+      : 'รักษารอบการนอนให้สม่ำเสมอ เพื่อฟื้นตัวเต็มที่';
+    return `<div class="bedcard">
+      <div class="bed-top"><span class="bed-k">🌙 เตรียมเข้านอนคืนนี้</span>${caffBadge}</div>
+      <div class="bed-main"><span class="bed-win">${esc(winStr)}</span><span class="bed-cd">${esc(cd)}</span></div>
+      <div class="bed-why">${esc(why)}</div>
+      <div class="bed-acts"><button class="bedbtn pri" onclick="bedLightsOff('${tdEsc}')">🌙 ปิดไฟนอนแล้ว</button><button class="bedbtn" onclick="bedSnooze()">เลื่อน 30 น.</button></div>
+    </div>`;
+  }
+  const lateMin = Math.round(diff);
+  const lateTxt = lateMin >= 60 ? Math.floor(lateMin / 60) + ' ชม.' + (lateMin % 60 ? ' ' + (lateMin % 60) + ' น.' : '') : lateMin + ' นาที';
+  const wakeMin = hmToMin(ss && ss.wakeAvg) != null ? hmToMin(ss.wakeAvg) : (recMin + 480) % 1440;
+  let wakeAdj = wakeMin; while (wakeAdj <= nowAdj) wakeAdj += 1440;
+  const remMin = Math.max(0, Math.min(720, wakeAdj - nowAdj));
+  const remTxt = Math.floor(remMin / 60) + ' ชม.' + (remMin % 60 ? ' ' + (remMin % 60) + ' น.' : '');
+  return `<div class="bedcard late">
+    <div class="bed-top"><span class="bed-k">🌌 เลยเวลานอนแนะนำ ${esc(lateTxt)}</span></div>
+    <div class="bed-main"><span class="bed-win" style="font-size:20px">นอนตอนนี้ยังได้ ~${esc(remTxt)}</span></div>
+    <div class="bed-why">ไม่เป็นไรครับ วางมือถือแล้วหลับได้เลย ทุกนาทีที่ได้พักมีค่า</div>
+    <div class="bed-acts"><button class="bedbtn pri" onclick="bedLightsOff('${tdEsc}')">🌙 ปิดไฟนอนตอนนี้</button></div>
+  </div>`;
 }
 // สถานะพับการ์ดชั้น 2 หน้าวันนี้ (เก็บใน localStorage ข้ามวัน · ค่าเริ่มต้นยุบทั้ง 3 ตัว)
 function foldGet() {
@@ -1772,11 +1912,13 @@ function todayHtml() {
     </div></div>
     <div class="wrap">
       ${quoteTodayCard(tg)}
+      ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
       ${alertsHtml(tg)}
       ${tripNow() ? tripCard() : weightBounce(tg, td, true)}
       ${hasGarmin() ? neatCard(td) : ''}
-      <div class="sec"><h3>🥗 แมโครวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
+      ${bedtimeCard(td)}
+      <div class="sec" style="align-items:center"><h3>🥗 แมโครวันนี้</h3><span class="secr"><button class="mactgl" onclick="macToggle()">${macMode() === 'left' ? 'เหลือ ⇄' : 'กินแล้ว ⇄'}</button><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></span></div>
       ${macroBars(t, tg)}
       <div class="sec"><h3>💧 น้ำดื่ม</h3><span class="sm">เป้า ${fmt(num(s.water_goal) || 2500)} มล.</span></div>
       ${waterCard(td, t)}
