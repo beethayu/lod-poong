@@ -208,7 +208,7 @@ function saveSettings(obj) {
       const o = { key: k, value: JSON.stringify(obj[k]) };
       upsert_(SH_.SET, o);
     });
-    return getAll();
+    return { ok: true };
   });
 }
 
@@ -311,7 +311,7 @@ function saveLog(o) {
   return withLock_(() => {
     const clean = cleanLog_(o || {});
     upsert_(SH_.LOG, clean);
-    return getAll();
+    return { ok: true, saved: clean };
   });
 }
 
@@ -321,7 +321,7 @@ function deleteLog(id) {
     const h = rows_(SH_.LOG).find(l => String(l.log_id) === String(id) && l.source === 'health' && l.msg_id);
     if (h) { const sk = (settings_().hk_skip || []).concat([h.msg_id]).slice(-200); upsert_(SH_.SET, { key: 'hk_skip', value: JSON.stringify(sk) }); }
     deleteWhere_(SH_.LOG, l => String(l.log_id) === String(id));
-    return getAll();
+    return { ok: true, deleted: String(id) };
   });
 }
 
