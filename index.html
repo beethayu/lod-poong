@@ -222,7 +222,7 @@
   .wmini { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; }
   .wmini .bar { flex: 1; height: 10px; margin: 0; background: #E6EEF6; }
   .wmini .bar i { background: linear-gradient(90deg,#7cc0f0,#3d8fd6); }
-  .wsm { height: 38px; padding: 0 12px; border-radius: 10px; background: #EAF3FB; color: #1f5f91; font-weight: 700; font-size: 14px; }
+  .wsm { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; background: #EAF3FB; color: #1f5f91; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
   /* โค้ช */
   .coachhd { display: flex; align-items: center; gap: 10px; }
   .coachhd .av { width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg,#7fd8b2,#2f9e78); display: grid; place-items: center; font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
@@ -557,7 +557,8 @@
   .bodyc .gsrc { font-size: 12px; color: var(--muted); text-align: right; align-self: flex-start; line-height: 1.35; }
   .bodyc .gsrc b { font-size: 13px; color: var(--ink, #1E2A22); }
   .secr { display: flex; align-items: center; gap: 12px; }
-  .gmsync { border: 1px solid var(--line); background: #fff; color: var(--brand); font: inherit; font-size: 13.5px; font-weight: 600; border-radius: 999px; padding: 6px 12px; min-height: 34px; display: inline-flex; align-items: center; gap: 6px; }
+  .secr .lnk { min-height: 40px; display: inline-flex; align-items: center; padding: 0 4px; }
+  .gmsync { border: 1px solid var(--line); background: #fff; color: var(--brand); font: inherit; font-size: 13.5px; font-weight: 600; border-radius: 999px; padding: 0 14px; min-height: 40px; height: 40px; display: inline-flex; align-items: center; gap: 6px; }
   .gmsync:disabled { color: var(--muted); }
   .bbpanel { border-top: 1px solid var(--line); padding: 10px 14px 12px; cursor: default; }
   .bbtabs { display: inline-flex; background: #F0F2EE; border-radius: 10px; padding: 3px; margin-bottom: 8px; }
@@ -1178,9 +1179,10 @@ function bodyCardToday(td) {
   const bbTxt = main == null ? '' : nw ? (main > 50 ? 'แบตยังเหลือดี' : main > 25 ? 'แบตเหลือปานกลาง' : 'แบตต่ำ ควรพัก') : bb >= 60 ? 'แบตฟื้นดี' : bb >= 30 ? 'แบตฟื้นพอใช้' : 'แบตยังต่ำ';
   const chg = gv(x, 'bb_chg'), drn = gv(x, 'bb_drn');
   const sub = [nw && bb != null ? 'ตอนตื่น ' + bb : '', chg != null ? 'ชาร์จ +' + chg : '', drn != null ? 'ใช้ไป −' + drn : ''].filter(Boolean).join(' · ');
+  const devWarn = devOld(x) ? `<div class="alert warn" style="margin:0 12px 12px">⚠️ นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${esc(String(x.gm_dev_at).slice(0, 5))} · เปิด Garmin Connect ให้ซิงก์ แล้วกด ↻</div>` : '';
   const ring = main == null ? '' : `<div class="bbrow" onclick="bbOpen=!bbOpen;bbRedraw()"><div class="bbring big" style="background:conic-gradient(${col} 0 ${main}%,#EEF0EC ${main}% 100%)"><div><b>${main}</b><small>${nw ? 'ตอนนี้' : 'ตอนตื่น'}</small></div></div>
-      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2" style="white-space:normal">${sub}</div>` : ''}${devOld(x) ? `<div class="t2" style="color:var(--warn);white-space:normal">นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${esc(String(x.gm_dev_at).slice(0, 5))} · เปิด Garmin Connect ให้ซิงก์ แล้วกด ↻</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
-      <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${bbOpen ? bbPanel(td) : ''}`;
+      <div class="grow"><div class="t2">Body Battery</div><div class="t1" style="color:${col}">${bbTxt}</div>${sub ? `<div class="t2" style="white-space:normal">${sub}</div>` : ''}<div class="bbmore">${bbOpen ? 'ซ่อนกราฟ ▴' : 'ดูกราฟทั้งวัน ▾'}</div></div>
+      <div class="gsrc">${x.gm_dev_at ? `นาฬิกาส่ง<br><b>${esc(String(x.gm_dev_at).slice(0, 5))}</b>` : `Garmin<br>${esc(String(x.garmin_at).slice(11, 16))}`}</div></div>${devWarn}${bbOpen ? bbPanel(td) : ''}`;
   const sl = gv(x, 'sleep_min');
   let slp = '';
   if (sl) {
@@ -2143,7 +2145,7 @@ function water(ml) {
 function logRow(l, compact) {
   const k = KIND[l.kind] || KIND.food;
   let title = esc(l.name), right = '', sub = '';
-  if (l.kind === 'food') { sub = [esc(l.qty || ''), macroTxt(l)].filter(Boolean).join(' · '); right = `${fmt(num(l.kcal))} <small>แคล</small>`; }
+  if (l.kind === 'food') { sub = [esc(l.qty || ''), macroShort(l)].filter(Boolean).join(' · '); right = `${fmt(num(l.kcal))} <small>แคล</small>`; }
   if (l.kind === 'exercise') { title += l.minutes ? ` <small>${num(l.minutes)} นาที</small>` : ''; right = `${fmt(num(l.kcal))} <small>แคล</small>`; }
   if (l.kind === 'water') { title = 'น้ำ'; right = `${fmt(num(l.ml))} <small>มล.</small>`; }
   if (l.kind === 'waist') { title = `รอบเอว ${num(l.waist)} ซม.`; }
@@ -2160,6 +2162,7 @@ function logRow(l, compact) {
 }
 function partsOf(l) { if (!l || !l.parts) return []; try { const a = typeof l.parts === 'string' ? JSON.parse(l.parts) : l.parts; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function macroTxt(l) { return `โปรตีน ${fmt(num(l.protein))} · คาร์บ ${fmt(num(l.carb))} · ไขมัน ${fmt(num(l.fat))} ก.`; }
+function macroShort(l) { return `P${Math.round(num(l.protein))} C${Math.round(num(l.carb))} F${Math.round(num(l.fat))}`; }
 function toggleRow(id) { openRow = openRow === id ? '' : id; const sc = document.getElementById('app').scrollTop; render(); document.getElementById('app').scrollTop = sc; }
 function shiftDay(k) { const n = addDays(dDate, k); if (n > todayIso()) return; dDate = n; openRow = ''; render(); }
 
@@ -2200,12 +2203,17 @@ function initParts() {
   }
 }
 function partMacroTxt(p) { return `โปรตีน ${r1(num(p.p))} · คาร์บ ${r1(num(p.c))} · ไขมัน ${r1(num(p.f))} ก.`; }
+function partScaleTag(p, b) {
+  if (!b || !(b.k > 0)) return '';
+  const r = Math.round((num(p.k) / b.k) * 100) / 100;
+  return r === 1 ? '' : ` (×${r})`;
+}
 function partsEditHtml() {
   if (!F || F.kind !== 'food' || !F._parts || F._parts.length < 2) return '';
   const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
   return `<div id="partsBox"><div class="flbl" id="partsSum">รายการในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)</div><div class="card">${F._parts.map((p, i) => {
     const b = F._pbase[i] || {}, curG = partGrams(p.s), hasG = b.g != null;
-    return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}</div>
+    return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}<small id="pt_${i}" style="color:var(--brand);font-weight:600">${partScaleTag(p, b)}</small></div>
         ${p.s ? `<div class="psrc" id="ps_${i}">${esc(p.s)}</div>` : ''}
         <div class="pmac" id="pm_${i}">${partMacroTxt(p)}</div></div>
       <div class="pkval" id="pkv_${i}">${fmt(num(p.k))} <small>แคล</small></div>
@@ -2217,6 +2225,7 @@ function partsEditHtml() {
 }
 function updatePartUi(i, setGramInp, setKcalInp) {
   const p = F._parts[i]; if (!p) return;
+  const pt = document.getElementById('pt_' + i); if (pt) pt.textContent = partScaleTag(p, F._pbase && F._pbase[i]);
   const ps = document.getElementById('ps_' + i); if (ps) ps.textContent = p.s;
   const pm = document.getElementById('pm_' + i); if (pm) pm.textContent = partMacroTxt(p);
   const pkv = document.getElementById('pkv_' + i); if (pkv) pkv.innerHTML = `${fmt(num(p.k))} <small>แคล</small>`;
@@ -2646,8 +2655,9 @@ function diaryHtml() {
   const ex = list.filter(l => l.kind === 'exercise'), wt = list.filter(l => l.kind === 'weight');
   const wg = num(S().water_goal) || 2500;
   return `<div class="hd tall"><div class="hd-in">
-      <div class="hd-top"><label class="dnav" style="position:relative;justify-content:flex-start"><b style="text-align:left;font-size:19px">📒 ${dayLabel(dDate)} ▾</b>
+      <div class="hd-top"><button class="hd-btn" style="width:40px;height:40px" onclick="shiftDay(-1)" aria-label="วันก่อนหน้า">‹</button><label class="dnav" style="position:relative;justify-content:flex-start;min-width:0"><b style="text-align:left;font-size:18px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📒 ${dayLabel(dDate)} ▾</b>
           <input type="date" value="${dDate}" max="${todayIso()}" onchange="if(this.value){dDate=this.value;openRow='';render()}" style="position:absolute;inset:0;opacity:0;width:100%"></label>
+        <button class="hd-btn" style="width:40px;height:40px${dDate >= todayIso() ? ';opacity:.35' : ''}" onclick="shiftDay(1)" ${dDate >= todayIso() ? 'disabled' : ''} aria-label="วันถัดไป">›</button>
         <button class="hd-btn" onclick="openPick()" aria-label="เพิ่ม">＋</button></div>
       ${weekStrip(dDate, tg)}
     </div></div>
