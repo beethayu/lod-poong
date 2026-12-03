@@ -164,7 +164,10 @@ function houseParts_(code, grams) {
 
 // วัตถุดิบที่น่าจะเกี่ยว (ไม่รวมอาหารปรุงสำเร็จ T) + น้ำมันผัด/ทอด + ไข่ไก่ เสมอ
 function ingredientCandidates_(text, n) {
-  const all = foodRef_().list.filter(r => r.group !== 'T' && r.group !== 'HOME' && r.group !== 'S');
+  // ซุปผง/ผงปรุง: AI ชอบใช้แทน "น้ำราด/น้ำซุป" เป็นร้อยกรัม (ผงแห้ง ~400 แคล/100 ก.) → ไม่ให้เลือก เว้นแต่ผู้ใช้พิมพ์ถึงเอง
+  const powderOk = /ซุปผง|ซุปก้อน|ผงปรุง/.test(String(text || ''));
+  const all = foodRef_().list.filter(r => r.group !== 'T' && r.group !== 'HOME' && r.group !== 'S' &&
+    (powderOk || !(/^ซุป|^ผงปรุง/.test(refName_(r)) && num_(r.kcal) >= 300)));
   if (!all.length) return [];
   // ให้คะแนนตามต้นชื่อวัตถุดิบที่อยู่ในข้อความ: "บวบเหลี่ยม" → ต้นชื่อ "บวบ" เจอใน "บวบผัดไข่" (อย่างน้อย 3 ตัวอักษร)
   const txt = String(text || '').replace(/\s+/g, '');
