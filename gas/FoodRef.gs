@@ -119,13 +119,16 @@ function applyRef_(e) {
 function applyIngredients_(e) {
   const list = Array.isArray(e.ingredients) ? e.ingredients.slice(0, 12) : [];
   if (!list.length) return null;
-  const by = foodRef_().byCode, used = [], parts = [];
+  const by = foodRef_().byCode, used = [], parts = [], skip = [];
   let g = 0, kcal = 0, p = 0, f = 0, c = 0;
   for (const it of list) {
     const r = by[String(it && it.ref || '').toUpperCase().trim()], w = num_(it && it.grams);
     if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) { e._ingWhy = 'รหัส/กรัมผิด ' + (it && it.ref); return null; }   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
     // ของแห้ง/ผง (≥ 300 แคล/100 ก. เช่น ซุปผง แป้ง น้ำตาล เส้นแห้ง) เกิน 150 ก. ในจานเดียว = AI ใช้แทนน้ำราด/น้ำซุป (3 ธ.ค. ซุปกึ่งสำเร็จรูป 250 ก. → 1,480 แคล)
-    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > 150) { e._ingWhy = 'ของแห้งเยอะ ' + r.code; return null; }
+    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > 150) {
+      if (/^ซุป/.test(refName_(r))) { skip.push(it); continue; }   // ซุปผงหลายร้อยกรัม = AI หมายถึงน้ำซุป/น้ำราด (น้ำ) → ข้าม ไม่นับแคล
+      e._ingWhy = 'ของแห้งเยอะ ' + r.code; return null;
+    }
     g += w; kcal += num_(r.kcal) * w / 100; p += num_(r.protein) * w / 100; f += num_(r.fat) * w / 100; c += num_(r.carb) * w / 100;
     used.push(`${refName_(r)} ${Math.round(w)} ก.`);
     const x = k => Math.round(num_(r[k]) * w / 100 * 10) / 10;
@@ -140,7 +143,7 @@ function applyIngredients_(e) {
   const r1 = x => Math.round(x * 10) / 10;
   e.kcal = Math.round(kcal); e.protein = r1(p); e.fat = r1(f); e.carb = r1(c);
   if (!(num_(e.grams) > 0)) e.grams = g;
-  const recipe = list.map(it => `${String(it.ref).toUpperCase()}:${Math.round(num_(it.grams))}`).join(' ');
+  const recipe = list.filter(it => skip.indexOf(it) < 0).map(it => `${String(it.ref).toUpperCase()}:${Math.round(num_(it.grams))}`).join(' ');
   return {
     note: `คิดจากวัตถุดิบ Thai FCD: ${used.join(' + ')}`,
     parts: parts,   // ส่วนประกอบรายวัตถุดิบ (ใช้เมื่อ AI ไม่ได้แตก parts มา → ผู้ใช้ปรับทีละส่วนในหน้าแก้อาหารได้)
