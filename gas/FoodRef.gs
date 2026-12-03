@@ -8,7 +8,8 @@ const REF_ = { name: 'FoodRef', head: ['code', 'group', 'th', 'en', 'kcal', 'pro
 const UNIT_ = { name: 'FoodUnits', head: ['unit', 'grams', 'applies', 'source'] };
 // เมนูประจำบ้าน: ค่าต่อ 100 ก. ที่คิดจากวัตถุดิบ Thai FCD (recipe = สูตรที่ใช้คิด แก้ในชีตได้) · รหัส BAN1, BAN2, …
 const HOME_ = { name: 'HouseMenu', head: ['code', 'group', 'th', 'en', 'kcal', 'protein', 'fat', 'carb', 'fibre', 'sugar', 'sodium', 'alias', 'source', 'recipe', 'updated'] };
-const OIL_REF_ = ['K34', 'K41'];   // น้ำมันปาล์มโอเลอิน / น้ำมันถั่วเหลือง (ค่าต่อ 100 ก.) — น้ำมันผัด/ทอดใช้รหัสนี้
+const OIL_REF_ = ['K34', 'K41'];
+const STAPLE_RE_ = [/^แป้งมันสำปะหลัง/, /^แป้งข้าวโพด/, /^น้ำตาลทราย/, /^ซีอิ๊วขาว/, /^ซีอิ๊วดำ/, /^ซอสหอยนางรม|^น้ำมันหอย/, /^น้ำปลา/, /^คะน้า/, /^ผักกาดขาว/, /^กะหล่ำปลี/];   // น้ำมันปาล์มโอเลอิน / น้ำมันถั่วเหลือง (ค่าต่อ 100 ก.) — น้ำมันผัด/ทอดใช้รหัสนี้
 
 var refCache__ = null;
 function foodRef_() {
@@ -118,18 +119,21 @@ function applyRef_(e) {
 function applyIngredients_(e) {
   const list = Array.isArray(e.ingredients) ? e.ingredients.slice(0, 12) : [];
   if (!list.length) return null;
-  const by = foodRef_().byCode, used = [];
+  const by = foodRef_().byCode, used = [], parts = [];
   let g = 0, kcal = 0, p = 0, f = 0, c = 0;
   for (const it of list) {
     const r = by[String(it && it.ref || '').toUpperCase().trim()], w = num_(it && it.grams);
     if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) return null;   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
     g += w; kcal += num_(r.kcal) * w / 100; p += num_(r.protein) * w / 100; f += num_(r.fat) * w / 100; c += num_(r.carb) * w / 100;
     used.push(`${refName_(r)} ${Math.round(w)} ก.`);
+    const x = k => Math.round(num_(r[k]) * w / 100 * 10) / 10;
+    parts.push({ n: refName_(r), q: `${Math.round(w)} ก.`, k: Math.round(num_(r.kcal) * w / 100), p: x('protein'), c: x('carb'), f: x('fat'), s: `Thai FCD ${r.code}` });
   }
   if (!(g > 0) || kcal / g * 100 > 700) return null;   // เกิน 700 แคล/100 ก. = สูตรผิดแน่ (เช่น น้ำมันเยอะเกินจริง)
   // กันสูตรแหว่ง/เพี้ยน: กรัมรวมวัตถุดิบต่างจากส่วนที่กินเกิน 2 เท่า หรือแคลต่างจากที่ AI ประมาณเกิน 4 เท่า = ไม่ใช้
   const eg = num_(e.grams), ai = num_(e.kcal);
-  if (eg > 0 && (g < eg * 0.5 || g > eg * 2)) return null;
+  // ขั้นต่ำ 0.3 (เดิม 0.5): น้ำราด/น้ำแกงส่วนใหญ่เป็นน้ำซึ่งไม่ใส่รหัส → AI เคยยัดวัตถุดิบอื่นให้กรัมครบ
+  if (eg > 0 && (g < eg * 0.3 || g > eg * 2)) return null;
   if (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) return null;
   const r1 = x => Math.round(x * 10) / 10;
   e.kcal = Math.round(kcal); e.protein = r1(p); e.fat = r1(f); e.carb = r1(c);
@@ -137,9 +141,23 @@ function applyIngredients_(e) {
   const recipe = list.map(it => `${String(it.ref).toUpperCase()}:${Math.round(num_(it.grams))}`).join(' ');
   return {
     note: `คิดจากวัตถุดิบ Thai FCD: ${used.join(' + ')}`,
+    parts: parts,   // ส่วนประกอบรายวัตถุดิบ (ใช้เมื่อ AI ไม่ได้แตก parts มา → ผู้ใช้ปรับทีละส่วนในหน้าแก้อาหารได้)
     per100: { kcal: r1(kcal / g * 100), protein: r1(p / g * 100), fat: r1(f / g * 100), carb: r1(c / g * 100) },
     recipe: recipe + ` (รวม ${Math.round(g)} ก.)`
   };
+}
+
+// เมนูประจำบ้านที่มีสูตร (recipe "A1:60 B1:200 (รวม 275 ก.)") → ส่วนประกอบตามสัดส่วนของกรัมที่กิน · คิดไม่ได้ = []
+function houseParts_(code, grams) {
+  const by = foodRef_().byCode, h = by[String(code || '').toUpperCase().trim()];
+  if (!h || h.group !== 'HOME' || !(num_(grams) > 0)) return [];
+  const items = String(h.recipe || '').match(/[A-Z]+\d+:\d+(\.\d+)?/g) || [];
+  const list = items.map(t => { const [c, w] = t.split(':'); return { ref: c, grams: Number(w) }; });
+  const tot = list.reduce((a, x) => a + x.grams, 0);
+  if (list.length < 2 || !(tot > 0)) return [];
+  const sc = num_(grams) / tot;
+  const res = applyIngredients_({ ingredients: list.map(x => ({ ref: x.ref, grams: x.grams * sc })) });
+  return res ? res.parts : [];
 }
 
 // วัตถุดิบที่น่าจะเกี่ยว (ไม่รวมอาหารปรุงสำเร็จ T) + น้ำมันผัด/ทอด + ไข่ไก่ เสมอ
@@ -156,6 +174,8 @@ function ingredientCandidates_(text, n) {
   const out = scored.slice(0, n || 50).map(x => x[1]);
   const by = foodRef_().byCode;
   OIL_REF_.concat(['H19']).forEach(c => { const r = by[c]; if (r && out.indexOf(r) < 0) out.push(r); });
+  // ของที่อยู่ในแทบทุกจานแต่ผู้ใช้ไม่พิมพ์ (น้ำราด/ผัด: แป้ง น้ำตาล ซอส · ผักใบ) — ไม่มีให้เลือก AI จะยัดวัตถุดิบอื่นแทน (3 ธ.ค. ใช้ "เส้นใหญ่ 310 ก." แทนน้ำราด)
+  STAPLE_RE_.forEach(re => { const r = all.find(x => re.test(refName_(x))); if (r && out.indexOf(r) < 0) out.push(r); });
   return out;
 }
 
