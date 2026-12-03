@@ -141,14 +141,16 @@ function applyIngredients_(e) {
   if (eg > 0 && (g < eg * 0.3 || g > eg * 2)) { e._ingWhy = `กรัมรวม ${Math.round(g)} vs ${eg}`; return null; }
   if (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) { e._ingWhy = `ต่างจาก AI ${Math.round(kcal)} vs ${ai}`; return null; }
   const r1 = x => Math.round(x * 10) / 10;
+  // ต่อ 100 ก. คิดจากน้ำหนักทั้งจาน (รวมน้ำซุป/น้ำราดที่ไม่มีรหัส) ไม่ใช่แค่ผลรวมวัตถุดิบ — ไม่งั้นเมนูบ้านครั้งหน้า (ต่อ 100 ก. × ทั้งจาน) เกินจริง
+  const den = Math.max(g, eg > 0 ? eg : 0);
   e.kcal = Math.round(kcal); e.protein = r1(p); e.fat = r1(f); e.carb = r1(c);
   if (!(num_(e.grams) > 0)) e.grams = g;
   const recipe = list.filter(it => skip.indexOf(it) < 0).map(it => `${String(it.ref).toUpperCase()}:${Math.round(num_(it.grams))}`).join(' ');
   return {
     note: `คิดจากวัตถุดิบ Thai FCD: ${used.join(' + ')}`,
     parts: parts,   // ส่วนประกอบรายวัตถุดิบ (ใช้เมื่อ AI ไม่ได้แตก parts มา → ผู้ใช้ปรับทีละส่วนในหน้าแก้อาหารได้)
-    per100: { kcal: r1(kcal / g * 100), protein: r1(p / g * 100), fat: r1(f / g * 100), carb: r1(c / g * 100) },
-    recipe: recipe + ` (รวม ${Math.round(g)} ก.)`
+    per100: { kcal: r1(kcal / den * 100), protein: r1(p / den * 100), fat: r1(f / den * 100), carb: r1(c / den * 100) },
+    recipe: recipe + ` (รวม ${Math.round(den)} ก.)`
   };
 }
 
@@ -158,7 +160,8 @@ function houseParts_(code, grams) {
   if (!h || h.group !== 'HOME' || !(num_(grams) > 0)) return [];
   const items = String(h.recipe || '').match(/[A-Z]+\d+:\d+(\.\d+)?/g) || [];
   const list = items.map(t => { const [c, w] = t.split(':'); return { ref: c, grams: Number(w) }; });
-  const tot = list.reduce((a, x) => a + x.grams, 0);
+  const m = String(h.recipe || '').match(/รวม\s*(\d+(\.\d+)?)\s*ก/);   // น้ำหนักทั้งจานของสูตร (รวมน้ำ) · ไม่มี = ผลรวมวัตถุดิบ
+  const tot = Math.max(list.reduce((a, x) => a + x.grams, 0), m ? Number(m[1]) : 0);
   if (list.length < 2 || !(tot > 0)) return [];
   const sc = num_(grams) / tot;
   const res = applyIngredients_({ ingredients: list.map(x => ({ ref: x.ref, grams: x.grams * sc })) });
