@@ -124,6 +124,8 @@ function applyIngredients_(e) {
   for (const it of list) {
     const r = by[String(it && it.ref || '').toUpperCase().trim()], w = num_(it && it.grams);
     if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) return null;   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
+    // ของแห้ง/ผง (≥ 300 แคล/100 ก. เช่น ซุปผง แป้ง น้ำตาล เส้นแห้ง) เกิน 150 ก. ในจานเดียว = AI ใช้แทนน้ำราด/น้ำซุป (3 ธ.ค. ซุปกึ่งสำเร็จรูป 250 ก. → 1,480 แคล)
+    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > 150) return null;
     g += w; kcal += num_(r.kcal) * w / 100; p += num_(r.protein) * w / 100; f += num_(r.fat) * w / 100; c += num_(r.carb) * w / 100;
     used.push(`${refName_(r)} ${Math.round(w)} ก.`);
     const x = k => Math.round(num_(r[k]) * w / 100 * 10) / 10;
