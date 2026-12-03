@@ -123,20 +123,20 @@ function applyIngredients_(e) {
   let g = 0, kcal = 0, p = 0, f = 0, c = 0;
   for (const it of list) {
     const r = by[String(it && it.ref || '').toUpperCase().trim()], w = num_(it && it.grams);
-    if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) return null;   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
+    if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) { e._ingWhy = 'รหัส/กรัมผิด ' + (it && it.ref); return null; }   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
     // ของแห้ง/ผง (≥ 300 แคล/100 ก. เช่น ซุปผง แป้ง น้ำตาล เส้นแห้ง) เกิน 150 ก. ในจานเดียว = AI ใช้แทนน้ำราด/น้ำซุป (3 ธ.ค. ซุปกึ่งสำเร็จรูป 250 ก. → 1,480 แคล)
-    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > 150) return null;
+    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > 150) { e._ingWhy = 'ของแห้งเยอะ ' + r.code; return null; }
     g += w; kcal += num_(r.kcal) * w / 100; p += num_(r.protein) * w / 100; f += num_(r.fat) * w / 100; c += num_(r.carb) * w / 100;
     used.push(`${refName_(r)} ${Math.round(w)} ก.`);
     const x = k => Math.round(num_(r[k]) * w / 100 * 10) / 10;
     parts.push({ n: refName_(r), q: `${Math.round(w)} ก.`, k: Math.round(num_(r.kcal) * w / 100), p: x('protein'), c: x('carb'), f: x('fat'), s: `Thai FCD ${r.code}` });
   }
-  if (!(g > 0) || kcal / g * 100 > 700) return null;   // เกิน 700 แคล/100 ก. = สูตรผิดแน่ (เช่น น้ำมันเยอะเกินจริง)
+  if (!(g > 0) || kcal / g * 100 > 700) { e._ingWhy = 'แคล/100ก. สูงเกิน'; return null; }   // เกิน 700 แคล/100 ก. = สูตรผิดแน่ (เช่น น้ำมันเยอะเกินจริง)
   // กันสูตรแหว่ง/เพี้ยน: กรัมรวมวัตถุดิบต่างจากส่วนที่กินเกิน 2 เท่า หรือแคลต่างจากที่ AI ประมาณเกิน 4 เท่า = ไม่ใช้
   const eg = num_(e.grams), ai = num_(e.kcal);
   // ขั้นต่ำ 0.3 (เดิม 0.5): น้ำราด/น้ำแกงส่วนใหญ่เป็นน้ำซึ่งไม่ใส่รหัส → AI เคยยัดวัตถุดิบอื่นให้กรัมครบ
-  if (eg > 0 && (g < eg * 0.3 || g > eg * 2)) return null;
-  if (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) return null;
+  if (eg > 0 && (g < eg * 0.3 || g > eg * 2)) { e._ingWhy = `กรัมรวม ${Math.round(g)} vs ${eg}`; return null; }
+  if (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) { e._ingWhy = `ต่างจาก AI ${Math.round(kcal)} vs ${ai}`; return null; }
   const r1 = x => Math.round(x * 10) / 10;
   e.kcal = Math.round(kcal); e.protein = r1(p); e.fat = r1(f); e.carb = r1(c);
   if (!(num_(e.grams) > 0)) e.grams = g;
