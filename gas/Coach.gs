@@ -826,7 +826,8 @@ grams = น้ำหนักส่วนที่กิน (ใช้หน่�
   if (!src) src = applyRef_(d);   // มี ref + grams → แคล/สารอาหารจากตาราง
   if (/^AI ประมาณ/.test(src)) { const ing = applyIngredients_(d); if (ing) src = ing.note; }   // ไม่บันทึกเมนูบ้านจากปุ่มประมาณ (ยังไม่ได้จด)
   return { qty: String(d.qty || qty || ''), kcal: Math.round(num_(d.kcal)), protein: Math.round(num_(d.protein)),
-    carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: [String(d.note || '').slice(0, 60), src].filter(Boolean).join(' · ').slice(0, 120) };
+    carb: Math.round(num_(d.carb)), fat: Math.round(num_(d.fat)), note: [String(d.note || '').slice(0, 60), src].filter(Boolean).join(' · ').slice(0, 120),
+    detail: { grams: num_(d.grams), ref: String(d.ref || ''), ingredients: Array.isArray(d.ingredients) ? d.ingredients : [], src: src } };   // ไว้ไล่ปัญหา (หน้าเว็บไม่ใช้)
 }
 
 // ===== รูปหุ่น (หน้า / ข้าง / หลัง) =====
