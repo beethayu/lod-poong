@@ -98,10 +98,16 @@ function applyRef_(e) {
       (ap > 0 && tp >= 20 && tp > ap * 3) ||   // โปรตีนจากตารางเกินจริงหลายเท่า
       (/^ข้าว/.test(refName_(r)) && r.group === 'T' && !/ข้าว/.test(String(e.name || '')));   // กับข้าว (เช่น หมูทอด) ห้ามใช้รหัสข้าวราด (ข้าวหมูทอด)
     if (odd) return `AI ประมาณ · ~${Math.round(g)} ก. (ไม่ใช้ตาราง ${r.code} เพราะสัดส่วนต่างกันมาก)`;
+    // ต่างกัน 1.5–4 เท่า (เช่น ราดหน้ามาม่าชามใหญ่ จับคู่ T13 ราดหน้าเส้นใหญ่ 350 ก. ได้ 389 แต่ส่วนประกอบรวม ~700): ใช้ตารางตามเดิม แต่บอกให้ตรวจ
+    const ps = Array.isArray(e.parts) ? e.parts.reduce((a, x) => a + Math.max(0, num_(x && x.k)), 0) : 0;
+    const aiAll = Math.max(ai, ps);
+    const warn = aiAll > 0 && kcal > 0 && (aiAll / kcal >= 1.5 || kcal / aiAll >= 1.5)
+      ? ` · ⚠️ ส่วนประกอบในรูปรวม ~${Math.round(aiAll)} แคล ต่างจากตารางมาก ตรวจชนิดเส้น/ปริมาณ` : '';
+    if (warn) e.conf = 'low';
     const f = k => Math.round(num_(r[k]) * g / 100 * 10) / 10;
     e.kcal = kcal;
     e.protein = f('protein'); e.fat = f('fat'); e.carb = f('carb');
-    return (r.group === 'HOME' ? `เมนูประจำบ้าน ${r.code} ` : `Thai FCD ${r.code} `) + `${refName_(r)} · ${Math.round(g)} ก.`;
+    return (r.group === 'HOME' ? `เมนูประจำบ้าน ${r.code} ` : `Thai FCD ${r.code} `) + `${refName_(r)} · ${Math.round(g)} ก.` + warn;
   }
   return g > 0 ? `AI ประมาณ · ~${Math.round(g)} ก.` : 'AI ประมาณ';
 }
