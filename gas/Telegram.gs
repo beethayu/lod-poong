@@ -42,8 +42,8 @@ function tgEnsureTrigger_() {
 // หน้าเว็บ: ตรวจสถานะ Telegram (ห้ามคืน token กลับไปหน้าเว็บ)
 function tgInfo() {
   const p = PropertiesService.getScriptProperties();
-  const tok = p.getProperty('TG_BOT_TOKEN') || '';
-  const cid = p.getProperty('TG_CHAT_ID') || '';
+  const tok = p.getProperty(propKey_('TG_BOT_TOKEN')) || '';
+  const cid = p.getProperty(propKey_('TG_CHAT_ID')) || '';
   return { on: !!(tok && cid), triggerOn: tgHasTrigger_(), chatMask: cid ? tgMaskChat_(cid) : '' };
 }
 
@@ -52,18 +52,22 @@ function saveTgConfig(token, chatId) {
   return withLock_(() => {
     const p = PropertiesService.getScriptProperties();
     if (token === null) {
-      p.deleteProperty('TG_BOT_TOKEN');
-      p.deleteProperty('TG_CHAT_ID');
-      p.deleteProperty('TG_LAST_SLOT');
-      tgClearTriggers_();
-      return { on: false, triggerOn: false, chatMask: '' };
+      p.deleteProperty(propKey_('TG_BOT_TOKEN'));
+      p.deleteProperty(propKey_('TG_CHAT_ID'));
+      p.deleteProperty(propKey_('TG_LAST_SLOT'));
+      const anyTg = profilesRaw_().some(pr => {
+        const k = pr.id === 'p1' ? 'TG_BOT_TOKEN' : ('TG_BOT_TOKEN_' + pr.id);
+        return !!p.getProperty(k);
+      });
+      if (!anyTg) tgClearTriggers_();
+      return { on: false, triggerOn: anyTg ? tgHasTrigger_() : false, chatMask: '' };
     }
     const tok = String(token || '').trim();
     const cid = String(chatId || '').trim();
     if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(tok)) throw new Error('รูปแบบ Bot Token ไม่ถูกต้อง (ต้องเป็นตัวเลข:ข้อความยาวจาก @BotFather)');
     if (!/^-?\d+$/.test(cid)) throw new Error('รูปแบบ Chat ID ไม่ถูกต้อง (ต้องเป็นตัวเลขเท่านั้น)');
-    p.setProperty('TG_BOT_TOKEN', tok);
-    p.setProperty('TG_CHAT_ID', cid);
+    p.setProperty(propKey_('TG_BOT_TOKEN'), tok);
+    p.setProperty(propKey_('TG_CHAT_ID'), cid);
     try {
       tgEnsureTrigger_();
     } catch (e) {
@@ -110,8 +114,8 @@ function tgSend_(token, chatId, html, buttons) {
 // หน้าเว็บ: ส่งข้อความทดสอบทันที
 function tgTest() {
   const p = PropertiesService.getScriptProperties();
-  const tok = p.getProperty('TG_BOT_TOKEN') || '';
-  const cid = p.getProperty('TG_CHAT_ID') || '';
+  const tok = p.getProperty(propKey_('TG_BOT_TOKEN')) || '';
+  const cid = p.getProperty(propKey_('TG_CHAT_ID')) || '';
   if (!tok || !cid) throw new Error('ยังไม่ได้เชื่อมต่อ Telegram');
   const msg = '✈️ <b>ทดสอบแจ้งเตือนแอปลดพุงสำเร็จ!</b>\nระบบจะตรวจและส่งแจ้งเตือนอัตโนมัติทุก 30 นาที (07:00–23:30 เวลาไทย)';
   return tgSend_(tok, cid, msg, [{ text: '📱 เปิดแอปลดพุง', url: TG_APP_URL_ }]);
@@ -284,8 +288,8 @@ function tgBuildMessage_(items) {
 // Time-driven Trigger ทุก 30 นาที
 function tgTick() {
   const p = PropertiesService.getScriptProperties();
-  const tok = p.getProperty('TG_BOT_TOKEN') || '';
-  const cid = p.getProperty('TG_CHAT_ID') || '';
+  const tok = p.getProperty(propKey_('TG_BOT_TOKEN')) || '';
+  const cid = p.getProperty(propKey_('TG_CHAT_ID')) || '';
   if (!tok || !cid) return;
 
   const slot = tgThaiSlot_(Date.now());
@@ -293,8 +297,8 @@ function tgTick() {
 
   const slotKey = slot.date + ' ' + slot.at;
   const claimed = withLock_(() => {
-    if (p.getProperty('TG_LAST_SLOT') === slotKey) return false;
-    p.setProperty('TG_LAST_SLOT', slotKey);
+    if (p.getProperty(propKey_('TG_LAST_SLOT')) === slotKey) return false;
+    p.setProperty(propKey_('TG_LAST_SLOT'), slotKey);
     return true;
   });
   if (!claimed) return;

@@ -148,16 +148,28 @@ export default {
 };
 
 async function runSlot(at, dow, env, dry) {
-  const st = await gasCall(env, 'pushStatus', [{ week: dow === 0 && SLOTS[at] === 'night' }]);
-  if (!st.sub) return { ok: true, at, sent: false, why: 'no-subscription' };
-  const n = merge(decide(at, dow, st));
-  if (!n) return { ok: true, at, sent: false, why: 'nothing-due' };
-  if (dry) return { ok: true, at, dow, sent: false, dry: true, would: n };
-  // Cron ยิงซ้ำรอบเดิมได้ (at-least-once) → จองรอบไว้ที่ GAS ก่อนส่ง ซ้ำ = ข้าม
-  if (!(await gasCall(env, 'pushMark', [st.today + ' ' + at]))) return { ok: true, at, sent: false, why: 'duplicate-run' };
-  const r = await sendTo(st.sub, n, env);
-  if (r.gone) await gasCall(env, 'pushGone', [st.sub.endpoint]);
-  return Object.assign({ at, title: n.title, tag: n.tag }, r);   // log หัวข้อที่ส่ง (ไม่มีข้อมูลลับ) ไว้ตรวจย้อนหลัง
+  const week = dow === 0 && SLOTS[at] === 'night';
+  let list;
+  try {
+    list = await gasCall(env, 'pushStatusAll', [{ week }]);
+  } catch (e) {
+    const st = await gasCall(env, 'pushStatus', [{ week }]);
+    list = st && st.sub ? [Object.assign({ p: 'p1' }, st)] : [];
+  }
+  if (!Array.isArray(list) || !list.length) return { ok: true, at, sent: false, why: 'no-subscription' };
+  const results = [];
+  for (const st of list) {
+    if (!st || !st.sub) continue;
+    const p = st.p || 'p1';
+    const n = merge(decide(at, dow, st));
+    if (!n) { results.push({ p, sent: false, why: 'nothing-due' }); continue; }
+    if (dry) { results.push({ p, sent: false, dry: true, would: n }); continue; }
+    if (!(await gasCall(env, 'pushMark', [st.today + ' ' + at, { p }]))) { results.push({ p, sent: false, why: 'duplicate-run' }); continue; }
+    const r = await sendTo(st.sub, n, env);
+    if (r.gone) await gasCall(env, 'pushGone', [st.sub.endpoint, { p }]);
+    results.push(Object.assign({ p, at, title: n.title, tag: n.tag }, r));
+  }
+  return results.length === 1 ? results[0] : { ok: true, at, results };
 }
 
 // ---------- คุยกับ Apps Script ----------

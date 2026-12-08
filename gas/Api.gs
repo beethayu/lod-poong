@@ -9,8 +9,9 @@ const APP_VERSION = '1.0';
 const API_ALLOW_ = [
   'initSetup', 'getAll', 'saveSettings', 'saveLog', 'deleteLog', 'saveWorkout', 'setGeminiKey', 'changeApiKey',
   'coachSend', 'coachUndo', 'clearChat', 'getTip', 'getPhoto', 'estimateFood', 'savePhoto', 'deletePhoto', 'aiPlan', 'comparePhotos',
-  'savePushSub', 'pushInfo', 'pushStatus', 'pushMark', 'pushGone', 'tgInfo', 'saveTgConfig', 'tgTest', 'garminSyncNow', 'setGhToken',
+  'savePushSub', 'pushInfo', 'pushStatus', 'pushStatusAll', 'pushMark', 'pushGone', 'tgInfo', 'saveTgConfig', 'tgTest', 'garminSyncNow', 'setGhToken',
   'garminTokens', 'importGarmin', 'importHealth',
+  'listProfiles', 'verifyPin', 'saveProfile',
   'saveFoodRef',   // โหลดตารางอาหารอ้างอิง (Thai FCD) เข้าชีตส่วนตัว — Lead-Claude เรียกผ่าน API
   'saveHouseMenu', // โหลดสูตรเมนูประจำบ้าน (คำนวณจากวัตถุดิบ Thai FCD)
   'lookupBarcode'  // หน้าเว็บ/ทดสอบ: ดูข้อมูลสินค้าจากบาร์โค้ด (ของประจำ หรือ Open Food Facts) ไม่บันทึก
@@ -24,7 +25,7 @@ function doGet(e) {
   if (p.fn) {
     let args = [];
     try { args = p.args ? JSON.parse(p.args) : []; } catch (err) {}
-    return apiRun_(p.fn, args, p.k);
+    return apiRun_(p.fn, args, p.k, p.p, p.pt);
   }
   return apiOut_({ ok: true, app: 'lod-poong', version: APP_VERSION, setup: !apiKey_() });
 }
@@ -36,7 +37,7 @@ function doPost(e) {
   } catch (err) {
     return apiOut_({ ok: false, error: 'ข้อมูลที่ส่งมาไม่ใช่ JSON' });
   }
-  return apiRun_(req.fn, req.args === undefined ? [] : req.args, req.k);
+  return apiRun_(req.fn, req.args === undefined ? [] : req.args, req.k, req.p, req.pt);
 }
 
 function apiKey_() {
@@ -57,7 +58,7 @@ function authFail_() {
   CacheService.getScriptCache().put('auth_fail', JSON.stringify(s), ttl);
 }
 
-function apiRun_(fn, args, k) {
+function apiRun_(fn, args, k, p, pt) {
   try {
     const key = apiKey_();
     // ยังไม่ตั้งรหัส: เรียกได้แค่ initSetup / getAll (เพื่อให้หน้าเว็บรู้ว่าต้องตั้งค่า)
@@ -72,10 +73,26 @@ function apiRun_(fn, args, k) {
         return apiOut_({ ok: false, error: 'AUTH: รหัสผ่านไม่ถูกต้อง' });
       }
     }
-    const f = typeof fn === 'string' && API_ALLOW_.indexOf(fn) >= 0 ? globalThis[fn] : null;
-    if (typeof f !== 'function') throw new Error('ไม่อนุญาตให้เรียก: ' + String(fn).slice(0, 40));
-    const result = f.apply(null, Array.isArray(args) ? args : [args]);
-    return apiOut_({ ok: true, result: result === undefined ? null : result });
+    const pid = (p && /^[a-z0-9_]{1,12}$/i.test(String(p))) ? String(p) : 'p1';
+    const noPtFns = ['listProfiles', 'verifyPin'];
+    const isNewProf = fn === 'saveProfile' && Array.isArray(args) && args[0] && !args[0].id;
+    const prof = profileOf_(pid);
+    if (noPtFns.indexOf(fn) < 0 && !isNewProf && (!prof || prof.pin_hash)) {
+      if (!prof || !verifyProfileToken_(pid, pt)) {
+        authFail_();
+        return apiOut_({ ok: false, error: 'PIN_AUTH: ต้องใส่ PIN ของโปรไฟล์' });
+      }
+    }
+    PROFILE_ = pid;
+    try {
+      const f = typeof fn === 'string' && API_ALLOW_.indexOf(fn) >= 0 ? globalThis[fn] : null;
+      if (typeof f !== 'function') throw new Error('ไม่อนุญาตให้เรียก: ' + String(fn).slice(0, 40));
+      const result = f.apply(null, Array.isArray(args) ? args : [args]);
+      return apiOut_({ ok: true, result: result === undefined ? null : result });
+    } finally {
+      PROFILE_ = 'p1';
+      sheets__ = {};
+    }
   } catch (err) {
     return apiOut_({ ok: false, error: String((err && err.message) || err) });
   }

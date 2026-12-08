@@ -893,10 +893,15 @@
 <script>
 // ===== เชื่อมกับ Apps Script =====
 const API_URL = 'https://script.google.com/macros/s/AKfycbzh7rtLdGZsLiAxsb4vaAZrMLoRUB5jLt27X9tYF2GRJSmtFwJe61v-JlTqsIXpMc6y/exec';
-const KEY_STORE = 'lp_key', DATA_STORE = 'lp_data', UI_STORE = 'lp_ui';
+const KEY_STORE = 'lp_key', DATA_STORE = 'lp_data', UI_STORE = 'lp_ui', PROF_STORE = 'lp_profile', PT_STORE = 'lp_pt_';
 const KEY_MIN = 12;   // ตรงกับ KEY_MIN_ ใน gas/Api.gs
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const curProfile = () => lsGet(PROF_STORE) || 'p1';
+const dataKey = () => curProfile() === 'p1' ? DATA_STORE : (DATA_STORE + '_' + curProfile());
+const queueKey = () => curProfile() === 'p1' ? QUEUE_STORE : (QUEUE_STORE + '_' + curProfile());
+const isKbMode = () => !!(S().modes && S().modes.kb) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).kb;
+const isWatchDev = () => (S().device === 'watch') || (((D && D.profiles || []).find(p => p.id === curProfile()) || {}).device === 'watch');
 (function () {
   const m = location.search.match(/[?&]k=([^&]+)/);
   if (m) { lsSet(KEY_STORE, decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.hash); }
@@ -916,12 +921,12 @@ function api1(fn, args) {
   return fetch(API_URL, {
     method: 'POST', redirect: 'follow', signal: ctrl.signal,
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ fn: fn, args: args || [], k: lsGet(KEY_STORE) || '' })
+    body: JSON.stringify({ fn: fn, args: args || [], k: lsGet(KEY_STORE) || '', p: curProfile(), pt: lsGet(PT_STORE + curProfile()) || '' })
   })
     .catch(e => { const x = new Error(e.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ สัญญาณอาจอ่อน ลองใหม่' : 'เชื่อมต่อไม่ได้ ตรวจสอบเน็ต'); x.net = true; throw x; })
     .then(r => r.json().catch(() => { throw new Error('เซิร์ฟเวอร์ตอบผิดรูปแบบ (สคริปต์อาจยังไม่ได้อนุญาตสิทธิ์)'); }))
     .then(j => {
-      if (!j.ok) { const e = new Error(j.error || 'เกิดข้อผิดพลาด'); e.auth = /^AUTH/.test(j.error || ''); e.setup = /^SETUP/.test(j.error || ''); e.lock = /^LOCK/.test(j.error || ''); throw e; }
+      if (!j.ok) { const e = new Error(j.error || 'เกิดข้อผิดพลาด'); e.auth = /^AUTH/.test(j.error || ''); e.pinAuth = /^PIN_AUTH/.test(j.error || ''); e.setup = /^SETUP/.test(j.error || ''); e.lock = /^LOCK/.test(j.error || ''); throw e; }
       return j.result;
     })
     .finally(() => clearTimeout(timer));
@@ -935,12 +940,13 @@ function run(fn, args, msg, after) {
 // คิวเก็บใน localStorage ด้วย (lp_q): iOS พักแอปตอนล็อกจอ/สลับแอป ถ้าคิวอยู่แค่ในหน่วยความจำ รายการที่ยังส่งไม่ทันจะหาย
 // ลบออกจากคิวเมื่อส่งสำเร็จหรือถูกปฏิเสธเท่านั้น · เน็ตหลุดนาน/ถูกล็อก = เก็บไว้ ส่งต่อเมื่อเปิดแอป/เน็ตกลับ
 const QUEUE_STORE = 'lp_q';
-let syncQ = (() => { try { const q = JSON.parse(lsGet(QUEUE_STORE) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } })();
+const loadQ = () => { try { const q = JSON.parse(lsGet(queueKey()) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } };
+let syncQ = loadQ();
 let syncing = false, syncWait = null;
-const saveQ = () => { if (syncQ.length) lsSet(QUEUE_STORE, JSON.stringify(syncQ)); else { try { localStorage.removeItem(QUEUE_STORE); } catch (e) {} } };
+const saveQ = () => { if (syncQ.length) lsSet(queueKey(), JSON.stringify(syncQ)); else { try { localStorage.removeItem(queueKey()); } catch (e) {} } };
 function sync(fn, args, local) {
   // เก็บ D ที่แก้แล้วด้วย: iOS ปิดแอปแล้วเปิดใหม่ตอนออฟไลน์ รายการที่รอส่งต้องยังเห็นบนจอ
-  if (local) { local(); render(); if (D) lsSet(DATA_STORE, JSON.stringify(D)); }
+  if (local) { local(); render(); if (D) lsSet(dataKey(), JSON.stringify(D)); }
   syncQ.push([fn, args]); saveQ(); pumpSync();
 }
 function syncLater(ms, msg) {
@@ -954,15 +960,27 @@ function pumpSync() {
   if (!syncQ.length) { dot.style.display = 'none'; return; }
   clearTimeout(syncWait); syncWait = null;
   syncing = true; dot.style.display = 'block'; dot.textContent = 'กำลังบันทึก…';
+  const p0 = curProfile();
   const job = syncQ[0], [fn, args] = job;
-  const done = () => { if (syncQ[0] === job) syncQ.shift(); saveQ(); };
+  const done = () => {
+    if (curProfile() === p0) { if (syncQ[0] === job) syncQ.shift(); saveQ(); }
+    else {
+      try {
+        const k = p0 === 'p1' ? QUEUE_STORE : (QUEUE_STORE + '_' + p0);
+        const q = JSON.parse(lsGet(k) || '[]');
+        if (Array.isArray(q) && q.length) { q.shift(); if (q.length) lsSet(k, JSON.stringify(q)); else localStorage.removeItem(k); }
+      } catch (e) {}
+    }
+  };
   api(fn, args).then(d => {
     syncing = false; pumpSync.tries = 0; done();
+    if (curProfile() !== p0) { pumpSync(); return; }
     // ใช้ข้อมูลจากชีตเมื่อไม่มีอะไรค้างส่ง (กันจอกระพริบย้อนกลับ)
-    if (!syncQ.length && d && d.log && !pending) { const sc = document.getElementById('app').scrollTop; D = Object.assign(d, { tip: d.tip || (D && D.tip) }); lsSet(DATA_STORE, JSON.stringify(D)); if (tab !== 'add' && tab !== 'set') { render(); document.getElementById('app').scrollTop = sc; } }
+    if (!syncQ.length && d && d.log && !pending) { const sc = document.getElementById('app').scrollTop; D = Object.assign(d, { tip: d.tip || (D && D.tip) }); lsSet(dataKey(), JSON.stringify(D)); if (tab !== 'add' && tab !== 'set') { render(); document.getElementById('app').scrollTop = sc; } }
     pumpSync();
   }).catch(e => {
     syncing = false;
+    if (curProfile() !== p0) { pumpSync(); return; }
     // เน็ตหลุด: ลองซ้ำเอง 4 ครั้ง (ทุกคำสั่งส่งซ้ำได้ไม่เบิ้ล — ใช้ id จากฝั่งเว็บ) แล้วเก็บไว้รอเน็ตกลับ ไม่ทิ้ง
     if (e.net) {
       pumpSync.tries = (pumpSync.tries || 0) + 1;
@@ -993,6 +1011,7 @@ function newLogId() {
     Math.floor(Math.random() * 1679616).toString(36).toUpperCase().padStart(4, '0');
 }
 function handleErr(e) {
+  if (e.pinAuth) { try { localStorage.removeItem(PT_STORE + curProfile()); } catch (x) {} return showPinBox(curProfile()); }
   if (e.auth) return showKeyBox();
   if (e.setup) return showSetup();
   alert(e.message);
@@ -1065,9 +1084,9 @@ function setData(d, soft) {
   if (d.needsSetup) { D = d; render(); return showSetup(); }
   // getAll ส่ง now (เวลาเครื่องเซิร์ฟเวอร์) เปลี่ยนทุกนาที → ตัดออกก่อนเทียบ ไม่งั้นนับว่า "เปลี่ยน" ทุกครั้ง
   const noNow = s => String(s || '').replace(/"now":"[^"]*"/, '');
-  const js = JSON.stringify(d), same = D && !D.needsSetup && noNow(js) === noNow(lsGet(DATA_STORE));
+  const js = JSON.stringify(d), same = D && !D.needsSetup && noNow(js) === noNow(lsGet(dataKey()));
   D = d;
-  lsSet(DATA_STORE, js);
+  lsSet(dataKey(), js);
   if (!dDate) dDate = d.today;
   if (!soft) { clearTimeout(renderWait); renderWait = null; render(); }
   else if (!same) renderSoon();
@@ -3477,7 +3496,7 @@ function applyDelta(d) {
     const seen = {}; cur.forEach(c => seen[c.msg_id] = 1);
     D.chat = cur.concat(d.chat.filter(c => !seen[c.msg_id])).slice(-80);
   }
-  lsSet(DATA_STORE, JSON.stringify(D));
+  lsSet(dataKey(), JSON.stringify(D));
   clearTimeout(renderWait); renderWait = null; render();
 }
 function sendChat(q) {
@@ -4284,9 +4303,10 @@ function trainHtml() {
   const td = todayIso(), week = [];
   for (let i = 6; i >= 0; i--) { const d = addDays(td, -i); week.push({ d, ...totals(dayLogs(d)) }); }
   const mx = Math.max(30, ...week.map(w => w.exMin)), L = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-  const body = W ? workoutHtml() : tSeg === 'plan' ? planHtml() : tSeg === 'lib' ? libHtml() : trainToday();
+  const kb = isKbMode();
+  const body = kb ? kbTrainHtml() : (W ? workoutHtml() : tSeg === 'plan' ? planHtml() : tSeg === 'lib' ? libHtml() : trainToday());
   return `<div class="hd tall"><div class="hd-in"><div class="hd-top"><div class="hd-title">🏋️ ฝึก</div>${W ? '' : `<button class="hd-btn" onclick="openForm('exercise')" aria-label="เพิ่ม">＋</button>`}</div>
-      ${W ? '' : `<div class="seg-dk">${[['today', 'วันนี้'], ['plan', 'แผน'], ['lib', 'ท่าทั้งหมด']].map(([k, n]) => `<button class="${tSeg === k ? 'on' : ''}" onclick="tSeg='${k}';libPick=-1;render()">${n}</button>`).join('')}</div>`}</div></div>
+      ${W || kb ? '' : `<div class="seg-dk">${[['today', 'วันนี้'], ['plan', 'แผน'], ['lib', 'ท่าทั้งหมด']].map(([k, n]) => `<button class="${tSeg === k ? 'on' : ''}" onclick="tSeg='${k}';libPick=-1;render()">${n}</button>`).join('')}</div>`}</div></div>
     <div class="wrap">
       ${W ? '' : `<div class="float"><div class="stat3c"><div class="sc ex"><small>⏱️ 7 วัน</small><b>${fmt(week.reduce((s, w) => s + w.exMin, 0))} <small style="display:inline;font-size:12px">นาที</small></b></div>
           <div class="sc orange"><small>🔥 เผาไป</small><b>${fmt(week.reduce((s, w) => s + w.ex, 0))}</b></div><div class="sc left"><small>📅 วันที่ขยับ</small><b>${week.filter(w => w.exMin).length}/7</b></div></div>
@@ -4404,6 +4424,48 @@ function dbSetupHtml() {
     <p class="note" style="margin:6px 0 0">ดูได้จากกล่อง/หน้าสินค้า เช่น "2–32 กก. ปรับทีละ 1 หรือ 2" · ระหว่างฝึกแตะเซ็ตซ้ำแก้ กก. ที่ยกจริงได้เสมอ</p>`;
 }
 
+function kbVideos() {
+  const v = S().kb_videos;
+  return Array.isArray(v) && v.length ? v : [{ title: 'Kettlebell Workout 15 นาที', url: 'https://www.youtube.com/watch?v=VCcar3MA07w', min: 15 }];
+}
+function kbTrainHtml() {
+  const vids = kbVideos();
+  const w = (latestW() || { weight: 60 }).weight;
+  return `<div class="tcard"><div class="tch">🎬 ออกกำลังตามคลิป Kettlebell</div>
+    <p class="note" style="margin:2px 0 10px">โหมดเฉพาะโปรไฟล์ — ซ่อนตารางดัมเบล/วิดพื้น เล่นตามคลิปบนทีวีแล้วกดบันทึกได้เลย</p>
+    ${vids.map((v, i) => {
+      const m = num(v.min) || 15, kc = Math.round(6 * w * m / 60);
+      return `<div class="card" style="padding:12px;margin-bottom:8px">
+        <div class="t1">${esc(v.title || 'คลิป Kettlebell')}</div>
+        <div class="t2" style="margin:2px 0 8px">${m} นาที · ประมาณ ~${fmt(kc)} แคล</div>
+        <div style="display:flex;gap:8px">
+          <a class="btn" style="flex:1;text-align:center;text-decoration:none" href="${esc(v.url)}" target="_blank" rel="noopener">▶ เปิดคลิป</a>
+          <button class="btn pri" style="flex:1.4" onclick="logKbDone(${i})">✅ ออกจบแล้ว ${m} นาที</button>
+        </div></div>`;
+    }).join('')}
+    <button class="btn full" style="margin-top:4px" onclick="openAddKbVideo()">＋ เพิ่มลิงก์คลิป YouTube</button></div>`;
+}
+function logKbDone(idx) {
+  const v = kbVideos()[idx] || kbVideos()[0], min = num(v.min) || 15, w = (latestW() || { weight: 60 }).weight;
+  const o = { log_id: newLogId(), date: todayIso(), time: nowHM(), kind: 'exercise', name: v.title || 'Kettlebell ตามคลิป', minutes: min, kcal: Math.round(6 * w * min / 60), source: 'manual', note: 'ตามคลิป Kettlebell' };
+  sync('saveLog', [o], () => D.log.push(o));
+  toast(`✅ บันทึก ${o.name} (${min} นาที) แล้ว`);
+}
+function openAddKbVideo() {
+  openSheet('เพิ่มคลิปออกกำลัง', `<div class="fld"><label>ชื่อคลิป</label><input class="inp" id="kbTitle" placeholder="เช่น Kettlebell 15 นาที"></div>
+    <div class="fld"><label>ลิงก์ YouTube</label><input class="inp" id="kbUrl" placeholder="https://www.youtube.com/watch?v=..."></div>
+    <div class="fld"><label>เวลา (นาที)</label><input class="inp" id="kbMin" type="text" inputmode="decimal" value="15"></div>`,
+    `<button class="btn pri" onclick="saveKbVideo()">บันทึก</button>`);
+}
+function saveKbVideo() {
+  const title = document.getElementById('kbTitle').value.trim() || 'Kettlebell ตามคลิป';
+  const url = document.getElementById('kbUrl').value.trim();
+  const min = Math.max(5, Math.round(num(document.getElementById('kbMin').value) || 15));
+  if (!/^https?:\/\//i.test(url)) return alert('ใส่ลิงก์ https://...');
+  const list = kbVideos().concat([{ title, url, min }]);
+  sync('saveSettings', [{ kb_videos: list }], () => { D.settings.kb_videos = list; });
+  closeSheet(); toast('เพิ่มคลิปแล้ว');
+}
 function trainToday() {
   const s = S();
   const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน (กลาง)', '🚴'], ['งานไร่/งานสวน', '🌾']];
@@ -4720,7 +4782,7 @@ function pushRefresh() {
 function pushCardHtml() {
   if (!PU.chk) { PU.chk = true; pushRefresh(); }
   const row = (t2, btn) => `<div class="card verrow"><div class="grow"><div class="t1">🔔 แจ้งเตือนให้จด</div><div class="t2">${t2}</div></div>${btn || ''}</div>`;
-  if (!isStandalone()) return row('เปิดแอปจากไอคอนบนหน้าจอโฮมก่อน (Safari ส่งแจ้งเตือนไม่ได้)');
+  if (!isStandalone()) return row('บน iPhone: กดปุ่มแชร์ (□↑) ใน Safari → "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen) แล้วเปิดจากไอคอนนั้นก่อน');
   if (!pushOk()) return row('เครื่องนี้ยังไม่รองรับ ลองลบไอคอนแล้วเพิ่มลงหน้าจอโฮมใหม่');
   if (!VAPID_PUBLIC) return row('ยังไม่ได้ตั้งเซิร์ฟเวอร์แจ้งเตือน');
   if (Notification.permission === 'denied') return row('ถูกปิดไว้ในเครื่อง: การตั้งค่า › การแจ้งเตือน › ลดพุง');
@@ -4863,10 +4925,12 @@ function setHtml() {
       <div class="flbl">โค้ชเน้นเรื่อง</div>
       <div class="card fcard"><label class="frow tall"><textarea onchange="SS.focus=this.value">${esc(s.focus)}</textarea></label></div>
       <button class="btn pri full" style="margin-top:14px" onclick="saveSet()">บันทึกการตั้งค่า</button>
-      <div class="flbl" style="margin-top:22px">อื่น ๆ</div>
+      <div class="flbl" style="margin-top:22px">โปรไฟล์ &amp; อื่น ๆ</div>
       <div class="card">
-        <button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">${hasGarmin() ? 'ทางลัดน้ำหนัก (เครื่องชั่ง)' : 'ทางลัด Apple Health'}</div><div class="t2">${hasGarmin() ? 'น้ำหนัก + % ไขมัน · ก้าว/นอนมาจาก Garmin แล้ว' : 'น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา'}</div></div><span>›</span></button>
-        ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองวันละ 3 รอบ 07:17 · 12:17 · 16:47 (GitHub Actions อาจช้า 30–60 นาที) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}
+        <button class="row" onclick="openProfiles()"><div class="ico">👤</div><div class="grow"><div class="t1">โปรไฟล์: ${esc((((D && D.profiles) || []).find(p => p.id === curProfile()) || {}).name || curProfile())}</div><div class="t2">สลับโปรไฟล์ / เพิ่มโปรไฟล์ใหม่ (มี PIN แยก)</div></div><span>›</span></button>
+        ${isWatchDev() ? `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Apple Watch</div><div class="t2">ดูก้าวและการนอนบน Watch · ในแอปเน้นจดอาหาร/น้ำหนัก/สุขภาพ</div></div></div>` :
+        `<button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">${hasGarmin() ? 'ทางลัดน้ำหนัก (เครื่องชั่ง)' : 'ทางลัด Apple Health'}</div><div class="t2">${hasGarmin() ? 'น้ำหนัก + % ไขมัน · ก้าว/นอนมาจาก Garmin แล้ว' : 'น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา'}</div></div><span>›</span></button>
+        ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองวันละ 3 รอบ 07:17 · 12:17 · 16:47 (GitHub Actions อาจช้า 30–60 นาที) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}`}
         <button class="row" onclick="openGemini()"><div class="ico">✨</div><div class="grow"><div class="t1">รหัส Gemini</div><div class="t2">${D.gemini ? 'ใส่แล้ว' : 'ยังไม่ได้ใส่ — โค้ชยังใช้ไม่ได้'}</div></div><span>›</span></button>
         <button class="row" onclick="openChangeKey()"><div class="ico">🔑</div><div class="grow"><div class="t1">เปลี่ยนรหัสเข้าแอป</div>${D.weakKey ? `<div class="t2" style="color:#C0392B">⚠️ รหัสสั้นกว่า ${KEY_MIN} ตัว ควรเปลี่ยน</div>` : ''}</div><span>›</span></button>
         <a class="row" href="${esc(D.sheetUrl || '#')}" target="_blank" style="color:inherit;text-decoration:none"><div class="ico">📄</div><div class="grow"><div class="t1">เปิด Google Sheets</div></div><span>›</span></a>
@@ -5065,12 +5129,86 @@ function changeKey() {
 }
 
 // ===== เริ่ม =====
+function showWatchNote() {
+  alert('⌚ ทำไม Apple Watch ไม่ซิงก์อัตโนมัติ:\nคำสั่งลัด iOS (Apple Health) มักรวนเมื่อรันอัตโนมัติ\n\nแนะนำ: ดูก้าวและการนอนบน Apple Watch โดยตรง ส่วนในแอปนี้เน้นจดอาหาร น้ำหนัก และสุขภาพแทนครับ');
+}
+function openProfiles() {
+  const renderList = list => {
+    const cur = curProfile();
+    openSheet('เลือกโปรไฟล์', `<div class="card">${list.map(p => `<button class="row" onclick="selectProfile('${p.id}',${!!p.hasPin})">
+      <div class="ico">${p.sex === 'female' ? '👩' : '👨'}</div>
+      <div class="grow"><div class="t1">${esc(p.name)}${p.id === cur ? ' ✓' : ''}</div><div class="t2">${p.device === 'watch' ? 'Apple Watch' : p.device === 'garmin' ? 'Garmin' : 'iPhone'}${p.hasPin ? ' · 🔒 มี PIN' : ''}</div></div><span>›</span></button>`).join('')}</div>`,
+      `<button class="btn pri" onclick="openNewProfile()">＋ เพิ่มโปรไฟล์ใหม่</button>`);
+  };
+  if (D && D.profiles) renderList(D.profiles);
+  else api('listProfiles').then(renderList).catch(e => handleErr(e));
+}
+function selectProfile(pid, hasPin) {
+  if (hasPin && !lsGet(PT_STORE + pid)) return showPinBox(pid);
+  lsSet(PROF_STORE, pid);
+  syncQ = loadQ();
+  PU = { st: '', chk: false };
+  D = null;
+  try { const c = JSON.parse(lsGet(dataKey()) || 'null'); if (c && c.log) D = c; } catch (e) {}
+  closeSheet();
+  load(true);
+}
+function showPinBox(pid) {
+  openSheet('ใส่ PIN โปรไฟล์', `<div class="fld"><label>PIN 4–6 หลัก</label><input class="inp" id="pinIn" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>`,
+    `<button class="btn" onclick="selectProfile('p1',false)">กลับโปรไฟล์หลัก</button><button class="btn pri" onclick="doVerifyPin('${pid}')">ยืนยัน</button>`);
+}
+function doVerifyPin(pid) {
+  const pin = document.getElementById('pinIn').value.trim();
+  busy('กำลังตรวจ PIN…');
+  api('verifyPin', [pid, pin]).then(r => {
+    busy(false);
+    lsSet(PT_STORE + pid, r.pt);
+    lsSet(PROF_STORE, pid);
+    syncQ = loadQ();
+    PU = { st: '', chk: false };
+    D = null;
+    closeSheet();
+    load(true);
+  }).catch(e => { busy(false); alert(e.message); });
+}
+function openNewProfile() {
+  openSheet('เพิ่มโปรไฟล์ใหม่', `<div class="fld"><label>ชื่อ</label><input class="inp" id="npName" placeholder="เช่น แฟน"></div>
+    <div class="fld"><label>เพศ</label><select class="inp" id="npSex"><option value="female">หญิง</option><option value="male">ชาย</option></select></div>
+    <div class="fld"><label>วันเกิด</label><input class="inp" id="npBirth" type="date"></div>
+    <div class="fld"><label>อุปกรณ์ที่ใช้</label><select class="inp" id="npDev" onchange="if(this.value==='watch')showWatchNote()"><option value="iphone">iPhone อย่างเดียว</option><option value="watch">Apple Watch</option><option value="other">อื่น ๆ</option></select></div>
+    <div class="fld"><label><input type="checkbox" id="npKb" checked> โหมดออกกำลังตามคลิป Kettlebell 15 นาที</label></div>
+    <div class="fld"><label>ตั้ง PIN 4–6 หลัก</label><input class="inp" id="npPin" type="password" inputmode="numeric" maxlength="6" placeholder="เช่น 1234"></div>`,
+    `<button class="btn pri" onclick="saveNewProfile()">สร้างโปรไฟล์</button>`);
+}
+function saveNewProfile() {
+  const name = document.getElementById('npName').value.trim();
+  const sex = document.getElementById('npSex').value;
+  const birth = document.getElementById('npBirth').value;
+  const device = document.getElementById('npDev').value;
+  const kb = document.getElementById('npKb').checked;
+  const pin = document.getElementById('npPin').value.trim();
+  if (!name) return alert('ใส่ชื่อโปรไฟล์');
+  if (!/^\d{4,6}$/.test(pin)) return alert('ตั้ง PIN เป็นตัวเลข 4–6 หลัก');
+  busy('กำลังสร้างโปรไฟล์…');
+  api('saveProfile', [{ name, sex, birth, device, pin, modes: { bp: false, pcos: false, kb } }]).then(r => {
+    busy(false);
+    lsSet(PT_STORE + r.profile.id, r.pt);
+    lsSet(PROF_STORE, r.profile.id);
+    syncQ = loadQ();
+    PU = { st: '', chk: false };
+    D = null;
+    closeSheet();
+    toast('สร้างโปรไฟล์แล้ว');
+    load(true);
+  }).catch(e => { busy(false); alert(e.message); });
+}
 function load(force) {
   loadQuotes();
   const hadErr = !!netErr; netErr = '';   // เคยขึ้นแถบเน็ตหลุด → ต้องวาดใหม่ให้แถบหาย
   // force = ต้องวาดใหม่ (คิวถูกปฏิเสธ/ลองใหม่)
   // (1 ธ.ค.: คอมเมนต์นี้เคยอยู่กลางบรรทัด กลืน syncResume() กับ .catch ทิ้ง → โหลดพลาดแล้วแอปเงียบค้าง · คิวบันทึกไม่เดินต่อ)
   return api('getAll').then(d => { setData(d, !force && !hadErr && !!D && !D.needsSetup); syncResume(); }).catch(e => {
+    if (e.pinAuth) { try { localStorage.removeItem(PT_STORE + curProfile()); } catch (x) {} return showPinBox(curProfile()); }
     if (e.auth) { if (!D) netErr = 'รหัสเข้าแอปไม่ถูกต้อง'; render(); return showKeyBox(); }
     if (e.setup) { D = { needsSetup: true }; render(); return showSetup(); }
     netErr = e.message; render();
@@ -5139,7 +5277,7 @@ function openLink(search, live) {
 }
 (function init() {
   try { const ui = JSON.parse(lsGet(UI_STORE) || '{}'); if (ui.tab && Date.now() - ui.at < 30 * 60e3) tab = ui.tab; } catch (e) {}
-  try { const c = JSON.parse(lsGet(DATA_STORE) || 'null'); if (c && c.log) { D = c; dDate = todayIso(); } } catch (e) {}
+  try { const c = JSON.parse(lsGet(dataKey()) || 'null'); if (c && c.log) { D = c; dDate = todayIso(); } } catch (e) {}
   openLink(location.search, false);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

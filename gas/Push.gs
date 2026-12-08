@@ -3,7 +3,7 @@
 // เหตุผล: หน้าตั้งค่าบันทึก Settings ทั้งก้อน ถ้าเก็บในชีตจะโดนค่าเก่าทับได้
 
 function pushSub_() {
-  const raw = PropertiesService.getScriptProperties().getProperty('PUSH_SUB');
+  const raw = PropertiesService.getScriptProperties().getProperty(propKey_('PUSH_SUB'));
   if (!raw) return null;
   try { return JSON.parse(raw); } catch (e) { return null; }
 }
@@ -11,11 +11,11 @@ function pushSub_() {
 // หน้าเว็บ: กดเปิด/ปิดแจ้งเตือน (sub = PushSubscription.toJSON() หรือ null = ปิด)
 function savePushSub(sub) {
   return withLock_(() => {
-    const p = PropertiesService.getScriptProperties();
-    if (!sub) { p.deleteProperty('PUSH_SUB'); return { on: false }; }
+    const p = PropertiesService.getScriptProperties(), kSub = propKey_('PUSH_SUB');
+    if (!sub) { p.deleteProperty(kSub); return { on: false }; }
     const k = sub.keys || {};
     if (!/^https:\/\//.test(String(sub.endpoint || '')) || !k.p256dh || !k.auth) throw new Error('ข้อมูลการแจ้งเตือนไม่ครบ ลองกดเปิดใหม่');
-    p.setProperty('PUSH_SUB', JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: k.p256dh, auth: k.auth }, at: nowStr_() }));
+    p.setProperty(kSub, JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: k.p256dh, auth: k.auth }, at: nowStr_() }));
     return { on: true };
   });
 }
@@ -35,6 +35,12 @@ function hm2_(t) {
 // Worker: วันนี้จดอะไรไปแล้วบ้าง + ตัวเลขสำหรับฟีดแบ็ก + IF + สรุป 7 วัน + subscription สำหรับส่ง
 // opt.week = true เฉพาะรอบสรุปสัปดาห์ · ปิดแจ้งเตือนอยู่ = ไม่อ่านชีตเลย
 function pushStatus(opt) {
+  const prevP = PROFILE_;
+  if (opt && opt.p && String(opt.p) !== PROFILE_) {
+    if (PROFILE_ !== 'p1') throw new Error('PIN_AUTH: ไม่มีสิทธิ์เข้าถึงโปรไฟล์อื่น');
+    PROFILE_ = String(opt.p);
+  }
+  try {
   const today = today_(), sub = pushSub_();
   if (!sub && !(opt && opt.allowNoSub)) return { sub: null, today: today };
   const s = settings_();
@@ -51,7 +57,7 @@ function pushStatus(opt) {
   let ex = sum(logs.filter(l => l.kind === 'exercise'), 'kcal');
   const dailyMap = {};
   try {
-    if (ss_().getSheetByName(SH_.DAILY.name)) {
+    if (hasSheet_(SH_.DAILY)) {
       rows_(SH_.DAILY).forEach(r => dailyMap[String(r.date)] = r);
       const d = dailyMap[today];
       if (d && d.steps !== '') ex += stepKcal_(d.steps, tg.weight, logs);
@@ -60,7 +66,7 @@ function pushStatus(opt) {
   // การนอน + จุดตัดคาเฟอีนสำหรับ Push เตือนก่อนเข้านอน / จุดตัดคาเฟอีน
   let trainedToday = logs.some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(String(l.name || '')));
   if (!trainedToday) {
-    try { if (ss_().getSheetByName(SH_.SETS.name)) trainedToday = rows_(SH_.SETS).some(x => String(x.date) === today); } catch (e) {}
+    try { if (hasSheet_(SH_.SETS)) trainedToday = rows_(SH_.SETS).some(x => String(x.date) === today); } catch (e) {}
   }
   const ss = sleepStats_(dailyMap, today, trainedToday);
   const cCut = (s.caff_cut_custom && /^\d{1,2}:\d{2}$/.test(String(s.caff_cut_custom))) ? hm2_(s.caff_cut_custom) : caffCut_(ss.recBed), cCutMin = hmToMin_(cCut) || 840;
@@ -129,24 +135,54 @@ function pushStatus(opt) {
     pushMove: s.push_move === undefined || s.push_move === '' ? true : isTrue_(s.push_move),
     week: week
   };
+  } finally { PROFILE_ = prevP; }
+}
+
+function pushStatusAll(opt) {
+  if (PROFILE_ !== 'p1') throw new Error('PIN_AUTH: ไม่มีสิทธิ์เข้าถึงโปรไฟล์อื่น');
+  const prevP = PROFILE_, out = [];
+  try {
+    const subOpt = opt && opt.p ? Object.assign({}, opt, { p: '' }) : opt;
+    profilesRaw_().forEach(pr => {
+      PROFILE_ = pr.id;
+      if (!pushSub_()) return;
+      const st = pushStatus(subOpt);
+      if (st && st.sub) out.push(Object.assign({ p: pr.id }, st));
+    });
+    return out;
+  } finally { PROFILE_ = prevP; }
 }
 
 // Worker: จองรอบก่อนส่ง (Cron ยิงซ้ำได้) · คืน true = รอบใหม่ ส่งได้ · false = รอบนี้ส่งไปแล้ว
-function pushMark(key) {
+function pushMark(key, opt) {
   return withLock_(() => {
-    const p = PropertiesService.getScriptProperties();
-    if (p.getProperty('PUSH_LAST') === String(key)) return false;
-    p.setProperty('PUSH_LAST', String(key));
-    return true;
+    const prevP = PROFILE_;
+    if (opt && opt.p && String(opt.p) !== PROFILE_) {
+      if (PROFILE_ !== 'p1') throw new Error('PIN_AUTH: ไม่มีสิทธิ์เข้าถึงโปรไฟล์อื่น');
+      PROFILE_ = String(opt.p);
+    }
+    try {
+      const p = PropertiesService.getScriptProperties(), kLast = propKey_('PUSH_LAST');
+      if (p.getProperty(kLast) === String(key)) return false;
+      p.setProperty(kLast, String(key));
+      return true;
+    } finally { PROFILE_ = prevP; }
   });
 }
 
 // Worker: Apple ตอบว่า subscription หมดอายุ (404/410) → ลบเฉพาะเมื่อยังเป็นตัวเดิม (กันลบตัวใหม่ที่ผู้ใช้เพิ่งกดเปิด)
-function pushGone(endpoint) {
+function pushGone(endpoint, opt) {
   return withLock_(() => {
-    const s = pushSub_();
-    if (!s || (endpoint && s.endpoint !== endpoint)) return false;
-    PropertiesService.getScriptProperties().deleteProperty('PUSH_SUB');
-    return true;
+    const prevP = PROFILE_;
+    if (opt && opt.p && String(opt.p) !== PROFILE_) {
+      if (PROFILE_ !== 'p1') throw new Error('PIN_AUTH: ไม่มีสิทธิ์เข้าถึงโปรไฟล์อื่น');
+      PROFILE_ = String(opt.p);
+    }
+    try {
+      const s = pushSub_();
+      if (!s || (endpoint && s.endpoint !== endpoint)) return false;
+      PropertiesService.getScriptProperties().deleteProperty(propKey_('PUSH_SUB'));
+      return true;
+    } finally { PROFILE_ = prevP; }
   });
 }

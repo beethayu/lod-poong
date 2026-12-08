@@ -28,13 +28,21 @@ const DEFAULT_SET_ = {
 const FIRST_WEIGHT_ = { date: '2026-10-18', weight: 108.0, fat_pct: 32.3, muscle: 69.1 };
 
 // ---------- ชีต ----------
+const SHARED_SHEETS_ = ['FoodRef', 'FoodUnits', 'HouseMenu', 'Products'];
+var PROFILE_ = 'p1';
 var ss__ = null, sheets__ = {};
 function ss_() { return ss__ || (ss__ = SpreadsheetApp.getActiveSpreadsheet()); }
+function sheetName_(def) {
+  return (PROFILE_ !== 'p1' && SHARED_SHEETS_.indexOf(def.name) < 0) ? (PROFILE_ + '_' + def.name) : def.name;
+}
+function hasSheet_(def) { return !!ss_().getSheetByName(sheetName_(def)); }
+function propKey_(base) { return PROFILE_ === 'p1' ? base : (base + '_' + PROFILE_); }
 
 // จำชีตไว้ในรอบเรียกเดียวกัน (ไม่ต้องอ่านหัวตารางซ้ำทุกครั้ง)
 function sheet_(def) {
-  if (sheets__[def.name]) return sheets__[def.name];
-  return (sheets__[def.name] = sheetInit_(def));
+  const name = sheetName_(def);
+  if (sheets__[name]) return sheets__[name];
+  return (sheets__[name] = sheetInit_(Object.assign({}, def, { name: name })));
 }
 function sheetInit_(def) {
   const ss = ss_();
@@ -185,17 +193,127 @@ function setupSheets_() {
   const s1 = ss.getSheetByName('Sheet1') || ss.getSheetByName('ชีต1');
   if (s1 && ss.getSheets().length > 1 && s1.getLastRow() === 0) ss.deleteSheet(s1);
   if (!rows_(SH_.SET).length) {
-    appendMany_(SH_.SET, Object.keys(DEFAULT_SET_).map(k => ({ key: k, value: JSON.stringify(DEFAULT_SET_[k]) })));
+    const baseSet = Object.assign({}, DEFAULT_SET_);
+    const pr = profileOf_(PROFILE_);
+    if (pr && PROFILE_ !== 'p1') {
+      if (pr.sex) baseSet.sex = pr.sex;
+      if (pr.birth) baseSet.birth = pr.birth;
+      if (pr.device) baseSet.device = pr.device;
+      if (pr.modes) baseSet.modes = pr.modes;
+      if (pr.modes && pr.modes.kb) baseSet.focus = 'ลดไขมัน · อาหารไทย · โปรตีนถึงเป้า · ออกกำลังตามคลิป Kettlebell 15 นาที';
+    }
+    appendMany_(SH_.SET, Object.keys(baseSet).map(k => ({ key: k, value: JSON.stringify(baseSet[k]) })));
   }
-  if (!rows_(SH_.LOG).length) {
+  if (!rows_(SH_.LOG).length && PROFILE_ === 'p1') {
     appendMany_(SH_.LOG, [Object.assign({ log_id: newId_('L'), time: '07:00', kind: 'weight', name: 'น้ำหนัก',
       source: 'manual', note: 'เครื่องชั่ง Xiaomi', created_at: nowStr_() }, FIRST_WEIGHT_)]);
   }
 }
 
+// ---------- โปรไฟล์ + PIN ----------
+function profilesRaw_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('PROFILES');
+  if (!raw) return [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false } }];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) && arr.length ? arr : [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false } }];
+  } catch (e) {
+    return [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false } }];
+  }
+}
+function profileOf_(pid) {
+  return profilesRaw_().find(p => p.id === pid) || null;
+}
+function profilesPublic_() {
+  return profilesRaw_().map(p => ({
+    id: p.id, name: p.name || p.id, sex: p.sex || 'male', birth: p.birth || '', device: p.device || 'iphone',
+    hasPin: !!p.pin_hash, modes: p.modes || { bp: false, pcos: false, kb: false }
+  }));
+}
+function listProfiles() { return profilesPublic_(); }
+function hexBytes_(bytes) {
+  return bytes.map(b => ('0' + ((b < 0 ? b + 256 : b) & 255).toString(16)).slice(-2)).join('');
+}
+function pinHash_(pin, salt) {
+  return hexBytes_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(salt) + ':' + String(pin), Utilities.Charset.UTF_8));
+}
+function profileSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let sec = props.getProperty('PROFILE_SECRET');
+  if (!sec) {
+    sec = newId_('SEC') + newId_('K');
+    props.setProperty('PROFILE_SECRET', sec);
+  }
+  return sec;
+}
+function profileToken_(pid) {
+  const p = profileOf_(pid) || {};
+  return hexBytes_(Utilities.computeHmacSha256Signature(String(pid) + ':' + (p.salt || ''), profileSecret_()));
+}
+function verifyProfileToken_(pid, pt) {
+  if (!pt) return false;
+  return String(pt) === profileToken_(pid);
+}
+function verifyPin(pid, pin) {
+  if (authFails_() >= AUTH_MAX_FAIL_) throw new Error('LOCK: ใส่รหัสผิดหลายครั้ง ปิดรับชั่วคราว ลองใหม่ใน 10 นาที');
+  pid = String(pid || 'p1');
+  const p = profileOf_(pid);
+  if (!p) throw new Error('ไม่พบโปรไฟล์');
+  if (!p.pin_hash) return { ok: true, pt: profileToken_(pid) };
+  if (pinHash_(String(pin || '').trim(), p.salt || '') !== p.pin_hash) {
+    authFail_();
+    Utilities.sleep(800);
+    throw new Error('PIN: รหัส PIN ไม่ถูกต้อง');
+  }
+  return { ok: true, pt: profileToken_(pid) };
+}
+function saveProfile(prof) {
+  return withLock_(() => {
+    prof = prof || {};
+    const list = profilesRaw_();
+    const isNew = !prof.id;
+    let pid = isNew ? '' : String(prof.id).trim();
+    if (!isNew && PROFILE_ !== pid) throw new Error('PIN_AUTH: ไม่มีสิทธิ์แก้โปรไฟล์อื่น');
+    if (isNew) {
+      let maxN = 1;
+      list.forEach(x => { const m = /^p(\d+)$/.exec(x.id); if (m) maxN = Math.max(maxN, Number(m[1])); });
+      pid = 'p' + (maxN + 1);
+    }
+    const idx = list.findIndex(x => x.id === pid);
+    const old = idx >= 0 ? list[idx] : {};
+    const pin = prof.pin != null ? String(prof.pin).trim() : '';
+    if (isNew && pid !== 'p1' && !/^\d{4,6}$/.test(pin)) throw new Error('กรุณาตั้ง PIN 4–6 หลัก');
+    if (pin && !/^\d{4,6}$/.test(pin)) throw new Error('PIN ต้องเป็นตัวเลข 4–6 หลัก');
+    let salt = old.salt || '', pin_hash = old.pin_hash || '';
+    if (pin) { salt = newId_('SLT'); pin_hash = pinHash_(pin, salt); }
+    const modesIn = prof.modes || old.modes || {};
+    const item = {
+      id: pid,
+      name: String(prof.name || old.name || pid).trim().slice(0, 40),
+      sex: prof.sex === 'female' ? 'female' : (prof.sex === 'male' ? 'male' : (old.sex || 'male')),
+      birth: /^\d{4}-\d{2}-\d{2}$/.test(String(prof.birth || '')) ? String(prof.birth) : (old.birth || ''),
+      device: ['iphone', 'watch', 'garmin', 'other'].indexOf(prof.device) >= 0 ? prof.device : (old.device || 'iphone'),
+      pin_hash: pin_hash,
+      salt: salt,
+      modes: { bp: !!modesIn.bp, pcos: !!modesIn.pcos, kb: !!modesIn.kb }
+    };
+    if (idx >= 0) list[idx] = item; else list.push(item);
+    PropertiesService.getScriptProperties().setProperty('PROFILES', JSON.stringify(list));
+    return { profile: profilesPublic_().find(x => x.id === pid), pt: profileToken_(pid) };
+  });
+}
+
 // ---------- ตั้งค่า ----------
 function settings_() {
   const s = Object.assign({}, DEFAULT_SET_);
+  const pr = profileOf_(PROFILE_);
+  if (pr) {
+    if (pr.sex) s.sex = pr.sex;
+    if (pr.birth) s.birth = pr.birth;
+    if (pr.device) s.device = pr.device;
+    if (pr.modes) s.modes = pr.modes;
+    if (PROFILE_ !== 'p1' && pr.modes && pr.modes.kb) s.focus = 'ลดไขมัน · อาหารไทย · โปรตีนถึงเป้า · ออกกำลังตามคลิป Kettlebell 15 นาที';
+  }
   rows_(SH_.SET).forEach(r => { try { s[r.key] = JSON.parse(r.value); } catch (e) { s[r.key] = r.value; } });
   return s;
 }
@@ -216,7 +334,7 @@ function saveSettings(obj) {
 function getAll() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('API_KEY')) return { needsSetup: true, today: today_() };
-  if (!ss_().getSheetByName(SH_.LOG.name)) setupSheets_();
+  if (!hasSheet_(SH_.LOG)) setupSheets_();
   const t = today_();
   const from = addDays_(t, -400), tlCut = addDays_(t, -7);
   const chat = rows_(SH_.CHAT);
@@ -224,6 +342,8 @@ function getAll() {
   return {
     today: t,
     now: nowTime_(),
+    profile: PROFILE_,
+    profiles: profilesPublic_(),
     gh_sync: !!PropertiesService.getScriptProperties().getProperty('GH_TOKEN'),   // ปุ่ม ↻ ซิงก์ Garmin โชว์เมื่อตั้ง token แล้ว
     version: APP_VERSION,
     settings: settings_(),
@@ -233,7 +353,7 @@ function getAll() {
     photos: bodyPhotos_(),
     sets: rows_(SH_.SETS).filter(x => String(x.date) >= addDays_(t, -180)),
     // ไทม์ไลน์กราฟ (bb_tl ~600 ตัวอักษร/วัน) ส่งแค่ 7 วันล่าสุด ไม่ให้ข้อมูลเปิดแอปบวม
-    daily: ss_().getSheetByName(SH_.DAILY.name) ? rows_(SH_.DAILY).filter(x => String(x.date) >= addDays_(t, -120))
+    daily: hasSheet_(SH_.DAILY) ? rows_(SH_.DAILY).filter(x => String(x.date) >= addDays_(t, -120))
       .map(x => { if (x.bb_tl && String(x.date) < tlCut) { x = Object.assign({}, x); delete x.bb_tl; } return x; }) : [],
     gemini: !!props.getProperty('GEMINI_KEY'),
     weakKey: String(props.getProperty('API_KEY') || '').length < KEY_MIN_,   // รหัสเดิมสั้น → หน้าตั้งค่าเตือนให้เปลี่ยน
