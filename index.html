@@ -755,7 +755,7 @@
     body.kb .compose { bottom: var(--kb, 0px); }
     .compose .in { max-width: 560px; margin: 0 auto; display: flex; align-items: flex-end; gap: 6px; }
     .compose textarea { flex: 1; min-width: 0; border: 1px solid var(--line2); border-radius: 20px; padding: 9px 14px; resize: none; height: 42px; max-height: 120px; outline: 0; line-height: 1.4; }
-    .cbtn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; flex: none; background: var(--ground); cursor: pointer; }
+    .cbtn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; flex: none; background: var(--ground); cursor: pointer; }
     .cbtn.send { background: var(--brand); color: #fff; }
     .thumbs { max-width: 560px; margin: 0 auto 6px; display: flex; gap: 6px; }
     .thumbs div { position: relative; }
@@ -2936,9 +2936,7 @@ function initParts() {
 function updateSaveBtn() {
   const sb = document.getElementById('saveBtn');
   if (!sb || !F || F.kind !== 'food') return;
-  const tk = F._parts && F._parts.length >= 2
-    ? Math.round(F._parts.reduce((a, p) => a + num(p.k), 0))
-    : Math.max(0, Math.round(num(F.kcal)));
+  const tk = Math.max(0, Math.round(num(F.kcal)));
   sb.textContent = tk > 0 ? `บันทึก (${fmt(tk)} แคล)` : 'บันทึก';
 }
 function onFoodNumEdit(field, val) {
@@ -3199,7 +3197,7 @@ function addHtml() {
     hasP = !!(F._parts && F._parts.length >= 2);
     if (!hasP && !F._sbase) initSingleBase();
     const sTag = !hasP && F._sscale && F._sscale !== 1 ? ` (×${F._sscale})` : '';
-    const totK = hasP ? Math.round(F._parts.reduce((a, p) => a + num(p.k), 0)) : Math.max(0, Math.round(num(F.kcal)));
+    const totK = Math.max(0, Math.round(num(F.kcal)));
     const sumCard = `<div class="card fsum">
       <label class="fsum-k"><span class="lbl">🔥 แคลอรี่รวม<small id="fScaleTag">${sTag}</small></span>
         <span class="val"><input id="f_kcal" type="text" inputmode="decimal" placeholder="0" value="${v('kcal')}" oninput="onFoodNumEdit('kcal',this.value)"><span class="unit">แคล</span></span></label>
@@ -3389,8 +3387,20 @@ function saveForm() {
   readForm();
   const o = Object.assign({}, F); delete o.back; delete o.placeholder;
   if (o.kind === 'food' && F._parts) {
-    o.parts = F._parts.length >= 2 ? JSON.stringify(F._parts.map(p => ({ n: p.n, q: p.q, k: Math.max(0, Math.round(num(p.k))),
-      p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: p.s }))) : '';
+    let ps = F._parts.map(p => ({ n: p.n, q: p.q, k: Math.max(0, Math.round(num(p.k))),
+      p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: p.s }));
+    const targetK = Math.max(0, Math.round(num(o.kcal)));
+    const sumK = ps.reduce((a, p) => a + p.k, 0);
+    if (ps.length >= 2 && targetK > 0 && sumK > 0 && targetK !== sumK) {
+      const rk = targetK / sumK;
+      const sumP = ps.reduce((a, p) => a + p.p, 0), sumC = ps.reduce((a, p) => a + p.c, 0), sumF = ps.reduce((a, p) => a + p.f, 0);
+      const rp = sumP > 0 && num(o.protein) > 0 ? num(o.protein) / sumP : rk;
+      const rc = sumC > 0 && num(o.carb) > 0 ? num(o.carb) / sumC : rk;
+      const rf = sumF > 0 && num(o.fat) > 0 ? num(o.fat) / sumF : rk;
+      ps = ps.map(p => ({ n: p.n, q: p.q, k: Math.max(0, Math.round(p.k * rk)),
+        p: Math.max(0, r1(p.p * rp)), c: Math.max(0, r1(p.c * rc)), f: Math.max(0, r1(p.f * rf)), s: p.s }));
+    }
+    o.parts = ps.length >= 2 ? JSON.stringify(ps) : '';
   }
   delete o._parts; delete o._pbase; delete o._pscale; delete o._sbase; delete o._sscale; delete o._addPart;
   if (o.kind === 'food' && !o.name) return alert('ใส่ชื่ออาหาร');
@@ -3428,9 +3438,48 @@ function delLog(id) {
 }
 
 // ---------- โค้ช (แชต) ----------
-let pending = null, photos = [];
+let pending = null, photos = [], waitTick = null;
+function waitStageTxt(sec) {
+  if (sec < 5) return 'ส่งข้อความ';
+  if (sec < 20) return 'โค้ชกำลังอ่าน/ดูรูป';
+  if (sec <= 60) return 'คิดแคลจากตาราง';
+  return 'นานกว่าปกติ ยังรออยู่ สูงสุด 150 วิ';
+}
+function waitLabel() {
+  const sec = pending && pending.t0 ? Math.max(0, Math.floor((Date.now() - pending.t0) / 1000)) : 0;
+  return `${waitStageTxt(sec)}… (${sec} วิ)`;
+}
+function stopWaitTick() { if (waitTick) { clearInterval(waitTick); waitTick = null; } }
+function startWaitTick() {
+  stopWaitTick();
+  waitTick = setInterval(() => {
+    if (!pending) return stopWaitTick();
+    const el = document.getElementById('waitStat');
+    if (el) el.textContent = waitLabel();
+  }, 1000);
+}
 function scrollChat() { setTimeout(() => { const a = document.getElementById('app'); a.scrollTop = a.scrollHeight; }, 30); }
 function growTa(el) { el.style.height = '42px'; el.style.height = Math.min(120, el.scrollHeight + 2) + 'px'; }
+function applyDelta(d) {
+  if (!d || !d.delta) { setData(d); return; }
+  if (!D) D = { log: [], chat: [] };
+  const delSet = {}; (d.logDel || []).forEach(id => delSet[id] = 1);
+  let log = (D.log || []).filter(l => !delSet[l.log_id]);
+  if (d.logAdd && d.logAdd.length) {
+    const addSet = {}; d.logAdd.forEach(l => addSet[l.log_id] = 1);
+    log = log.filter(l => !addSet[l.log_id]).concat(d.logAdd);
+  }
+  D.log = log;
+  if (d.setsDelMsg) D.sets = (D.sets || []).filter(x => x.msg_id !== d.setsDelMsg);
+  if (d.setsAdd && d.setsAdd.length) D.sets = (D.sets || []).concat(d.setsAdd);
+  if (d.chat && d.chat.length) {
+    const cur = D.chat || [];
+    const seen = {}; cur.forEach(c => seen[c.msg_id] = 1);
+    D.chat = cur.concat(d.chat.filter(c => !seen[c.msg_id])).slice(-80);
+  }
+  lsSet(DATA_STORE, JSON.stringify(D));
+  clearTimeout(renderWait); renderWait = null; render();
+}
 function sendChat(q) {
   if (pending) return;
   if (!D.gemini) { alert('ยังไม่ได้ใส่รหัส Gemini — ไปที่ วันนี้ → ⚙️ ตั้งค่า'); return; }
@@ -3440,25 +3489,25 @@ function sendChat(q) {
   const imgs = photos.map(p => p.b64), sentPhotos = photos.slice();
   // ข้อความที่มีอยู่ก่อนส่ง — ใช้แยกว่าข้อความที่เจอตอนเช็กซ้ำเป็นของรอบนี้จริง (ส่งรูปอย่างเดียว ข้อความว่าง ซ้ำกับรอบก่อนได้)
   const before = {}; (D.chat || []).forEach(c => before[c.msg_id] = 1);
-  pending = { text, n: imgs.length };
+  pending = { text, n: imgs.length, t0: Date.now() };
   if (!q) { ta.value = ''; growTa(ta); }
   photos = []; renderThumbs(); ta.blur();
-  render(); scrollChat();
+  render(); scrollChat(); startWaitTick();
   // ส่งไม่สำเร็จ → คืนข้อความ + รูปที่เลือกไว้ (เดิมคืนแค่ข้อความ และใส่ในช่องเก่าที่ถูก render ทับไปแล้ว)
   const restore = () => {
-    pending = null; render();
+    stopWaitTick(); pending = null; render();
     if (!photos.length && sentPhotos.length) { photos = sentPhotos; renderThumbs(); }
     const box = document.getElementById('cmsg');
     if (!q && box && !box.value) { box.value = text; growTa(box); }
   };
   api('coachSend', [text, imgs, 'image/jpeg', quoteCtx()]).then(d => {
-    pending = null; setData(d); scrollChat();
+    stopWaitTick(); pending = null; applyDelta(d); scrollChat();
     if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
   }).catch(e => {
     // เน็ตหลุดระหว่างรอ แต่เซิร์ฟเวอร์อาจจดไปแล้ว → เช็กก่อนบอกว่าไม่สำเร็จ (กันส่งซ้ำแล้วจดเบิ้ล)
     if (e.net) return new Promise(r => setTimeout(r, 8000)).then(() => api('getAll')).then(d => {
       const hit = (d.chat || []).some(c => c.role === 'user' && !before[c.msg_id] && String(c.text).trim() === text && (!!c.photo_id === !!imgs.length));
-      if (hit) { pending = null; setData(d); scrollChat(); toast('โค้ชตอบแล้ว (สัญญาณหลุดระหว่างรอ)'); return; }
+      if (hit) { stopWaitTick(); pending = null; setData(d); scrollChat(); toast('โค้ชตอบแล้ว (สัญญาณหลุดระหว่างรอ)'); return; }
       throw e;
     }).catch(() => { restore(); alert('ส่งไม่ถึงโค้ช สัญญาณหลุด ข้อความและรูปยังอยู่ กดส่งใหม่ได้เลย (ไม่จดซ้ำ)'); });
     restore();
@@ -3580,7 +3629,7 @@ function coachHtml() {
     }
     return out.join('');
   }).join('');
-  const wait = pending ? `<div class="mrow u"><div class="bub">${pending.n ? `<span class="ph">📷 รูป ${pending.n} รูป</span>` : ''}${esc(pending.text)}</div></div><div class="mrow m"><div class="mav">🧑‍🏫</div><div class="bub" style="color:var(--muted)"><span class="spin sm"></span> โค้ชกำลังคิด…</div></div>` : '';
+  const wait = pending ? `<div class="mrow u"><div class="bub">${pending.n ? `<span class="ph">📷 รูป ${pending.n} รูป</span>` : ''}${esc(pending.text)}</div></div><div class="mrow m"><div class="mav">🧑‍🏫</div><div class="bub" style="color:var(--muted)"><span class="spin sm"></span> <span id="waitStat">${waitLabel()}</span></div></div>` : '';
   return `<div class="cstick"><div class="hd"><div class="hd-in">
       <div class="hd-top"><div class="coachhd grow"><div class="av">🧑‍🏫</div><div><div class="hd-title" style="font-size:18px">โค้ชลดพุง</div><div class="st">พร้อมจด · ถามได้ทุกเรื่อง</div></div></div>
         ${chat.length ? `<button class="hd-btn" onclick="clearChat()" aria-label="ล้างแชต">🧹</button>` : ''}</div>

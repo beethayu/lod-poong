@@ -131,7 +131,8 @@ function caffCut_(recBed) {
 }
 
 // สรุปข้อมูลจริงให้ AI เห็น (quote = คำคมวันนี้จากการ์ด ไม่ส่งก็ได้)
-function coachContext_(s, log, today, quote) {
+function coachContext_(s, log, today, quote, opt) {
+  const compact = !!(opt && opt.compact);
   const tg = calcTarget_(s, log);
   const eb = exEatback_(s);
   const day = d => log.filter(l => l.date === d);
@@ -165,7 +166,7 @@ function coachContext_(s, log, today, quote) {
   });
   if (!td.length) lines.push('- (ยังไม่มี)');
   const dl = [];
-  for (let i = 7; i >= 0; i--) {
+  for (let i = compact ? 1 : 7; i >= 0; i--) {
     const d = addDays_(today, -i), x = daily[d]; if (!x) continue;
     const p = [];
     if (x.steps !== '') p.push(`ก้าว ${x.steps}${i === 0 && x.steps_at ? ' (ถึง ' + x.steps_at + ' ยังไม่จบวัน)' : ''}`);
@@ -198,7 +199,7 @@ function coachContext_(s, log, today, quote) {
   }
   // วิเคราะห์พฤติกรรมจาก Log 7 วันล่าสุดที่อาจรบกวนการนอน: มื้อดึก <3 ชม. ก่อนเข้านอน / คาเฟอีนหลังเวลาตัด / ออกกำลังหนัก ≥20:00
   const slBeh = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < (compact ? 2 : 7); i++) {
     const d = addDays_(today, -i), prev = addDays_(d, -1), x = daily[d] || {};
     const sl = num_(x.sleep_min), shortTag = sl > 0 && sl < 360 ? ' [คืนนี้นอนสั้น ' + (sl / 60).toFixed(1) + ' ชม.]' : '';
     const bf = hmToMin_(x.sleep_from);
@@ -252,15 +253,21 @@ function coachContext_(s, log, today, quote) {
       lines.push(`⚠️ ชีพจรพักสูงกว่าปกติ 3 วันติด (${rr.join(', ')} · ปกติ ${Math.round(base)}) อาจล้าสะสมหรือกำลังจะป่วย → แนะนำพัก/เดินเบา ไม่ฝึกหนัก ถ้ามีไข้ เจ็บคอ ให้พบแพทย์`);
     }
   }
-  lines.push('14 วันก่อนหน้า (วันที่: กิน/โปรตีน/ออกกำลัง แคล):');
-  // วันที่จดอาหารน้อยมาก (มื้อเดียว หรือต่ำกว่าครึ่งเป้า) = จดไม่ครบ ไม่ใช่กินน้อย
-  const partial = d => { const f = day(d).filter(l => l.kind === 'food'), meals = {}; f.forEach(l => meals[l.meal || l.time] = 1); return f.length > 0 && (Object.keys(meals).length < 2 || tot(f).kcal < tg.kcal * 0.5); };
-  for (let i = 14; i >= 1; i--) {
-    const d = addDays_(today, -i), t = tot(day(d));
-    t.ex += stepK(d);
-    if (t.kcal || t.ex) lines.push(`- ${d}: ${Math.round(t.kcal)}/${Math.round(t.protein)}ก./${Math.round(t.ex)}` + (partial(d) ? ' ⚠️ จดไม่ครบ (จดแค่บางมื้อ) — ตัวเลขนี้ไม่ใช่ที่กินจริง' : ''));
+  if (!compact) {
+    lines.push('14 วันก่อนหน้า (วันที่: กิน/โปรตีน/ออกกำลัง แคล):');
+    // วันที่จดอาหารน้อยมาก (มื้อเดียว หรือต่ำกว่าครึ่งเป้า) = จดไม่ครบ ไม่ใช่กินน้อย
+    const partial = d => { const f = day(d).filter(l => l.kind === 'food'), meals = {}; f.forEach(l => meals[l.meal || l.time] = 1); return f.length > 0 && (Object.keys(meals).length < 2 || tot(f).kcal < tg.kcal * 0.5); };
+    for (let i = 14; i >= 1; i--) {
+      const d = addDays_(today, -i), t = tot(day(d));
+      t.ex += stepK(d);
+      if (t.kcal || t.ex) lines.push(`- ${d}: ${Math.round(t.kcal)}/${Math.round(t.protein)}ก./${Math.round(t.ex)}` + (partial(d) ? ' ⚠️ จดไม่ครบ (จดแค่บางมื้อ) — ตัวเลขนี้ไม่ใช่ที่กินจริง' : ''));
+    }
+    lines.push('หมายเหตุ: วันที่ระบุ "จดไม่ครบ" ห้ามสรุปว่ากินน้อยหรือกินเกิน ให้ชวนจดทุกมื้อแทน · วันนี้ยังไม่จบวัน ตัวเลขวันนี้ยังไม่ครบ');
+  } else {
+    const yest = addDays_(today, -1), yt = tot(day(yest)); yt.ex += stepK(yest);
+    if (yt.kcal || yt.ex) lines.push(`เมื่อวาน (${yest}): กิน ${Math.round(yt.kcal)} แคล โปรตีน ${Math.round(yt.protein)} ก. ออกกำลัง ${Math.round(yt.ex)} แคล`);
   }
-  lines.push('หมายเหตุ: วันที่ระบุ "จดไม่ครบ" ห้ามสรุปว่ากินน้อยหรือกินเกิน ให้ชวนจดทุกมื้อแทน · วันนี้ยังไม่จบวัน ตัวเลขวันนี้ยังไม่ครบ');
+  const partial = d => { const f = day(d).filter(l => l.kind === 'food'), meals = {}; f.forEach(l => meals[l.meal || l.time] = 1); return f.length > 0 && (Object.keys(meals).length < 2 || tot(f).kcal < tg.kcal * 0.5); };
   // กินต่ำกว่าขั้นต่ำปลอดภัยต่อเนื่อง (ไม่นับวันนี้ ไม่นับวันจดไม่ครบ)
   const floor = Math.round(Math.max(s.sex === 'female' ? 1200 : 1500, tg.tdee * 0.75) / 10) * 10;
   let low7 = 0, run = 0, maxRun = 0;
@@ -333,7 +340,7 @@ function coachContext_(s, log, today, quote) {
     if (s.if_on) { const h = (new Date() - new Date(s.if_on + ':00+07:00')) / 3600000; cur = ` · ตอนนี้กำลังอดอยู่ ${h.toFixed(1)} ชม. (เริ่ม ${String(s.if_on).replace('T', ' ')}) เป้า ${s.if_goal || 16} ชม.`; }
     lines.push(`IF อดอาหาร: เป้า ${s.if_goal || 16}:${24 - (s.if_goal || 16)}${cur}` + (fasts.length ? ' · ที่ผ่านมา: ' + fasts.map(f => `${f.date} ${(num_(f.minutes) / 60).toFixed(1)}ชม.`).join(', ') : ''));
   }
-  const ws = log.filter(l => l.kind === 'weight').sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
+  const ws = log.filter(l => l.kind === 'weight').sort((a, b) => a.date < b.date ? -1 : 1).slice(compact ? -4 : -12);
   lines.push('น้ำหนักล่าสุด: ' + (ws.map(w => `${w.date} ${w.weight}${w.fat_pct ? '/' + w.fat_pct + '%' : ''}`).join(', ') || '-'));
   // รอบเอว
   const wa = log.filter(l => l.kind === 'waist').sort((a, b) => a.date < b.date ? -1 : 1);
@@ -357,10 +364,12 @@ function coachContext_(s, log, today, quote) {
     if (x.feel === 'hard') o.hard[x.ex_name] = 1;
   });
   let hardSes = 0, hardEx = 0;
-  Object.keys(ses).forEach(k => {
+  const sesKeys = Object.keys(ses);
+  const showSes = compact ? sesKeys.slice(-3) : sesKeys;
+  sesKeys.forEach(k => {
     const hNames = Object.keys(ses[k].hard);
     if (hNames.length) { hardSes++; hardEx += hNames.length; }
-    lines.push(`ฝึก ${ses[k].date}: ` + Object.keys(ses[k].ex).map(n => n + ' ' + ses[k].ex[n].join('/')).join(', ') + (hNames.length ? ' [รู้สึกยาก: ' + hNames.join(', ') + ']' : ''));
+    if (showSes.indexOf(k) >= 0) lines.push(`ฝึก ${ses[k].date}: ` + Object.keys(ses[k].ex).map(n => n + ' ' + ses[k].ex[n].join('/')).join(', ') + (hNames.length ? ' [รู้สึกยาก: ' + hNames.join(', ') + ']' : ''));
   });
   // สัญญาณ Reactive Deload: กด "ยาก" ติดกันหลายท่า/หลายวัน ร่วมกับอดนอนสะสมหรือ Body Battery ต่ำ/ชีพจรพักสูง
   if ((hardSes >= 2 || hardEx >= 3) && (ss.isDebt || bbLow || rhr3Up)) {
@@ -370,7 +379,7 @@ function coachContext_(s, log, today, quote) {
     if (rhr3Up) dlWhy.push('ชีพจรพักสูง 3 วันติด');
     lines.push(`⚠️ สัญญาณ Reactive Deload: กด "ยาก" ในการฝึกเวท ${hardEx} ท่า (${hardSes} ครั้งใน 14 วัน) ร่วมกับ${dlWhy.join(' และ ')} → เสนอสัปดาห์ฝึกเบาลง (คงจำนวนวันฝึกเดิม แต่ลดจำนวนเซ็ตลง 30–40% เพื่อให้ฟื้นตัว)`);
   }
-  return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
+  return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), todaySteps: tx.steps, planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
 }
 
 // ส่งข้อความ (+รูป) ให้โค้ช → AI แยกสิ่งที่ต้องจด → จดทันที → คืนคำตอบ
@@ -387,9 +396,9 @@ function coachSend(text, images, mime, quote) {
   const prevU = chat.filter(c => c.role === 'user' && !isTrue_(c.undone)).pop();
   if (prevU && !pages.length && String(prevU.text).trim() === text &&
       Date.now() - new Date(String(prevU.at).replace(' ', 'T') + '+07:00').getTime() < 15 * 60000) {
-    const all = getAll(); all.sent = { msg_id: prevU.msg_id, entries: 0, dup: true }; return all;
+    return { delta: true, sent: { msg_id: prevU.msg_id, entries: 0, dup: true }, chat: [], logAdd: [], logDel: [] };
   }
-  const ctx = coachContext_(s, log, today, quote);
+  const ctx = coachContext_(s, log, today, quote, { compact: true });
   const msgId = newId_('M');
 
   // รูปเก็บ Drive
@@ -401,9 +410,9 @@ function coachSend(text, images, mime, quote) {
   }
 
   // ข้อความก่อนหน้า (บริบท) + รายการที่จดจากข้อความล่าสุด (เผื่อผู้ใช้แก้)
-  const hist = chat.filter(c => !isTrue_(c.undone)).slice(-16)
+  const hist = chat.filter(c => !isTrue_(c.undone)).slice(-6)
     .map(c => { const t = String(c.text), q = c.role === 'model' ? (t.match(/\n❓ [^\n]*$/) || [''])[0] : '';   // คำถามกลับอยู่ท้ายสุด ตัดแล้วต้องยังเห็น
-      return (c.role === 'user' ? 'ผู้ใช้' : 'โค้ช') + ` (${String(c.at).slice(5, 16)}): ` + (t.length > 400 && q ? t.slice(0, 400) + ' …' + q : t.slice(0, 400)) + (c.photo_id && c.role === 'user' ? ' [แนบรูป]' : ''); });
+      return (c.role === 'user' ? 'ผู้ใช้' : 'โค้ช') + ` (${String(c.at).slice(5, 16)}): ` + (t.length > 250 && q ? t.slice(0, 250) + ' …' + q : t.slice(0, 250)) + (c.photo_id && c.role === 'user' ? ' [แนบรูป]' : ''); });
   const lastUser = chat.filter(c => c.role === 'user' && !isTrue_(c.undone)).pop();
   const lastEntries = lastUser ? log.filter(l => l.msg_id === lastUser.msg_id) : [];
   const d = new Date(today + 'T12:00:00+07:00');
@@ -504,12 +513,13 @@ reply:
 
   return withLock_(() => {
     let replaced = 0;
+    let logDel = [], setsDelMsg = '';
     // อ่านแชตใหม่ในล็อก: ระหว่างรอ Gemini อาจมีคำขอเดียวกันส่งซ้ำ (เน็ตสะดุด) และจดไปแล้ว → ไม่จดเบิ้ล
     const chatNow = rows_(SH_.CHAT).filter(c => c.role === 'user' && !isTrue_(c.undone));
     const latestU = chatNow[chatNow.length - 1];
     if (latestU && (!lastUser || latestU.msg_id !== lastUser.msg_id)) {
       if (String(latestU.text).trim() === text && !pages.length) {
-        const all = getAll(); all.sent = { msg_id: latestU.msg_id, entries: 0, dup: true }; return all;
+        return { delta: true, sent: { msg_id: latestU.msg_id, entries: 0, dup: true }, chat: [], logAdd: [], logDel: [] };
       }
       // มีข้อความใหม่แทรกเข้ามา → "ข้อความล่าสุด" ที่ AI เห็นไม่ใช่ตัวล่าสุดแล้ว ห้ามแทนที่
       data.replace_last = false;
@@ -552,6 +562,7 @@ reply:
           const conf = { low: 'ปริมาณไม่แน่ใจ', mid: '', high: '' }[String(o.conf || '').toLowerCase()] || '';
           // ไม่มีในตาราง → บวกจากวัตถุดิบ Thai FCD แล้วจำเป็นเมนูประจำบ้าน (ครั้งหน้าได้ค่าเดิม)
           let ing = null;
+          const aiKcal = num_(o.kcal);
           if (/^AI ประมาณ/.test(src)) { ing = applyIngredients_(o); if (ing) src = ing.note; }
           // AI ไม่ได้แตก parts มา (เช่น ราดหน้ามาม่า 3 ธ.ค. แก้ส่วนประกอบไม่ได้) → ใช้วัตถุดิบแต่ละตัวเป็นส่วนประกอบ
           const aiParts = Array.isArray(o.parts) ? o.parts.filter(x => x && String(x.n || '').trim() && num_(x.k) > 0) : [];
@@ -563,7 +574,7 @@ reply:
           const clean = cleanLog_(o);   // ผ่านการตรวจก่อน แล้วค่อยจำเมนูบ้าน (กันเขียนชีตค้างถ้ารายการไม่ลง Log)
           // จำเป็นเมนูบ้านเฉพาะเมื่อมั่นใจพอ (ไม่ใช่ low) และมีวัตถุดิบ ≥ 2 อย่าง
           if (ing && String(o.conf || '').toLowerCase() !== 'low' && o.ingredients.length >= 2) {
-            let code = ''; try { code = saveHouse_(o.name, ing); } catch (err) {}   // จำเมนูบ้านไม่ได้ ไม่ทำให้รายการหลุด
+            let code = ''; try { code = saveHouse_(o.name, ing, aiKcal); } catch (err) {}   // จำเมนูบ้านไม่ได้ ไม่ทำให้รายการหลุด
             if (code) clean.note = String(clean.note + ` · บันทึกเป็นเมนูประจำบ้าน ${code}`).slice(0, 300);
           }
           // จำของสำเร็จรูปเป็นของประจำ หลังรายการผ่านการตรวจแล้วเท่านั้น
@@ -614,9 +625,12 @@ reply:
             source: 'chat', msg_id: msgId, photo_id: P.photo_id || '' })));
         } else ids[h.log_id] = 1; });
         replaced = Object.keys(ids).length ? deleteWhere_(SH_.LOG, l => !!ids[l.log_id]) : 0;
+        if (replaced) logDel = Object.keys(ids);
       } else {
+        logDel = lastEntries.map(l => l.log_id);
         replaced = deleteWhere_(SH_.LOG, l => l.msg_id === lastUser.msg_id);
         deleteWhere_(SH_.SETS, x => x.msg_id === lastUser.msg_id);
+        setsDelMsg = lastUser.msg_id;
       }
     }
     entries = mergePlate_(entries);   // ข้าว + กับข้าว ≥ 2 อย่างในมื้อเดียว → แถวเดียว "ข้าวราดแกง"
@@ -631,24 +645,41 @@ reply:
     // รายการที่ AI ส่งมาแต่ข้อมูลไม่ครบ/ผิดช่วง → บอกผู้ใช้ตรง ๆ ไม่ให้เข้าใจว่าจดแล้ว
     if (dropped) reply += `\n\n⚠️ มี ${dropped} รายการที่จดไม่ได้ (ข้อมูลไม่ครบหรือค่าผิดช่วง) ลองพิมพ์ใหม่ให้ชัดขึ้น หรือเพิ่มเองที่ปุ่ม +` + (keptOld ? ' (ยังเก็บรายการเดิมไว้ ไม่ได้แก้)' : '');
     if (entries.some(e => e.date === today && (e.kind === 'food' || e.kind === 'exercise')) || replaced) {
-      const c2 = coachContext_(s, rows_(SH_.LOG), today);
-      reply += '\n\n📊 วันนี้กินแล้ว ' + c2.eaten.toLocaleString('en-US') + ' แคล · ' +
-        (c2.left >= 0 ? 'เหลือกินได้ ' + c2.left.toLocaleString('en-US') : 'เกินแล้ว ' + (-c2.left).toLocaleString('en-US')) + ' แคล · ' +
-        (c2.pLeft > 0 ? 'โปรตีนขาดอีก ' + c2.pLeft + ' ก.' : 'โปรตีนครบแล้ว');
+      const delSet = {}; logDel.forEach(id => delSet[id] = 1);
+      const td2 = log.filter(l => l.date === today && !delSet[l.log_id]).concat(entries.filter(e => e.date === today));
+      let kcal2 = 0, pro2 = 0, ex2 = 0;
+      td2.forEach(l => {
+        if (l.kind === 'food') { kcal2 += num_(l.kcal); pro2 += num_(l.protein); }
+        else if (l.kind === 'exercise') ex2 += num_(l.kcal);
+      });
+      if (ctx.todaySteps !== '' && ctx.todaySteps != null) ex2 += stepKcal_(ctx.todaySteps, ctx.target.weight, td2);
+      const eaten2 = Math.round(kcal2);
+      const left2 = Math.round(ctx.target.kcal - kcal2 + ex2 * exEatback_(s));
+      const pLeft2 = Math.max(0, Math.round(ctx.target.protein - pro2));
+      reply += '\n\n📊 วันนี้กินแล้ว ' + eaten2.toLocaleString('en-US') + ' แคล · ' +
+        (left2 >= 0 ? 'เหลือกินได้ ' + left2.toLocaleString('en-US') : 'เกินแล้ว ' + (-left2).toLocaleString('en-US')) + ' แคล · ' +
+        (pLeft2 > 0 ? 'โปรตีนขาดอีก ' + pLeft2 + ' ก.' : 'โปรตีนครบแล้ว');
     }
     // ถามกลับเมื่อชนิด/ขนาดไม่ชัด (ต่อท้ายสุดให้เห็นชัด · ตอบมาแล้วระบบแก้รายการเดิมให้)
     const ask = String(data.ask || '').replace(/\s+/g, ' ').trim().slice(0, 200);
     // ถามเฉพาะเมื่อมีรายการที่ไม่แน่ใจจริง และไม่ใช่รอบที่ผู้ใช้กำลังตอบ/แก้ (กันถามต่อเป็นทอด ๆ)
     if (ask && foods.length && !data.replace_last && foods.some(e => /ปริมาณไม่แน่ใจ/.test(e.note || ''))) reply += '\n\n❓ ' + ask;
     const at = nowStr_();
-    appendMany_(SH_.CHAT, [
+    const chatRows = [
       { msg_id: msgId, at: at, role: 'user', text: text, photo_id: photoIds, log_ids: '', undone: '' },
       { msg_id: msgId + 'R', at: at, role: 'model', text: reply,
         photo_id: '', log_ids: entries.map(e => e.log_id).join(','), undone: replaced ? 'replaced:' + lastUser.msg_id : '' }
-    ]);
-    const all = getAll();
-    all.sent = { msg_id: msgId, entries: entries.length, model: geminiUsed_ };
-    return all;
+    ];
+    appendMany_(SH_.CHAT, chatRows);
+    return {
+      delta: true,
+      sent: { msg_id: msgId, entries: entries.length, model: geminiUsed_ },
+      chat: chatRows,
+      logAdd: entries,
+      logDel: logDel,
+      setsAdd: wSets.filter(x => x.reps > 0),
+      setsDelMsg: setsDelMsg
+    };
   });
 }
 
@@ -693,7 +724,7 @@ function reconcileParts_(o, authoritative) {
 function mergePlate_(entries) {
   const groups = {};
   entries.forEach(e => {
-    if (e.kind !== 'food' || e.parts || DRINK_RE_.test(String(e.name || '')) || /ฉลากโภชนาการ|Open Food Facts|ของประจำ/.test(e.note || '')) return;
+    if (e.kind !== 'food' || String(e.name || '').trim() === 'ข้าวราดแกง' || /^รวม \d+ รายการ/.test(e.note || '') || DRINK_RE_.test(String(e.name || '')) || /ฉลากโภชนาการ|Open Food Facts|ของประจำ/.test(e.note || '')) return;
     const g = e.date + '|' + e.meal; (groups[g] = groups[g] || []).push(e);
   });
   const merged = {};

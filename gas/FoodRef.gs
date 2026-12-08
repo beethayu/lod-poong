@@ -92,9 +92,9 @@ function applyRef_(e) {
   const r = code ? foodRef_().byCode[code] : null;
   if (r && g > 0 && g <= 3000) {
     const kcal = Math.round(num_(r.kcal) * g / 100), ai = num_(e.kcal);
-    // กันจับคู่ผิดชนิด (เช่น "กะเพราไก่ 1 จาน" มีข้าว แต่เลือกรหัสกับข้าวล้วน): ต่างจากที่ AI ประมาณเกิน 4 เท่า = ไม่ใช้ตาราง
+    // กันจับคู่ผิดชนิด (เช่น "กะเพราไก่ 1 จาน" มีข้าว แต่เลือกรหัสกับข้าวล้วน): ต่างจากที่ AI ประมาณเกิน 2 เท่า = ไม่ใช้ตาราง
     const tc = num_(r.carb) * g / 100, tp = num_(r.protein) * g / 100, ac = num_(e.carb), ap = num_(e.protein);
-    const odd = (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) ||
+    const odd = (ai > 0 && kcal > 0 && (kcal / ai > 2 || ai / kcal > 2)) ||
       (ac >= 20 && tc * 4 < ac) ||          // AI ว่ามีแป้งเยอะ (มีข้าว/เส้น) แต่รหัสเป็นกับข้าวล้วน
       (ap > 0 && tp >= 20 && tp > ap * 3) ||   // โปรตีนจากตารางเกินจริงหลายเท่า
       (/^ข้าว/.test(refName_(r)) && r.group === 'T' && !/ข้าว/.test(String(e.name || '')));   // กับข้าว (เช่น หมูทอด) ห้ามใช้รหัสข้าวราด (ข้าวหมูทอด)
@@ -142,11 +142,11 @@ function applyIngredients_(e) {
     !(w === 'เนื้อ' && /เนื้อ(ไก่|หมู|ปลา|ปู|กุ้ง)/.test(nm)) && !(w === 'ปลา' && /น้ำปลา|ปลาร้า/.test(nm)));
   if (meat) { e._ingWhy = 'ไม่มีวัตถุดิบหลัก ' + meat; return null; }
   if (!(g > 0) || kcal / g * 100 > 700) { e._ingWhy = 'แคล/100ก. สูงเกิน'; return null; }   // เกิน 700 แคล/100 ก. = สูตรผิดแน่ (เช่น น้ำมันเยอะเกินจริง)
-  // กันสูตรแหว่ง/เพี้ยน: กรัมรวมวัตถุดิบต่างจากส่วนที่กินเกิน 2 เท่า หรือแคลต่างจากที่ AI ประมาณเกิน 4 เท่า = ไม่ใช้
+  // กันสูตรแหว่ง/เพี้ยน: กรัมรวมวัตถุดิบต่างจากส่วนที่กินเกิน 2 เท่า หรือแคลต่างจากที่ AI ประมาณเกิน 2 เท่า = ไม่ใช้
   const eg = num_(e.grams), ai = num_(e.kcal);
   // ขั้นต่ำ 0.3 (เดิม 0.5): น้ำราด/น้ำแกงส่วนใหญ่เป็นน้ำซึ่งไม่ใส่รหัส → AI เคยยัดวัตถุดิบอื่นให้กรัมครบ
   if (eg > 0 && (g < eg * 0.3 || g > eg * 2)) { e._ingWhy = `กรัมรวม ${Math.round(g)} vs ${eg}`; return null; }
-  if (ai > 0 && kcal > 0 && (kcal / ai > 4 || ai / kcal > 4)) { e._ingWhy = `ต่างจาก AI ${Math.round(kcal)} vs ${ai}`; return null; }
+  if (ai > 0 && kcal > 0 && (kcal / ai > 2 || ai / kcal > 2)) { e._ingWhy = `ต่างจาก AI ${Math.round(kcal)} vs ${ai}`; return null; }
   const r1 = x => Math.round(x * 10) / 10;
   // ต่อ 100 ก. คิดจากน้ำหนักทั้งจาน (รวมน้ำซุป/น้ำราดที่ไม่มีรหัส) ไม่ใช่แค่ผลรวมวัตถุดิบ — ไม่งั้นเมนูบ้านครั้งหน้า (ต่อ 100 ก. × ทั้งจาน) เกินจริง
   const den = Math.max(g, eg > 0 ? eg : 0);
@@ -155,6 +155,7 @@ function applyIngredients_(e) {
   const recipe = list.filter(it => skip.indexOf(it) < 0).map(it => `${String(it.ref).toUpperCase()}:${Math.round(num_(it.grams))}`).join(' ');
   return {
     note: `คิดจากวัตถุดิบ Thai FCD: ${used.join(' + ')}`,
+    kcal: Math.round(kcal),
     parts: parts,   // ส่วนประกอบรายวัตถุดิบ (ใช้เมื่อ AI ไม่ได้แตก parts มา → ผู้ใช้ปรับทีละส่วนในหน้าแก้อาหารได้)
     per100: { kcal: r1(kcal / den * 100), protein: r1(p / den * 100), fat: r1(f / den * 100), carb: r1(c / den * 100) },
     recipe: recipe + ` (รวม ${Math.round(den)} ก.)`
@@ -198,9 +199,13 @@ function ingredientCandidates_(text, n) {
 }
 
 // จำเป็นเมนูประจำบ้าน (ครั้งหน้าได้ค่าเดิม) · มีชื่อนี้แล้ว = ไม่ทับ (ให้แก้สูตรเองในชีต HouseMenu) · คืนรหัสเฉพาะตอนสร้างใหม่
-function saveHouse_(name, res) {
+function saveHouse_(name, res, aiKcal) {
   name = String(name || '').trim().slice(0, 80);
-  if (!name || !res) return '';
+  if (!name || !res || !res.per100) return '';
+  const p100 = num_(res.per100.kcal);
+  if (p100 < 40 || p100 > 500) return '';
+  const ak = num_(aiKcal), ik = num_(res.kcal);
+  if (ak > 0 && ik > 0 && (ik / ak > 1.5 || ak / ik > 1.5)) return '';
   const rows = rows_(HOME_);
   const norm = s => String(s || '').replace(/\s+/g, '');
   const have = rows.find(r => norm(r.th) === norm(name) || String(r.alias || '').split('|').some(a => norm(a) === norm(name)));
