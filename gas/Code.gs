@@ -15,9 +15,11 @@ const SH_ = {
     'int_min', 'floors', 'spo2', 'resp', 'garmin_at', 'bb_now', 'bb_now_at',
     'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'] },   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
   BP: { name: 'BP', head: ['bp_id', 'date', 'slot', 'time', 'sys1', 'dia1', 'pul1', 'sys2', 'dia2', 'pul2', 'sys', 'dia', 'pul', 'level', 'symptoms', 'note', 'created_at'] },
-  MED: { name: 'Med', head: ['med_id', 'date', 'time', 'name', 'created_at'] }
+  MED: { name: 'Med', head: ['med_id', 'date', 'time', 'name', 'created_at'] },
+  CYC: { name: 'Cycle', head: ['cyc_id', 'start', 'end', 'note', 'created_at'] },
+  SYM: { name: 'Sym', head: ['date', 'tags', 'updated_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot', 'start', 'end', 'tags'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist', 'caff'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -190,7 +192,7 @@ function withLock_(f) {
 }
 
 function setupSheets_() {
-  Object.keys(SH_).forEach(k => { if (k !== 'BP' && k !== 'MED') sheet_(SH_[k]); });
+  Object.keys(SH_).forEach(k => { if (k !== 'BP' && k !== 'MED' && k !== 'CYC' && k !== 'SYM') sheet_(SH_[k]); });
   const ss = ss_();
   const s1 = ss.getSheetByName('Sheet1') || ss.getSheetByName('ชีต1');
   if (s1 && ss.getSheets().length > 1 && s1.getLastRow() === 0) ss.deleteSheet(s1);
@@ -367,6 +369,11 @@ function getAll() {
     out.bp = hasSheet_(SH_.BP) ? rows_(SH_.BP).filter(x => String(x.date) >= bpCut) : [];
     out.med = hasSheet_(SH_.MED) ? rows_(SH_.MED).filter(x => String(x.date) >= bpCut) : [];
   }
+  if (s.modes && s.modes.pcos) {
+    const cycCut = addDays_(t, -400), symCut = addDays_(t, -60);
+    out.cycle = hasSheet_(SH_.CYC) ? rows_(SH_.CYC).filter(x => String(x.start) >= cycCut) : [];
+    out.sym = hasSheet_(SH_.SYM) ? rows_(SH_.SYM).filter(x => String(x.date) >= symCut) : [];
+  }
   return out;
 }
 
@@ -534,6 +541,104 @@ function saveMed(o) {
       created_at: (existing && existing.created_at) || nowStr_()
     };
     upsert_(SH_.MED, row);
+    return { ok: true, saved: row };
+  });
+}
+
+const PCOS_TAGS_ = ['บวมน้ำ', 'เพลีย', 'สิว', 'อยากหวาน'];
+function cleanTags_(arr) {
+  const list = Array.isArray(arr) ? arr : (arr ? String(arr).split(',') : []);
+  const out = [];
+  list.forEach(t => {
+    const s = String(t || '').trim();
+    if (PCOS_TAGS_.indexOf(s) >= 0 && out.indexOf(s) < 0) out.push(s);
+  });
+  return out;
+}
+function cycleStatus_(cycRows, symRows, today) {
+  const cycs = (cycRows || []).slice().sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+  const openRow = cycs.filter(r => !String(r.end || '').trim()).pop();
+  const lastRow = cycs.length ? cycs[cycs.length - 1] : null;
+  let day = null;
+  if (openRow) {
+    const d0 = new Date(String(openRow.start).slice(0, 10) + 'T00:00:00Z').getTime();
+    const d1 = new Date(String(today).slice(0, 10) + 'T00:00:00Z').getTime();
+    day = (isFinite(d0) && isFinite(d1)) ? Math.max(1, Math.floor((d1 - d0) / 86400000) + 1) : 1;
+  }
+  const symRow = (symRows || []).find(r => String(r.date) === String(today));
+  return {
+    open: !!openRow,
+    day: day,
+    lastStart: lastRow ? String(lastRow.start || '') : '',
+    tags: cleanTags_(symRow ? symRow.tags : [])
+  };
+}
+function saveCycle(o) {
+  return withLock_(() => {
+    const s = settings_();
+    if (!(s.modes && s.modes.pcos)) throw new Error('ยังไม่ได้เปิดโหมด PCOS');
+    o = o || {};
+    const td = today_();
+    const list = rows_(SH_.CYC);
+    // id มาจากหน้าเว็บได้ (ส่งซ้ำตอนเน็ตหลุดไม่เบิ้ล · กด "ยกเลิก" ลบถูกแถว)
+    const cid = /^C[0-9A-Za-z]{4,40}$/.test(String(o.cyc_id || '')) ? String(o.cyc_id) : '';
+    const same = cid ? list.find(r => String(r.cyc_id) === cid) : null;
+    if (o.action === 'start') {
+      if (same) return { ok: true, saved: same };
+      if (list.some(r => !String(r.end || '').trim())) throw new Error('มีรอบที่ยังไม่จบ');
+      const start = isoDate_(o.start || td);
+      const row = { cyc_id: cid || newId_('C'), start: start, end: '', note: String(o.note || '').trim().slice(0, 300), created_at: nowStr_() };
+      upsert_(SH_.CYC, row);
+      return { ok: true, saved: row };
+    }
+    if (o.action === 'end') {
+      if (same && String(same.end || '').trim()) return { ok: true, saved: same };
+      const openRow = same || list.filter(r => !String(r.end || '').trim()).sort((a, b) => String(a.start).localeCompare(String(b.start))).pop();
+      if (!openRow) throw new Error('ไม่มีรอบที่กำลังเปิดอยู่');
+      const end = isoDate_(o.end || td);
+      if (end < String(openRow.start)) throw new Error('วันจบต้องไม่ก่อนวันเริ่ม');
+      const row = Object.assign({}, openRow, { end: end, note: o.note !== undefined ? String(o.note || '').trim().slice(0, 300) : (openRow.note || '') });
+      upsert_(SH_.CYC, row);
+      return { ok: true, saved: row };
+    }
+    const id = String(o.cyc_id || '').trim();
+    const ex = id ? list.find(r => String(r.cyc_id) === id) : null;
+    if (id && !ex) throw new Error('ไม่พบรอบเดือนที่ต้องการแก้');
+    const start = isoDate_(o.start || (ex && ex.start) || td);
+    const end = o.end !== undefined ? (String(o.end || '').trim() ? isoDate_(o.end) : '') : (ex ? String(ex.end || '') : '');
+    if (end && end < start) throw new Error('วันจบต้องไม่ก่อนวันเริ่ม');
+    const row = {
+      cyc_id: (ex && ex.cyc_id) || newId_('C'),
+      start: start,
+      end: end,
+      note: o.note !== undefined ? String(o.note || '').trim().slice(0, 300) : ((ex && ex.note) || ''),
+      created_at: (ex && ex.created_at) || nowStr_()
+    };
+    upsert_(SH_.CYC, row);
+    return { ok: true, saved: row };
+  });
+}
+function deleteCycle(id) {
+  return withLock_(() => {
+    const s = settings_();
+    if (!(s.modes && s.modes.pcos)) throw new Error('ยังไม่ได้เปิดโหมด PCOS');
+    deleteWhere_(SH_.CYC, r => String(r.cyc_id) === String(id));
+    return { ok: true, deleted: String(id) };
+  });
+}
+function saveSym(o) {
+  return withLock_(() => {
+    const s = settings_();
+    if (!(s.modes && s.modes.pcos)) throw new Error('ยังไม่ได้เปิดโหมด PCOS');
+    o = o || {};
+    const date = isoDate_(o.date || today_());
+    const tags = cleanTags_(o.tags);
+    if (!tags.length) {
+      deleteWhere_(SH_.SYM, r => String(r.date) === date);
+      return { ok: true, deleted: date };
+    }
+    const row = { date: date, tags: tags.join(','), updated_at: nowStr_() };
+    upsert_(SH_.SYM, row);
     return { ok: true, saved: row };
   });
 }

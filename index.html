@@ -874,6 +874,10 @@
     .bpcard { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); }
     .bpcard-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
     .bpcard-hd b { font-size: 15px; }
+    .pcos-undo { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
+    .pcos-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .pcos-tag { min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer; }
+    .pcos-tag.on { background: #FCEBF3; border-color: #E89EC2; color: #831843; font-weight: 700; }
     .bpchips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .bpchip { min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
     .bpchip small { font-size: 12px; color: var(--muted); }
@@ -951,6 +955,7 @@ const dataKey = () => curProfile() === 'p1' ? DATA_STORE : (DATA_STORE + '_' + c
 const queueKey = () => curProfile() === 'p1' ? QUEUE_STORE : (QUEUE_STORE + '_' + curProfile());
 const isKbMode = () => !!(S().modes && S().modes.kb) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).kb;
 const isBpMode = () => !!(S().modes && S().modes.bp) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).bp;
+const isPcosMode = () => !!(S().modes && S().modes.pcos) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).pcos;
 const hm2 = t => { const m = String(t == null ? '' : t).trim().match(/^(\d{1,2}):(\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; };
 function bpLevel(sys, dia, sysMax, diaMax, hasSym) {
   if (hasSym || Math.max(sys, sysMax || 0) >= 180 || Math.max(dia, diaMax || 0) >= 110) return 'red';
@@ -1993,6 +1998,7 @@ function todayHtml() {
     <div class="wrap">
       ${medBarHtml(td)}
       ${bpCardHtml(td)}
+      ${pcosCardHtml(td)}
       ${quoteTodayCard(tg)}
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
@@ -5068,6 +5074,62 @@ function delBp(bpId) {
   toast('ลบแล้ว');
   render();
 }
+const PCOS_TAGS = ['บวมน้ำ', 'เพลีย', 'สิว', 'อยากหวาน'];
+function pcosStatus(td) {
+  const cycs = (D.cycle || []).slice().sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+  const openRow = cycs.filter(r => !String(r.end || '').trim()).pop() || null;
+  let day = null;
+  if (openRow) {
+    const d0 = new Date(String(openRow.start).slice(0, 10) + 'T00:00:00Z').getTime();
+    const d1 = new Date(String(td).slice(0, 10) + 'T00:00:00Z').getTime();
+    day = (isFinite(d0) && isFinite(d1)) ? Math.max(1, Math.floor((d1 - d0) / 86400000) + 1) : 1;
+  }
+  const symRow = (D.sym || []).find(r => String(r.date) === td);
+  const tags = symRow && symRow.tags ? String(symRow.tags).split(',').map(x => x.trim()).filter(x => PCOS_TAGS.indexOf(x) >= 0) : [];
+  return { openRow, day, tags };
+}
+function pcosCardHtml(td) {
+  if (!isPcosMode()) return '';
+  const { openRow, day, tags } = pcosStatus(td);
+  const title = openRow ? `🌸 รอบเดือน · วันที่ ${day}` : '🌸 รอบเดือน · ไม่อยู่ในรอบ';
+  const undoBtn = (openRow && String(openRow.start) === td)
+    ? `<button class="lnk pcos-undo" onclick="undoCycleStart('${esc(openRow.cyc_id)}')">ยกเลิก</button>` : '';
+  const mainBtn = openRow
+    ? `<button class="btn full" style="min-height:44px" onclick="cycleTap()">จบรอบวันนี้</button>`
+    : `<button class="btn pri full" style="min-height:44px" onclick="cycleTap()">🌸 เริ่มรอบวันนี้</button>`;
+  const chips = PCOS_TAGS.map((t, i) => `<button class="pcos-tag ${tags.indexOf(t) >= 0 ? 'on' : ''}" onclick="toggleSymTag(${i})">${esc(t)}</button>`).join('');
+  return `<div class="bpcard"><div class="bpcard-hd"><b>${title}</b>${undoBtn}</div>${mainBtn}<div class="pcos-tags">${chips}</div></div>`;
+}
+function cycleTap() {
+  const td = todayIso();
+  const { openRow } = pcosStatus(td);
+  // sync() เรียก local ทันที (ไม่ได้ส่งผลเซิร์ฟเวอร์กลับ) → สร้าง cyc_id ที่หน้าเว็บ ให้ชีตใช้ id เดียวกัน
+  if (openRow) {
+    sync('saveCycle', [{ action: 'end', cyc_id: openRow.cyc_id, end: td }], () => { openRow.end = td; });
+    toast('จบรอบวันนี้แล้ว');
+  } else {
+    const cid = 'C' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1679616).toString(36).toUpperCase().padStart(4, '0');
+    sync('saveCycle', [{ action: 'start', cyc_id: cid, start: td }], () => { D.cycle = (D.cycle || []).concat([{ cyc_id: cid, start: td, end: '', note: '' }]); });
+    toast('เริ่มรอบวันนี้แล้ว');
+  }
+}
+function undoCycleStart(id) {
+  D.cycle = (D.cycle || []).filter(x => String(x.cyc_id) !== String(id));
+  sync('deleteCycle', [id], () => {});
+  toast('ยกเลิกแล้ว');
+  render();
+}
+function toggleSymTag(i) {
+  const tag = PCOS_TAGS[i];
+  if (!tag) return;
+  const td = todayIso();
+  const cur = pcosStatus(td).tags;
+  const next = cur.indexOf(tag) >= 0 ? cur.filter(x => x !== tag) : cur.concat([tag]);
+  D.sym = (D.sym || []).filter(r => String(r.date) !== td);
+  if (next.length) D.sym.push({ date: td, tags: next.join(',') });
+  sync('saveSym', [{ date: td, tags: next }], () => {});
+  render();
+}
 function showBpRedModal(sys, dia, syms) {
   const ov = document.createElement('div');
   ov.className = 'bpred-ov';
@@ -5122,7 +5184,6 @@ function bprepHtml() {
 // ---------- ตั้งค่า (แท็บ) ----------
 let SS = null;
 function toggleProfileMode(k) {
-  if (k === 'pcos') return;
   const profs = (D && D.profiles) || [];
   const pr = profs.find(x => x.id === curProfile()) || { id: curProfile(), modes: {} };
   const curModes = Object.assign({ bp: false, pcos: false, kb: false }, S().modes || {}, pr.modes || {});
@@ -5153,8 +5214,8 @@ function setHtml() {
       <div class="card fcard" style="margin-bottom:10px">
         <button class="row" onclick="openProfiles()"><div class="ico">👤</div><div class="grow"><div class="t1">โปรไฟล์: ${esc((((D && D.profiles) || []).find(p => p.id === curProfile()) || {}).name || curProfile())}</div><div class="t2">สลับโปรไฟล์ / เพิ่มโปรไฟล์ใหม่ (มี PIN แยก)</div></div><span>›</span></button>
         <div class="flbl" style="margin:4px 14px 4px">โหมดของโปรไฟล์นี้</div>
-        ${[['bp', '🩺 ความดัน+เตือนยา', false], ['pcos', '🌸 PCOS', true], ['kb', '🏋️ Kettlebell', false]].map(([mk, mlabel, soon]) => {
-          const on = !soon && !!(mk === 'bp' ? isBpMode() : mk === 'kb' ? isKbMode() : false);
+        ${[['bp', '🩺 ความดัน+เตือนยา', false], ['pcos', '🌸 PCOS', false], ['kb', '🏋️ Kettlebell', false]].map(([mk, mlabel, soon]) => {
+          const on = !soon && !!(mk === 'bp' ? isBpMode() : mk === 'pcos' ? isPcosMode() : mk === 'kb' ? isKbMode() : false);
           return `<div class="frow" style="min-height:50px"><span style="width:auto;flex:1;color:var(--ink)">${mlabel}${soon ? '<span class="mode-soon">เร็ว ๆ นี้</span>' : ''}</span><div class="seg" style="width:124px;flex:none"><button class="${on ? 'on' : ''}" style="min-height:40px;height:40px${soon ? ';opacity:.45' : ''}" ${soon ? 'disabled' : `onclick="if(!${on})toggleProfileMode('${mk}')"`}>เปิด</button><button class="${!on ? 'on' : ''}" style="min-height:40px;height:40px${soon ? ';opacity:.45' : ''}" ${soon ? 'disabled' : `onclick="if(${on})toggleProfileMode('${mk}')"`}>ปิด</button></div></div>`;
         }).join('')}
       </div>
