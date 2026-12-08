@@ -133,6 +133,12 @@ function pushStatus(opt) {
     pushMeals: s.push_meals === undefined || s.push_meals === '' ? true : isTrue_(s.push_meals),
     pushWater: s.push_water === undefined || s.push_water === '' ? true : isTrue_(s.push_water),
     pushMove: s.push_move === undefined || s.push_move === '' ? true : isTrue_(s.push_move),
+    med: (s.modes && s.modes.bp && s.med_on !== false && String(s.med_on) !== 'false') ? {
+      on: true,
+      name: String(s.med_name || 'Cardiplot 10').trim() || 'Cardiplot 10',
+      at: hm2_(s.med_at) || '08:00',
+      taken: hasSheet_(SH_.MED) && rows_(SH_.MED).some(r => String(r.date) === today)
+    } : null,
     week: week
   };
   } finally { PROFILE_ = prevP; }

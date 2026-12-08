@@ -15,8 +15,10 @@
 
 const SLOTS = { '08:00': 'morning', '12:30': 'noon', '17:00': 'evening', '21:00': 'night' };
 const FIRST = '07:00';   // รอบแรกของวันตาม cron
+const MED_REPEAT = 3;   // เตือนซ้ำหลังเวลาตั้งไว้ได้สูงสุดกี่ครั้ง (ทุก 30 นาที)
 const APP = 'https://beethayu.github.io/lod-poong/';
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const ceil30 = m => Math.ceil(m / 30) * 30;
 const hmOf = n => String(Math.floor(((n % 1440) + 1440) % 1440 / 60)).padStart(2, '0') + ':' + String(((n % 60) + 60) % 60).padStart(2, '0');
 const fmt = n => Math.round(n).toLocaleString('en-US');
 // เวลาไทยของรอบ (ปัดลงทีละ 30 นาที) + วันในสัปดาห์ (0 = อาทิตย์)
@@ -34,6 +36,22 @@ function decide(at, dow, st) {
   const m = st.meals || {}, times = st.foodTimes || [], food = st.foodCount != null ? st.foodCount : times.length;
   const after = hm => times.some(t => t >= hm);
   const fb = feedback(st, food);
+
+  // เตือนกินยา (เฉพาะโปรไฟล์ที่เปิดโหมด bp และยังไม่ได้กดกินแล้ววันนี้)
+  const med = st.med;
+  if (med && med.on && !med.taken && toMin(med.at) != null && toMin(at) != null) {
+    const base = ceil30(toMin(med.at));
+    const k = (toMin(at) - base) / 30;
+    if (k >= 0 && Number.isInteger(k) && k <= MED_REPEAT) {
+      out.push(item(
+        0,
+        k ? `💊 ยังไม่ได้กด กินยาแล้ว (เตือนครั้งที่ ${k + 1})` : `💊 ถึงเวลากิน ${med.name || 'ยา'}`,
+        'แตะเพื่อเปิดแอป แล้วกด "กินแล้ว ✓"',
+        'med=1&p=' + (st.p || 'p1'),
+        'med'
+      ));
+    }
+  }
 
   // IF: กำลังอด → เตือนรอบแรกที่ครบเป้า · ไม่ได้อด → เตือนก่อนเวลาเริ่มอดตามแผน 30 นาที
   const ifs = st.ifs || {};
@@ -268,3 +286,5 @@ function unb64u(str) {
   return Uint8Array.from(s, c => c.charCodeAt(0));
 }
 function json(o, status) { return new Response(JSON.stringify(o, null, 2), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }); }
+
+export { decide };

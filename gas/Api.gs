@@ -7,7 +7,7 @@ const APP_VERSION = '1.0';
 // เพิ่มฟังก์ชันใหม่ที่หน้าเว็บเรียก → ต้องเพิ่มชื่อที่นี่ด้วย
 // (เก็บเป็นชื่อ ไม่อ้างฟังก์ชันตรง ๆ เพราะ Apps Script โหลดไฟล์ทีละไฟล์ ฟังก์ชันในไฟล์อื่นอาจยังไม่ถูกนิยามตอนนี้)
 const API_ALLOW_ = [
-  'initSetup', 'getAll', 'saveSettings', 'saveLog', 'deleteLog', 'saveWorkout', 'setGeminiKey', 'changeApiKey',
+  'initSetup', 'getAll', 'saveSettings', 'saveLog', 'deleteLog', 'saveBp', 'deleteBp', 'saveMed', 'saveWorkout', 'setGeminiKey', 'changeApiKey',
   'coachSend', 'coachUndo', 'clearChat', 'getTip', 'getPhoto', 'estimateFood', 'savePhoto', 'deletePhoto', 'aiPlan', 'comparePhotos',
   'savePushSub', 'pushInfo', 'pushStatus', 'pushStatusAll', 'pushMark', 'pushGone', 'tgInfo', 'saveTgConfig', 'tgTest', 'garminSyncNow', 'setGhToken',
   'garminTokens', 'importGarmin', 'importHealth',

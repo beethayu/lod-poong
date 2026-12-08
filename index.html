@@ -861,6 +861,55 @@
     .mactgl { min-height: 36px; padding: 0 10px; border-radius: 99px; background: #fff; border: 1px solid var(--line); color: var(--brand); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; position: relative; }
     .mactgl::after { content: ''; position: absolute; inset: -4px; }
     .maccard { cursor: pointer; }
+    /* เฟส 3A-4: ชิปโปรไฟล์ + สวิตช์โหมด */
+    .profchip { min-height: 36px; padding: 0 10px; border-radius: 99px; background: rgba(255,255,255,.18); color: #fff; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(255,255,255,.28); max-width: 145px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mode-soon { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--ground); color: var(--muted); border: 1px solid var(--line); margin-left: 6px; font-weight: 600; }
+    /* เฟส 3A: แถบยา + การ์ดความดัน + หน้าสรุปให้หมอ + พิมพ์ */
+    .medbar { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: linear-gradient(135deg,#ECF7F1,#fff); border: 1.5px solid #9AD3B5; display: flex; align-items: center; gap: 10px; }
+    .medbar .med-info { flex: 1; min-width: 0; }
+    .medbar .med-t1 { font-size: 15px; font-weight: 700; color: #145338; }
+    .medbar .med-t2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .medbtn { min-height: 48px; padding: 0 18px; border-radius: 12px; background: #1E7B4D; color: #fff; font-size: 15px; font-weight: 700; flex: none; border: 0; }
+    .medbar.done { padding: 8px 12px; min-height: 42px; background: #F4F9F6; border: 1px solid #CFE8DA; font-size: 13.5px; color: #17694D; justify-content: space-between; }
+    .bpcard { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); }
+    .bpcard-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .bpcard-hd b { font-size: 15px; }
+    .bpchips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .bpchip { min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+    .bpchip small { font-size: 12px; color: var(--muted); }
+    .bpchip strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+    .bpchip.green { background: #ECF8F1; border-color: #B5DFC8; }
+    .bpchip.orange { background: #FFF7E8; border-color: #F4C46B; }
+    .bpchip.red { background: #FEECEC; border-color: #F5A3A3; }
+    .bpred-ov { position: fixed; inset: 0; z-index: 9999; background: rgba(153,27,27,.97); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+    .bpred-box { max-width: 400px; width: 100%; }
+    .bpred-ico { font-size: 52px; line-height: 1; margin-bottom: 12px; }
+    .bpred-title { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
+    .bpred-msg { font-size: 15.5px; line-height: 1.55; opacity: .96; margin-bottom: 20px; }
+    .bpred-call { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; border-radius: 14px; background: #fff; color: #991B1B; font-size: 18px; font-weight: 800; text-decoration: none; margin-bottom: 12px; }
+    .bpred-ok { width: 100%; min-height: 46px; border-radius: 12px; background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.45); font-size: 15px; font-weight: 600; }
+    .bp-grid2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .bp-sym { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 14px; border-bottom: 1px solid var(--line); }
+    .bp-sym:last-child { border-bottom: 0; }
+    .bp-sym input { width: 20px; height: 20px; flex: none; }
+    #bprep .rep-hd { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+    #bprep .rep-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    #bprep .rep-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; }
+    #bprep .rep-box small { display: block; font-size: 12px; color: var(--muted); }
+    #bprep .rep-box b { display: block; font-size: 16px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+    #bprep table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13px; }
+    #bprep th, #bprep td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    #bprep th { background: var(--ground); font-weight: 700; font-size: 12px; color: var(--muted); }
+    #bprep tr { break-inside: avoid; page-break-inside: avoid; }
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      body > *:not(#app) { display: none !important; }
+      #app { position: static !important; overflow: visible !important; height: auto !important; padding: 0 !important; }
+      .hd, .bnav, .noprint, .netbar { display: none !important; }
+      #bprep .rep-hd, #bprep .rep-box, #bprep table { border-color: #ccc !important; background: #fff !important; box-shadow: none !important; }
+      #bprep th { background: #f3f3f3 !important; color: #000 !important; }
+    }
   </style>
 </head>
 <body>
@@ -901,6 +950,13 @@ const curProfile = () => lsGet(PROF_STORE) || 'p1';
 const dataKey = () => curProfile() === 'p1' ? DATA_STORE : (DATA_STORE + '_' + curProfile());
 const queueKey = () => curProfile() === 'p1' ? QUEUE_STORE : (QUEUE_STORE + '_' + curProfile());
 const isKbMode = () => !!(S().modes && S().modes.kb) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).kb;
+const isBpMode = () => !!(S().modes && S().modes.bp) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).bp;
+const hm2 = t => { const m = String(t == null ? '' : t).trim().match(/^(\d{1,2}):(\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; };
+function bpLevel(sys, dia, sysMax, diaMax, hasSym) {
+  if (hasSym || Math.max(sys, sysMax || 0) >= 180 || Math.max(dia, diaMax || 0) >= 110) return 'red';
+  if (sys >= 135 || dia >= 85) return 'orange';
+  return 'green';
+}
 const isWatchDev = () => (S().device === 'watch') || (((D && D.profiles || []).find(p => p.id === curProfile()) || {}).device === 'watch');
 (function () {
   const m = location.search.match(/[?&]k=([^&]+)/);
@@ -1644,7 +1700,7 @@ function calcTarget(s, lw) {
 }
 
 // ===== หน้าจอ =====
-const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'today' };
+const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'today', bprep: 'today' };
 function go(t) { tab = t; openRow = ''; lsSet(UI_STORE, JSON.stringify({ tab: PARENT[t] || t, at: Date.now() })); render(); document.getElementById('app').scrollTop = 0; if (t === 'coach') scrollChat(); }
 function render() {
   const app = document.getElementById('app');
@@ -1662,7 +1718,7 @@ function render() {
   }
   if (D.needsSetup) { app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="wrap"><div class="empty">ตั้งค่าครั้งแรกก่อนใช้</div><button class="btn pri full" onclick="showSetup()">เริ่มตั้งค่า</button></div>'; return; }
   const net = netErr ? `<div class="netbar"><span>⚠️ ${esc(netErr)} (ข้อมูลล่าสุดที่จำไว้)</span><button class="lnk" onclick="load(true)">ลองใหม่</button></div>` : '';
-  const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml }[tab] || todayHtml;
+  const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml, bprep: bprepHtml }[tab] || todayHtml;
   try { app.innerHTML = net + f(); }
   catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
   if (tab === 'today' || tab === 'coach') maybeTip();
@@ -1917,6 +1973,11 @@ function bodyNavStripCard(td) {
   const pTxt = !photos.length ? 'ยังไม่มีรูปหุ่น' : due ? 'ถึงรอบถ่ายรูปแล้ว' : 'ถ่ายครั้งถัดไป ' + thDate(nx).replace(/ \d+$/, '');
   return `<button class="navstrip" onclick="go('body')"><div class="ico">📸</div><div class="grow"><div class="t1">รูปหุ่น · รอบเอว</div><div class="t2">${esc(wTxt)} · ${due && photos.length ? '<b style="color:var(--warn)">' + esc(pTxt) + '</b>' : esc(pTxt)}</div></div><span class="nchev">›</span></button>`;
 }
+function profChipHtml() {
+  const p = ((D && D.profiles) || []).find(x => x.id === curProfile()) || { id: curProfile(), name: curProfile(), sex: S().sex };
+  const ico = p.sex === 'female' ? '👩' : p.sex === 'male' ? '👨' : '👤';
+  return `<button class="profchip" onclick="openProfiles()" aria-label="สลับโปรไฟล์">${ico} ${esc(p.name || p.id)} ▾</button>`;
+}
 function todayHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso(), t = dayT(td);
   const eb = exEatback(s), exAdd = exAll(t) * eb, budget = tg.kcal + exAdd, left = Math.round(budget - t.kcal), over = left < 0;
@@ -1924,12 +1985,14 @@ function todayHtml() {
   const fold = foldGet();
   return `<div class="hd tall"><div class="hd-in">
       <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
-        <button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div>
+        <div style="display:flex;align-items:center;gap:6px">${profChipHtml()}<button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div></div>
       <div class="ringbox"><div class="ring">${ringSvg(t.kcal, budget, over)}<div class="c"><b>${fmt(Math.abs(left))}</b><small>${over ? 'เกินเป้า' : 'เหลือกินได้'}<br>แคล</small></div></div>
         <div class="eq"><div><span>เป้า</span><b>${fmt(tg.kcal)}</b></div><div><span>กินแล้ว</span><b>− ${fmt(t.kcal)}</b></div>
           <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
     </div></div>
     <div class="wrap">
+      ${medBarHtml(td)}
+      ${bpCardHtml(td)}
       ${quoteTodayCard(tg)}
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
@@ -4436,8 +4499,11 @@ function kbTrainHtml() {
     ${vids.map((v, i) => {
       const m = num(v.min) || 15, kc = Math.round(6 * w * m / 60);
       return `<div class="card" style="padding:12px;margin-bottom:8px">
-        <div class="t1">${esc(v.title || 'คลิป Kettlebell')}</div>
-        <div class="t2" style="margin:2px 0 8px">${m} นาที · ประมาณ ~${fmt(kc)} แคล</div>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+          <div><div class="t1">${esc(v.title || 'คลิป Kettlebell')}</div>
+          <div class="t2" style="margin:2px 0 8px">${m} นาที · ประมาณ ~${fmt(kc)} แคล</div></div>
+          ${vids.length >= 2 ? `<button class="btn" style="min-width:44px;min-height:44px;padding:0;flex:none" onclick="delKbVideo(${i})" aria-label="ลบคลิป">✕</button>` : ''}
+        </div>
         <div style="display:flex;gap:8px">
           <a class="btn" style="flex:1;text-align:center;text-decoration:none" href="${esc(v.url)}" target="_blank" rel="noopener">▶ เปิดคลิป</a>
           <button class="btn pri" style="flex:1.4" onclick="logKbDone(${i})">✅ ออกจบแล้ว ${m} นาที</button>
@@ -4456,6 +4522,16 @@ function openAddKbVideo() {
     <div class="fld"><label>ลิงก์ YouTube</label><input class="inp" id="kbUrl" placeholder="https://www.youtube.com/watch?v=..."></div>
     <div class="fld"><label>เวลา (นาที)</label><input class="inp" id="kbMin" type="text" inputmode="decimal" value="15"></div>`,
     `<button class="btn pri" onclick="saveKbVideo()">บันทึก</button>`);
+}
+function delKbVideo(idx) {
+  const vids = kbVideos();
+  if (vids.length < 2) return;
+  if (!confirm('ลบคลิปนี้?')) return;
+  const list = vids.filter((_, i) => i !== idx);
+  D.settings.kb_videos = list;
+  sync('saveSettings', [{ kb_videos: list }], () => { D.settings.kb_videos = list; });
+  toast('ลบคลิปแล้ว');
+  render();
 }
 function saveKbVideo() {
   const title = document.getElementById('kbTitle').value.trim() || 'Kettlebell ตามคลิป';
@@ -4874,8 +4950,198 @@ function tgOff() {
   }).catch(e => { busy(false); handleErr(e); });
 }
 
+// ---------- ความดันโลหิต & เตือนกินยา (เฟส 3A-3) ----------
+const BP_DOT = { green: '🟢', orange: '🟠', red: '🔴' };
+const BP_SYMS = ['เจ็บแน่นหน้าอก', 'ปวดหัวรุนแรง', 'ตามัว', 'แขนขาอ่อนแรง/ปากเบี้ยว/พูดไม่ชัด', 'หอบเหนื่อย'];
+function medBarHtml(td) {
+  if (!isBpMode()) return '';
+  const s = S();
+  if (s.med_on === false || String(s.med_on) === 'false') return '';
+  const medAt = hm2(s.med_at) || '08:00', medName = s.med_name || 'Cardiplot 10';
+  const taken = (D.med || []).find(m => String(m.date) === td);
+  if (taken) {
+    return `<div class="medbar done" id="medbar"><span>✓ กินแล้ว ${esc(taken.time || '')}</span><button class="lnk" onclick="medUndo('${td}')">ยกเลิก</button></div>`;
+  }
+  if (bkkHM() < medAt) return '';
+  return `<div class="medbar" id="medbar"><div class="med-info"><div class="med-t1">💊 ${esc(medName)} · ${esc(medAt)}</div><div class="med-t2">ถึงเวลากินยาแล้ว</div></div><button class="medbtn" onclick="medTake('${td}')">กินแล้ว ✓</button></div>`;
+}
+function medTake(td) {
+  const t = bkkHM(), s = S();
+  D.med = (D.med || []).filter(m => String(m.date) !== td);
+  D.med.push({ med_id: 'tmp_' + Date.now(), date: td, time: t, name: s.med_name || 'Cardiplot 10' });
+  sync('saveMed', [{ date: td, time: t, taken: true }], () => {});
+  toast('บันทึกกินยาแล้ว ✓');
+  keepScroll();
+}
+function medUndo(td) {
+  if (!confirm('ยกเลิกการบันทึกกินยาวันนี้?')) return;
+  D.med = (D.med || []).filter(m => String(m.date) !== td);
+  sync('saveMed', [{ date: td, taken: false }], () => {});
+  toast('ยกเลิกแล้ว');
+  keepScroll();
+}
+function bpCardHtml(td) {
+  if (!isBpMode()) return '';
+  const list = (D.bp || []).filter(r => String(r.date) === td);
+  const am = list.find(r => r.slot === 'am'), pm = list.find(r => r.slot === 'pm');
+  const chip = (label, slot, r) => `<button class="bpchip ${r ? esc(r.level) : ''}" onclick="openBpForm('${td}','${slot}')"><small>${label}</small><strong>${r ? (BP_DOT[r.level] || '') + ' ' + r.sys + '/' + r.dia : 'ยังไม่วัด'}</strong></button>`;
+  return `<div class="bpcard"><div class="bpcard-hd"><b>🩺 ความดันวันนี้</b><button class="lnk" onclick="go('bprep')">📋 สรุปให้หมอ</button></div>
+    <div class="bpchips">${chip('☀️ เช้า', 'am', am)}${chip('🌙 เย็น', 'pm', pm)}</div>
+    <button class="btn full" style="margin-top:8px;min-height:44px" onclick="openBpForm('${td}')">＋ จดความดัน</button></div>`;
+}
+let BPF = null;
+function openBpForm(td, slot) {
+  const sl = slot || (bkkHM() < '14:00' ? 'am' : 'pm');
+  const ex = (D.bp || []).find(r => String(r.date) === td && String(r.slot) === sl);
+  const syms = ex && ex.symptoms ? String(ex.symptoms).split(',').map(x => x.trim()).filter(Boolean) : [];
+  BPF = {
+    td, slot: sl, bp_id: ex ? ex.bp_id : '',
+    sys1: ex ? ex.sys1 : '', dia1: ex ? ex.dia1 : '', pul1: ex ? ex.pul1 : '',
+    sys2: ex ? ex.sys2 : '', dia2: ex ? ex.dia2 : '', pul2: ex ? ex.pul2 : '',
+    symptoms: syms, note: ex ? (ex.note || '') : ''
+  };
+  const inp = (k, ph) => `<input class="inp" type="number" inputmode="numeric" placeholder="${ph}" value="${esc(BPF[k])}" oninput="BPF.${k}=this.value">`;
+  const body = `<div class="seg" style="margin-bottom:10px">${[['am', '☀️ เช้า'], ['pm', '🌙 เย็น']].map(([v, n]) => `<button class="${BPF.slot === v ? 'on' : ''}" onclick="openBpForm('${td}','${v}')">${n}</button>`).join('')}</div>
+    <p class="note" style="margin:0 0 10px">นั่งพัก 5 นาที วัด 2 ครั้งห่าง 1 นาที · เช้าวัดก่อนกินยา/อาหาร</p>
+    <div class="flbl" style="margin-top:4px">ครั้งที่ 1</div>
+    <div class="bp-grid2">${inp('sys1', 'ตัวบน')}${inp('dia1', 'ตัวล่าง')}${inp('pul1', 'ชีพจร')}</div>
+    <div class="flbl" style="margin-top:10px">ครั้งที่ 2</div>
+    <div class="bp-grid2">${inp('sys2', 'ตัวบน')}${inp('dia2', 'ตัวล่าง')}${inp('pul2', 'ชีพจร')}</div>
+    <div class="flbl" style="margin-top:12px">อาการร่วม (ถ้ามี)</div>
+    <div class="card" style="padding:4px 12px">${BP_SYMS.map((sym, i) => `<label class="bp-sym"><input type="checkbox" ${BPF.symptoms.indexOf(sym) >= 0 ? 'checked' : ''} onchange="toggleBpSym(${i},this.checked)"><span>${esc(sym)}</span></label>`).join('')}</div>
+    <div class="fld" style="margin-top:10px"><label>บันทึกเพิ่ม (ถ้ามี)</label><input class="inp" value="${esc(BPF.note)}" placeholder="เช่น วัดหลังเดิน" oninput="BPF.note=this.value"></div>`;
+  const foot = (ex ? `<button class="btn" style="color:var(--bad)" onclick="delBp('${esc(ex.bp_id)}')">ลบ</button>` : '') + `<button class="btn pri" style="flex:2" onclick="saveBpForm()">บันทึกความดัน</button>`;
+  openSheet(ex ? 'แก้ไขความดัน' : 'จดความดัน', body, foot);
+}
+function toggleBpSym(idx, chk) {
+  const sym = BP_SYMS[idx];
+  if (!BPF || !sym) return;
+  BPF.symptoms = BPF.symptoms.filter(x => x !== sym);
+  if (chk) BPF.symptoms.push(sym);
+}
+function parseBpRead(sRaw, dRaw, pRaw, idx) {
+  if (String(sRaw).trim() === '' || String(dRaw).trim() === '') throw new Error('กรอกค่าความดันครั้งที่ ' + idx + ' ให้ครบ');
+  const sys = Math.round(num(sRaw)), dia = Math.round(num(dRaw));
+  if (!isFinite(sys) || sys < 60 || sys > 260) throw new Error('ค่าตัวบนครั้งที่ ' + idx + ' ต้องอยู่ระหว่าง 60–260');
+  if (!isFinite(dia) || dia < 30 || dia > 160) throw new Error('ค่าตัวล่างครั้งที่ ' + idx + ' ต้องอยู่ระหว่าง 30–160');
+  if (sys <= dia) throw new Error('ค่าตัวบนต้องมากกว่าตัวล่าง (ครั้งที่ ' + idx + ')');
+  let pul = '';
+  if (String(pRaw).trim() !== '') {
+    pul = Math.round(num(pRaw));
+    if (!isFinite(pul) || pul < 30 || pul > 200) throw new Error('ชีพจรครั้งที่ ' + idx + ' ต้องอยู่ระหว่าง 30–200');
+  }
+  return { sys, dia, pul };
+}
+function saveBpForm() {
+  if (!BPF) return;
+  let r1, r2;
+  try {
+    r1 = parseBpRead(BPF.sys1, BPF.dia1, BPF.pul1, 1);
+    r2 = parseBpRead(BPF.sys2, BPF.dia2, BPF.pul2, 2);
+  } catch (e) { return alert(e.message); }
+  const sys = Math.round((r1.sys + r2.sys) / 2), dia = Math.round((r1.dia + r2.dia) / 2);
+  const pul = (r1.pul !== '' && r2.pul !== '') ? Math.round((r1.pul + r2.pul) / 2) : (r1.pul !== '' ? r1.pul : r2.pul);
+  const level = bpLevel(sys, dia, Math.max(r1.sys, r2.sys), Math.max(r1.dia, r2.dia), BPF.symptoms.length > 0);
+  const time = bkkHM();
+  const payload = {
+    bp_id: BPF.bp_id || undefined,
+    date: BPF.td, slot: BPF.slot, time,
+    sys1: r1.sys, dia1: r1.dia, pul1: r1.pul,
+    sys2: r2.sys, dia2: r2.dia, pul2: r2.pul,
+    symptoms: BPF.symptoms.slice(), note: BPF.note
+  };
+  const localRow = Object.assign({}, payload, { bp_id: BPF.bp_id || ('tmp_' + Date.now()), sys, dia, pul, level, symptoms: BPF.symptoms.join(',') });
+  D.bp = (D.bp || []).filter(r => !(String(r.date) === BPF.td && String(r.slot) === BPF.slot) && (!BPF.bp_id || String(r.bp_id) !== String(BPF.bp_id)));
+  D.bp.push(localRow);
+  sync('saveBp', [payload], () => {});
+  closeSheet();
+  render();
+  if (level === 'red') showBpRedModal(sys, dia, BPF.symptoms);
+  else if (level === 'orange') toast('สูงกว่าเกณฑ์ที่บ้าน วัดต่อทุกวันแล้วให้หมอดู (' + sys + '/' + dia + ')');
+  else toast('บันทึกแล้ว 🟢 ' + sys + '/' + dia);
+}
+function delBp(bpId) {
+  if (!confirm('ลบรายการความดันนี้?')) return;
+  D.bp = (D.bp || []).filter(r => String(r.bp_id) !== String(bpId));
+  sync('deleteBp', [bpId], () => {});
+  closeSheet();
+  toast('ลบแล้ว');
+  render();
+}
+function showBpRedModal(sys, dia, syms) {
+  const ov = document.createElement('div');
+  ov.className = 'bpred-ov';
+  ov.innerHTML = `<div class="bpred-box"><div class="bpred-ico">🚨</div>
+    <div class="bpred-title">ความดันสูงอันตราย/มีอาการ (${sys}/${dia})</div>
+    <div class="bpred-msg">${syms && syms.length ? 'มีอาการ: ' + esc(syms.join(', ')) + '<br>' : ''}พักแล้ววัดซ้ำใน 5 นาที ถ้ายังสูงหรือมีอาการ ไปโรงพยาบาลทันที หรือโทร 1669</div>
+    <a class="bpred-call" href="tel:1669">📞 โทร 1669</a>
+    <button class="bpred-ok" onclick="this.closest('.bpred-ov').remove()">เข้าใจแล้ว</button></div>`;
+  document.body.appendChild(ov);
+}
+function bprepHtml() {
+  const s = S(), td = todayIso(), from14 = addDays(td, -13), from7 = addDays(td, -6);
+  const prof = ((D && D.profiles) || []).find(p => p.id === curProfile()) || {};
+  const age = ageOf(s), bpAll = D.bp || [], medAll = D.med || [];
+  const bp7 = bpAll.filter(r => String(r.date) >= from7 && String(r.date) <= td);
+  const avgBox = (label, list) => {
+    if (!list.length) return `<div class="rep-box"><small>${label}</small><b>—</b><small>0 วัน</small></div>`;
+    const sys = Math.round(list.reduce((a, r) => a + num(r.sys), 0) / list.length);
+    const dia = Math.round(list.reduce((a, r) => a + num(r.dia), 0) / list.length);
+    const pls = list.map(r => num(r.pul)).filter(v => v > 0);
+    const pul = pls.length ? Math.round(pls.reduce((a, v) => a + v, 0) / pls.length) : 0;
+    const days = new Set(list.map(r => r.date)).size;
+    const lv = bpLevel(sys, dia, sys, dia, false);
+    return `<div class="rep-box"><small>${label}</small><b>${BP_DOT[lv] || ''} ${sys}/${dia}</b><small>${pul ? 'ชีพจร ' + pul + ' · ' : ''}วัดครบ ${days}/7 วัน</small></div>`;
+  };
+  const med7 = new Set(medAll.filter(m => String(m.date) >= from7 && String(m.date) <= td).map(m => m.date)).size;
+  const med14 = new Set(medAll.filter(m => String(m.date) >= from14 && String(m.date) <= td).map(m => m.date)).size;
+  const rows14 = [];
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(td, -i);
+    const am = bpAll.find(r => String(r.date) === d && r.slot === 'am');
+    const pm = bpAll.find(r => String(r.date) === d && r.slot === 'pm');
+    const med = medAll.some(m => String(m.date) === d);
+    const syms = [am && am.symptoms, pm && pm.symptoms].filter(Boolean).join(', ');
+    const cell = r => r ? `${BP_DOT[r.level] || ''} ${r.sys}/${r.dia}${r.pul ? ' (' + r.pul + ')' : ''}` : '—';
+    rows14.push(`<tr><td>${thDate(d)}</td><td>${cell(am)}</td><td>${cell(pm)}</td><td>${med ? '✓' : '—'}</td><td>${syms ? esc(syms) : '—'}</td></tr>`);
+  }
+  const medInfo = (s.med_on !== false && String(s.med_on) !== 'false') ? `${esc(s.med_name || 'Cardiplot 10')} (${esc(hm2(s.med_at) || '08:00')})` : 'ปิดเตือนยา';
+  return `<div class="hd noprint"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go('today')">‹</button><div class="hd-title">สรุปความดันให้หมอ</div></div></div></div>
+    <div class="wrap" id="bprep">
+      <div class="rep-hd"><b style="font-size:16px">รายงานความดันโลหิตที่บ้าน (14 วัน)</b>
+        <div class="t2" style="margin-top:4px">${esc(prof.name || curProfile())}${age ? ' · อายุ ' + age + ' ปี' : ''} · ยา: ${medInfo}</div>
+        <div class="t2">ช่วงวันที่ ${thDate(from14)} – ${thDate(td)}</div>
+        <div class="t2" style="margin-top:4px">กินยาครบ 7 วัน: <b>${med7}/7 วัน (${Math.round(med7 / 7 * 100)}%)</b> · 14 วัน: <b>${med14}/14 วัน (${Math.round(med14 / 14 * 100)}%)</b></div></div>
+      <div class="rep-sum">${avgBox('เฉลี่ย 7 วัน เช้า', bp7.filter(r => r.slot === 'am'))}${avgBox('เฉลี่ย 7 วัน เย็น', bp7.filter(r => r.slot === 'pm'))}${avgBox('เฉลี่ย 7 วัน รวม', bp7)}</div>
+      <table><thead><tr><th>วันที่ (พ.ศ.)</th><th>เช้า</th><th>เย็น</th><th>ยา</th><th>อาการ</th></tr></thead><tbody>${rows14.join('')}</tbody></table>
+      <p class="note" style="margin-top:10px">วัดที่บ้าน รอบละ 2 ครั้ง ตามแนวทาง HBPM สมาคมความดันโลหิตสูงฯ 2567 · ไม่ใช่คำวินิจฉัย</p>
+      <button class="btn pri full noprint" style="margin-top:12px" onclick="window.print()">🖨️ พิมพ์ / เซฟ PDF</button>
+    </div>`;
+}
+
 // ---------- ตั้งค่า (แท็บ) ----------
 let SS = null;
+function toggleProfileMode(k) {
+  if (k === 'pcos') return;
+  const profs = (D && D.profiles) || [];
+  const pr = profs.find(x => x.id === curProfile()) || { id: curProfile(), modes: {} };
+  const curModes = Object.assign({ bp: false, pcos: false, kb: false }, S().modes || {}, pr.modes || {});
+  const nextModes = Object.assign({}, curModes, { [k]: !curModes[k] });
+  busy('กำลังบันทึกโหมด…');
+  api('saveProfile', [{ id: curProfile(), modes: nextModes }]).then(() => {
+    busy(false);
+    if (pr.id) pr.modes = nextModes;
+    if (D && D.settings) D.settings.modes = nextModes;
+    sync('saveSettings', [{ modes: nextModes }], () => {});   // ชีต Settings มีค่า modes เก่า (saveSet บันทึกทั้งก้อน) จะทับค่าโปรไฟล์
+    if (SS) SS.modes = nextModes;
+    if (k === 'bp' && nextModes.bp && (!S().med_name || !S().med_at)) {
+      const defMed = { med_on: true, med_name: S().med_name || 'Cardiplot 10', med_at: S().med_at || '08:00' };
+      sync('saveSettings', [defMed], () => { D.settings = Object.assign({}, D.settings, defMed); if (SS) Object.assign(SS, defMed); });
+    }
+    toast('บันทึกโหมดแล้ว');
+    render();
+  }).catch(e => { busy(false); handleErr(e); });
+}
 function setHtml() {
   if (!SS) SS = Object.assign({}, S());
   const s = SS, tg = calcTarget(s), lw = latestW();
@@ -4884,6 +5150,14 @@ function setHtml() {
   const maxRate = Math.max(0, (tg.tdee - tg.floor) * 30 / 7700);  // กินเท่าขั้นต่ำพอดี = ลดได้เร็วสุดเท่านี้
   return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="SS=null;go('today')">‹</button><div class="hd-title">ตั้งค่า</div></div></div></div>
     <div class="wrap">
+      <div class="card fcard" style="margin-bottom:10px">
+        <button class="row" onclick="openProfiles()"><div class="ico">👤</div><div class="grow"><div class="t1">โปรไฟล์: ${esc((((D && D.profiles) || []).find(p => p.id === curProfile()) || {}).name || curProfile())}</div><div class="t2">สลับโปรไฟล์ / เพิ่มโปรไฟล์ใหม่ (มี PIN แยก)</div></div><span>›</span></button>
+        <div class="flbl" style="margin:4px 14px 4px">โหมดของโปรไฟล์นี้</div>
+        ${[['bp', '🩺 ความดัน+เตือนยา', false], ['pcos', '🌸 PCOS', true], ['kb', '🏋️ Kettlebell', false]].map(([mk, mlabel, soon]) => {
+          const on = !soon && !!(mk === 'bp' ? isBpMode() : mk === 'kb' ? isKbMode() : false);
+          return `<div class="frow" style="min-height:50px"><span style="width:auto;flex:1;color:var(--ink)">${mlabel}${soon ? '<span class="mode-soon">เร็ว ๆ นี้</span>' : ''}</span><div class="seg" style="width:124px;flex:none"><button class="${on ? 'on' : ''}" style="min-height:40px;height:40px${soon ? ';opacity:.45' : ''}" ${soon ? 'disabled' : `onclick="if(!${on})toggleProfileMode('${mk}')"`}>เปิด</button><button class="${!on ? 'on' : ''}" style="min-height:40px;height:40px${soon ? ';opacity:.45' : ''}" ${soon ? 'disabled' : `onclick="if(${on})toggleProfileMode('${mk}')"`}>ปิด</button></div></div>`;
+        }).join('')}
+      </div>
       <div class="card verrow"><div class="grow"><div class="t1">เวอร์ชันแอป</div><div class="t2">อัปเดตล่าสุด ${buildTxt(APP_BUILD)}</div></div><button class="btn" onclick="checkUpdate(true)">เช็กอัปเดต</button></div>
       ${pushCardHtml()}
       ${tgCardHtml()}
@@ -4895,6 +5169,13 @@ function setHtml() {
         <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">🚴 เตือนออกกำลัง / ขยับ<small style="display:block;color:var(--muted);font-size:12.5px">17:30 เมื่อยังไม่ขยับ (ข้ามวันอดนอนสะสม)</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_move') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_move',${v})">${n}</button>`).join('')}</div></div>
       </div>
       <div class="card verrow" style="flex-wrap:wrap"><div class="grow"><div class="t1">🧳 โหมดเดินทาง</div><div class="t2">${tripNow() ? 'เปิดอยู่ ถึง ' + thDate(tripOf().to) : 'ไปต่างจังหวัด ไม่มีเครื่องชั่ง'}</div></div>${tripNow() ? `<button class="btn" onclick="setTrip({from:'${tripOf().from}',to:'${addDays(todayIso(), -1)}'})">ปิด</button>` : `<button class="btn" onclick="tripOpen=!tripOpen;render()">ตั้ง</button>`}${tripOpen && !tripNow() ? `<div style="flex-basis:100%">${tripPicker()}</div>` : ''}</div>
+      ${isBpMode() ? `<div class="flbl">💊 เตือนกินยา</div>
+      <div class="card fcard">
+        <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">เปิดเตือนกินยา</span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${(s.med_on !== false && String(s.med_on) !== 'false') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="SS.med_on=${v};render()">${n}</button>`).join('')}</div></div>
+        <label class="frow"><span>ชื่อยา</span><input type="text" value="${esc(s.med_name || 'Cardiplot 10')}" placeholder="Cardiplot 10" onchange="SS.med_name=this.value;render()"></label>
+        <label class="frow"><span>เวลากินยา</span><input type="time" min="07:00" max="21:00" value="${esc(hm2(s.med_at) || '08:00')}" onchange="SS.med_at=this.value;render()"></label>
+        <p class="note" style="margin:6px 12px 10px">ต้องเปิดแจ้งเตือนในแอปก่อน (ตั้งได้ช่วง 07:00–21:00)</p>
+      </div>` : ''}
       <div class="flbl">เป้าหมาย</div>
       <div class="card fcard">${fr('น้ำหนักเป้า', 'goal_weight', 'กก.')}
         <div class="frow"><span>ลดเดือนละ</span><div class="chips" style="flex:1;justify-content:flex-end">${[1, 2, 3, 4].map(r => `<button class="chip ${num(s.rate) === r ? 'on' : ''}" style="padding:0 12px${r > maxRate + 0.05 && num(s.rate) !== r ? ';opacity:.4' : ''}" onclick="SS.rate=${r};render()">${r}</button>`).join('')}</div><span class="sfx">กก.</span></div>
@@ -4925,9 +5206,8 @@ function setHtml() {
       <div class="flbl">โค้ชเน้นเรื่อง</div>
       <div class="card fcard"><label class="frow tall"><textarea onchange="SS.focus=this.value">${esc(s.focus)}</textarea></label></div>
       <button class="btn pri full" style="margin-top:14px" onclick="saveSet()">บันทึกการตั้งค่า</button>
-      <div class="flbl" style="margin-top:22px">โปรไฟล์ &amp; อื่น ๆ</div>
+      <div class="flbl" style="margin-top:22px">อื่น ๆ</div>
       <div class="card">
-        <button class="row" onclick="openProfiles()"><div class="ico">👤</div><div class="grow"><div class="t1">โปรไฟล์: ${esc((((D && D.profiles) || []).find(p => p.id === curProfile()) || {}).name || curProfile())}</div><div class="t2">สลับโปรไฟล์ / เพิ่มโปรไฟล์ใหม่ (มี PIN แยก)</div></div><span>›</span></button>
         ${isWatchDev() ? `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Apple Watch</div><div class="t2">ดูก้าวและการนอนบน Watch · ในแอปเน้นจดอาหาร/น้ำหนัก/สุขภาพ</div></div></div>` :
         `<button class="row" onclick="openShortcut()"><div class="ico">⌚</div><div class="grow"><div class="t1">${hasGarmin() ? 'ทางลัดน้ำหนัก (เครื่องชั่ง)' : 'ทางลัด Apple Health'}</div><div class="t2">${hasGarmin() ? 'น้ำหนัก + % ไขมัน · ก้าว/นอนมาจาก Garmin แล้ว' : 'น้ำหนัก ไขมัน ก้าว การนอน ออกกำลังจากนาฬิกา'}</div></div><span>›</span></button>
         ${(() => { const g = (D.settings || {}).gm_last; return `<div class="row"><div class="ico">⌚</div><div class="grow"><div class="t1">Garmin Connect</div><div class="t2">${g && g.at ? 'ดึงล่าสุด ' + esc(String(g.at).slice(5).replace('-', '/')) + ' · ' + (g.days || 0) + ' วัน · ' + (g.fields || []).length + ' ชนิดข้อมูล' + (g.acts ? ' · ออกกำลัง ' + g.acts : '') : 'ยังไม่เคยดึง'}<br>ดึงเองวันละ 3 รอบ 07:17 · 12:17 · 16:47 (GitHub Actions อาจช้า 30–60 นาที) · ร่างกาย การนอน ชีพจรพัก Body Battery ความเครียด</div></div></div>`; })()}`}
@@ -4986,6 +5266,12 @@ function saveSet() {
   const o = Object.assign({}, SS);
   ['goal_weight', 'height', 'age', 'water_goal', 'step_goal', 'move_goal', 'kcal', 'protein', 'carb', 'fat'].forEach(k => o[k] = o[k] === '' ? '' : num(o[k]));
   o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff'); o.push_meals = pushFlag(o, 'push_meals'); o.push_water = pushFlag(o, 'push_water'); o.push_move = pushFlag(o, 'push_move');
+  if (isBpMode()) {
+    o.med_on = o.med_on !== false && String(o.med_on) !== 'false';
+    o.med_name = String(o.med_name || 'Cardiplot 10').trim().slice(0, 80) || 'Cardiplot 10';
+    o.med_at = hm2(o.med_at) || '08:00';
+    if (o.med_on && (o.med_at < '07:00' || o.med_at > '21:00')) return alert('ตั้งเวลาเตือนยาได้ช่วง 07:00–21:00 เท่านั้น');
+  }
   if (!o.goal_weight) return alert('ใส่น้ำหนักเป้า');
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, o); SS = null; tab = 'today'; });
   document.getElementById('app').scrollTop = 0;
@@ -5266,6 +5552,19 @@ function openLink(search, live) {
   if (caffq) { tab = 'today'; caffMode = caffq; caffSel = caffNowSel(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('caffcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
   // ?add=food[&meal=lunch] / ?add=weight / ?add=exercise → เปิดฟอร์มจดทันที (ไม่มีข้อมูลในเครื่อง = รอโหลด สูงสุด ~6 วิ)
   const qs = new URLSearchParams(search), addK = qs.get('add'), addM = qs.get('meal');
+  if (qs.get('med') === '1') {
+    const pTarget = qs.get('p');
+    history.replaceState(null, '', location.pathname);
+    if (pTarget && /^[a-z0-9_]{1,12}$/i.test(pTarget) && pTarget !== curProfile()) {
+      const pr = ((D && D.profiles) || []).find(x => x.id === pTarget);
+      selectProfile(pTarget, pr ? !!pr.hasPin : false);
+    }
+    tab = 'today';
+    if (live) render();
+    let mn = 0; const scrollMed = () => { const el = document.getElementById('medbar'); if (el) el.scrollIntoView({ block: 'center' }); else if (mn++ < 20) setTimeout(scrollMed, 300); };
+    setTimeout(scrollMed, 300);
+    return;
+  }
   if (addK === 'food' || addK === 'weight' || addK === 'exercise') {
     history.replaceState(null, '', location.pathname);
     const meal = ['breakfast', 'lunch', 'dinner', 'snack'].indexOf(addM) >= 0 ? addM : undefined;

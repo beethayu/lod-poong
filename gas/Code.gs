@@ -13,9 +13,11 @@ const SH_ = {
     'sleep_score', 'sleep_deep', 'sleep_rem', 'sleep_light', 'sleep_awake', 'rhr', 'hrv', 'hrv_week', 'hrv_status',
     'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness', 'vo2max', 'kcal_active', 'kcal_total',
     'int_min', 'floors', 'spo2', 'resp', 'garmin_at', 'bb_now', 'bb_now_at',
-    'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'] }   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
+    'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'] },   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
+  BP: { name: 'BP', head: ['bp_id', 'date', 'slot', 'time', 'sys1', 'dia1', 'pul1', 'sys2', 'dia2', 'pul2', 'sys', 'dia', 'pul', 'level', 'symptoms', 'note', 'created_at'] },
+  MED: { name: 'Med', head: ['med_id', 'date', 'time', 'name', 'created_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist', 'caff'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -188,7 +190,7 @@ function withLock_(f) {
 }
 
 function setupSheets_() {
-  Object.keys(SH_).forEach(k => sheet_(SH_[k]));
+  Object.keys(SH_).forEach(k => { if (k !== 'BP' && k !== 'MED') sheet_(SH_[k]); });
   const ss = ss_();
   const s1 = ss.getSheetByName('Sheet1') || ss.getSheetByName('ชีต1');
   if (s1 && ss.getSheets().length > 1 && s1.getLastRow() === 0) ss.deleteSheet(s1);
@@ -339,14 +341,15 @@ function getAll() {
   const from = addDays_(t, -400), tlCut = addDays_(t, -7);
   const chat = rows_(SH_.CHAT);
   const tip = rows_(SH_.TIP).filter(x => x.date === t).pop();
-  return {
+  const s = settings_();
+  const out = {
     today: t,
     now: nowTime_(),
     profile: PROFILE_,
     profiles: profilesPublic_(),
     gh_sync: !!PropertiesService.getScriptProperties().getProperty('GH_TOKEN'),   // ปุ่ม ↻ ซิงก์ Garmin โชว์เมื่อตั้ง token แล้ว
     version: APP_VERSION,
-    settings: settings_(),
+    settings: s,
     log: rows_(SH_.LOG).filter(l => String(l.date) >= from),
     chat: chat.slice(-80),
     tip: tip ? tip.text : '',
@@ -359,6 +362,12 @@ function getAll() {
     weakKey: String(props.getProperty('API_KEY') || '').length < KEY_MIN_,   // รหัสเดิมสั้น → หน้าตั้งค่าเตือนให้เปลี่ยน
     sheetUrl: ss_().getUrl()
   };
+  if (s.modes && s.modes.bp) {
+    const bpCut = addDays_(t, -60);
+    out.bp = hasSheet_(SH_.BP) ? rows_(SH_.BP).filter(x => String(x.date) >= bpCut) : [];
+    out.med = hasSheet_(SH_.MED) ? rows_(SH_.MED).filter(x => String(x.date) >= bpCut) : [];
+  }
+  return out;
 }
 
 // ---------- บันทึก ----------
@@ -432,6 +441,100 @@ function saveLog(o) {
     const clean = cleanLog_(o || {});
     upsert_(SH_.LOG, clean);
     return { ok: true, saved: clean };
+  });
+}
+
+
+// ---------- ความดันโลหิต & กินยา (โหมด bp) ----------
+function bpLevel_(sys, dia, sysMax, diaMax, hasSym) {
+  if (hasSym || Math.max(sys, sysMax || 0) >= 180 || Math.max(dia, diaMax || 0) >= 110) return 'red';
+  if (sys >= 135 || dia >= 85) return 'orange';
+  return 'green';
+}
+
+function bpRead_(sysRaw, diaRaw, pulRaw, idx) {
+  if (sysRaw === '' || sysRaw == null || diaRaw === '' || diaRaw == null) throw new Error('กรอกค่าความดันครั้งที่ ' + idx + ' ให้ครบ');
+  const sys = Math.round(numStr_(sysRaw)), dia = Math.round(numStr_(diaRaw));
+  if (!isFinite(sys) || sys < 60 || sys > 260) throw new Error('ค่าตัวบนครั้งที่ ' + idx + ' ต้องอยู่ระหว่าง 60–260');
+  if (!isFinite(dia) || dia < 30 || dia > 160) throw new Error('ค่าตัวล่างครั้งที่ ' + idx + ' ต้องอยู่ระหว่าง 30–160');
+  if (sys <= dia) throw new Error('ค่าตัวบนต้องมากกว่าตัวล่าง (ครั้งที่ ' + idx + ')');
+  let pul = '';
+  if (pulRaw !== '' && pulRaw != null && String(pulRaw).trim() !== '') {
+    pul = Math.round(numStr_(pulRaw));
+    if (!isFinite(pul) || pul < 30 || pul > 200) throw new Error('ชีพจรครั้งที่ ' + idx + ' ต้องอยู่ระหว่าง 30–200');
+  }
+  return { sys: sys, dia: dia, pul: pul };
+}
+
+function saveBp(o) {
+  return withLock_(() => {
+    const s = settings_();
+    if (!(s.modes && s.modes.bp)) throw new Error('ยังไม่ได้เปิดโหมดความดัน');
+    o = o || {};
+    const date = isoDate_(o.date || today_());
+    const slot = o.slot === 'pm' ? 'pm' : (o.slot === 'am' ? 'am' : (nowTime_() < '14:00' ? 'am' : 'pm'));
+    const time = /^\d{1,2}:\d{2}$/.test(String(o.time || '')) ? String(o.time).padStart(5, '0') : nowTime_();
+    const r1 = bpRead_(o.sys1, o.dia1, o.pul1, 1);
+    const r2 = bpRead_(o.sys2, o.dia2, o.pul2, 2);
+    const sys = Math.round((r1.sys + r2.sys) / 2);
+    const dia = Math.round((r1.dia + r2.dia) / 2);
+    const pul = (r1.pul !== '' && r2.pul !== '') ? Math.round((r1.pul + r2.pul) / 2) : (r1.pul !== '' ? r1.pul : r2.pul);
+    const symList = Array.isArray(o.symptoms) ? o.symptoms.map(x => String(x || '').trim()).filter(Boolean) : String(o.symptoms || '').split(',').map(x => x.trim()).filter(Boolean);
+    const symptoms = symList.join(',').slice(0, 200);
+    const level = bpLevel_(sys, dia, Math.max(r1.sys, r2.sys), Math.max(r1.dia, r2.dia), symList.length > 0);
+    const bySlot = rows_(SH_.BP).find(r => String(r.date) === date && String(r.slot) === slot);
+    const bpId = bySlot ? bySlot.bp_id : (o.bp_id || newId_('BP'));
+    if (o.bp_id && bySlot && String(bySlot.bp_id) !== String(o.bp_id)) {
+      deleteWhere_(SH_.BP, r => String(r.bp_id) === String(o.bp_id));
+    }
+    const row = {
+      bp_id: bpId,
+      date: date,
+      slot: slot,
+      time: time,
+      sys1: r1.sys, dia1: r1.dia, pul1: r1.pul,
+      sys2: r2.sys, dia2: r2.dia, pul2: r2.pul,
+      sys: sys, dia: dia, pul: pul,
+      level: level,
+      symptoms: symptoms,
+      note: String(o.note || '').trim().slice(0, 300),
+      created_at: (bySlot && bySlot.created_at) || nowStr_()
+    };
+    upsert_(SH_.BP, row);
+    return { ok: true, saved: row };
+  });
+}
+
+function deleteBp(id) {
+  return withLock_(() => {
+    const s = settings_();
+    if (!(s.modes && s.modes.bp)) throw new Error('ยังไม่ได้เปิดโหมดความดัน');
+    deleteWhere_(SH_.BP, r => String(r.bp_id) === String(id));
+    return { ok: true, deleted: String(id) };
+  });
+}
+
+function saveMed(o) {
+  return withLock_(() => {
+    const s = settings_();
+    if (!(s.modes && s.modes.bp)) throw new Error('ยังไม่ได้เปิดโหมดความดัน');
+    o = o || {};
+    const date = isoDate_(o.date || today_());
+    if (o.taken === false) {
+      deleteWhere_(SH_.MED, r => String(r.date) === date);
+      return { ok: true, saved: null };
+    }
+    const time = /^\d{1,2}:\d{2}$/.test(String(o.time || '')) ? String(o.time).padStart(5, '0') : nowTime_();
+    const existing = rows_(SH_.MED).find(r => String(r.date) === date);
+    const row = {
+      med_id: (existing && existing.med_id) || newId_('M'),
+      date: date,
+      time: time,
+      name: String(s.med_name || 'Cardiplot 10').trim().slice(0, 80) || 'Cardiplot 10',
+      created_at: (existing && existing.created_at) || nowStr_()
+    };
+    upsert_(SH_.MED, row);
+    return { ok: true, saved: row };
   });
 }
 
