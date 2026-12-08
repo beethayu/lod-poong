@@ -792,6 +792,7 @@
     .netbar { position: sticky; top: 0; z-index: 5; background: var(--warn-soft); color: #6B3C00; font-size: 14px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; }
     /* หน้าวันนี้ 3 ชั้น: การ์ดคำคม + แถบยุบชั้น 2 + แถบนำทางชั้น 3 + สรุปโค้ชพับได้ */
     .qcard { position: relative; margin: -42px 0 0; border-radius: 18px; background: linear-gradient(160deg,#FFF8EB 0%,#FFFDF7 55%,#fff 100%); border: 1px solid #EFE0C2; box-shadow: 0 6px 22px rgba(20,54,48,.16); overflow: hidden; }
+    .wrap > .qcard:not(:first-child) { margin-top: 10px; }
     .qcard-bd { padding: 14px 14px 10px; display: flex; gap: 10px; align-items: flex-start; }
     .qcard-ft { display: flex; align-items: center; gap: 4px; padding: 4px 10px 6px; border-top: 1px solid #F1E5CE; background: rgba(255,250,240,.65); }
     .qcard-ft .qibtn { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; font-weight: 600; color: #5A3A00; }
@@ -874,6 +875,7 @@
     .bpcard { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); }
     .bpcard-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
     .bpcard-hd b { font-size: 15px; }
+    .medbar.done .lnk, .bpcard-hd .lnk { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; }
     .pcos-undo { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
     .pcos-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .pcos-tag { min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -4996,18 +4998,19 @@ function bpCardHtml(td) {
     <button class="btn full" style="margin-top:8px;min-height:44px" onclick="openBpForm('${td}')">＋ จดความดัน</button></div>`;
 }
 let BPF = null;
-function openBpForm(td, slot) {
+function openBpForm(td, slot, keepDraft) {
   const sl = slot || (bkkHM() < '14:00' ? 'am' : 'pm');
   const ex = (D.bp || []).find(r => String(r.date) === td && String(r.slot) === sl);
-  const syms = ex && ex.symptoms ? String(ex.symptoms).split(',').map(x => x.trim()).filter(Boolean) : [];
+  const keep = keepDraft && !ex && BPF && !BPF.bp_id && BPF.td === td;
+  const syms = keep ? BPF.symptoms.slice() : (ex && ex.symptoms ? String(ex.symptoms).split(',').map(x => x.trim()).filter(Boolean) : []);
   BPF = {
     td, slot: sl, bp_id: ex ? ex.bp_id : '',
-    sys1: ex ? ex.sys1 : '', dia1: ex ? ex.dia1 : '', pul1: ex ? ex.pul1 : '',
-    sys2: ex ? ex.sys2 : '', dia2: ex ? ex.dia2 : '', pul2: ex ? ex.pul2 : '',
-    symptoms: syms, note: ex ? (ex.note || '') : ''
+    sys1: keep ? BPF.sys1 : (ex ? ex.sys1 : ''), dia1: keep ? BPF.dia1 : (ex ? ex.dia1 : ''), pul1: keep ? BPF.pul1 : (ex ? ex.pul1 : ''),
+    sys2: keep ? BPF.sys2 : (ex ? ex.sys2 : ''), dia2: keep ? BPF.dia2 : (ex ? ex.dia2 : ''), pul2: keep ? BPF.pul2 : (ex ? ex.pul2 : ''),
+    symptoms: syms, note: keep ? BPF.note : (ex ? (ex.note || '') : '')
   };
   const inp = (k, ph) => `<input class="inp" type="number" inputmode="numeric" placeholder="${ph}" value="${esc(BPF[k])}" oninput="BPF.${k}=this.value">`;
-  const body = `<div class="seg" style="margin-bottom:10px">${[['am', '☀️ เช้า'], ['pm', '🌙 เย็น']].map(([v, n]) => `<button class="${BPF.slot === v ? 'on' : ''}" onclick="openBpForm('${td}','${v}')">${n}</button>`).join('')}</div>
+  const body = `<div class="seg" style="margin-bottom:10px">${[['am', '☀️ เช้า'], ['pm', '🌙 เย็น']].map(([v, n]) => `<button class="${BPF.slot === v ? 'on' : ''}" onclick="openBpForm('${td}','${v}',true)">${n}</button>`).join('')}</div>
     <p class="note" style="margin:0 0 10px">นั่งพัก 5 นาที วัด 2 ครั้งห่าง 1 นาที · เช้าวัดก่อนกินยา/อาหาร</p>
     <div class="flbl" style="margin-top:4px">ครั้งที่ 1</div>
     <div class="bp-grid2">${inp('sys1', 'ตัวบน')}${inp('dia1', 'ตัวล่าง')}${inp('pul1', 'ชีพจร')}</div>
