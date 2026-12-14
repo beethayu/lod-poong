@@ -769,7 +769,43 @@ function ageOf_(s) {
   const t = today_(); return Number(t.slice(0, 4)) - Number(b.slice(0, 4)) - (t.slice(5) < b.slice(5) ? 1 : 0);
 }
 
-function calcTarget_(s, log) {
+const CYCLING_LEVELS_ = {
+  light: { key: 'light', label: 'เบา', kcal: 2200, protein: 165 },
+  mod:   { key: 'mod',   label: 'กลาง', kcal: 2400, protein: 165 },
+  heavy: { key: 'heavy', label: 'หนัก', kcal: 2700, protein: 165 }
+};
+function cyclingLevelFromSteps_(steps) {
+  if (steps == null || steps === '' || !isFinite(Number(steps)) || Number(steps) < 0) return 'light';
+  const n = Number(steps);
+  if (n > 12000) return 'heavy';
+  if (n >= 7000) return 'mod';
+  return 'light';
+}
+function cyclingInfo_(s, dailyMap, today) {
+  if (PROFILE_ !== 'p1' || !isTrue_(s && s.cal_cycling)) return null;
+  const yest = addDays_(today || today_(), -1);
+  const ySteps = dailyMap && dailyMap[yest] ? dailyMap[yest].steps : null;
+  const autoLv = cyclingLevelFromSteps_(ySteps);
+  const ovr = s && s.cyc_ovr && s.cyc_ovr.date === (today || today_()) && CYCLING_LEVELS_[s.cyc_ovr.level] ? s.cyc_ovr.level : '';
+  const lv = ovr || autoLv;
+  return Object.assign({ auto: autoLv, manual: !!ovr, ySteps: ySteps }, CYCLING_LEVELS_[lv]);
+}
+function recoveryTraffic_(rhr, stress) {
+  const r = Number(rhr);
+  if (!(r > 0)) return null;
+  let lv = r >= 70 ? 2 : r >= 67 ? 1 : 0;
+  const st = stress != null && stress !== '' && isFinite(Number(stress)) ? Number(stress) : null;
+  const bumped = st != null && st > 50;
+  if (bumped && lv < 2) lv++;
+  const meta = [
+    { level: 'green', label: 'เขียว', advice: 'ฝึกตามแผนได้ปกติ' },
+    { level: 'yellow', label: 'เหลือง', advice: 'ลดเซต 30–50%' },
+    { level: 'red', label: 'แดง', advice: 'วันนี้พัก เดินเบา' }
+  ][lv];
+  return Object.assign({ rhr: Math.round(r), stress: st != null ? Math.round(st) : null, bumped: bumped }, meta);
+}
+
+function calcTarget_(s, log, cyc) {
   const lw = latestWeight_(log) || { weight: 100, fat_pct: 0 };
   const w = lw.weight, f = lw.fat_pct;
   let bmr;
@@ -788,10 +824,14 @@ function calcTarget_(s, log) {
   const lbm = f > 0 ? w * (1 - f / 100) : num_(s.goal_weight || w) * 0.75;
   let protein = Math.round(lbm * 2), fat = Math.round(kcal * ((SPLIT_.find(x => x[0] === s.macro_split) || SPLIT_[0])[1]) / 9);
   let carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  if (!isTrue_(s.macro_auto)) {
+  if (cyc && PROFILE_ === 'p1') {
+    kcal = cyc.kcal; protein = cyc.protein;
+    fat = Math.round(kcal * ((SPLIT_.find(x => x[0] === s.macro_split) || SPLIT_[0])[1]) / 9);
+    carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  } else if (!isTrue_(s.macro_auto)) {
     kcal = num_(s.kcal) || kcal; protein = num_(s.protein) || protein; carb = num_(s.carb) || carb; fat = num_(s.fat) || fat;
   }
-  return { kcal: kcal, protein: protein, carb: carb, fat: fat, bmr: Math.round(bmr), tdee: Math.round(tdee), low: low, weight: w, fat_pct: f };
+  return { kcal: kcal, protein: protein, carb: carb, fat: fat, bmr: Math.round(bmr), tdee: Math.round(tdee), low: low, weight: w, fat_pct: f, cycling: cyc || null };
 }
 
 function setGeminiKey(k) {

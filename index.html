@@ -886,6 +886,24 @@
     .p2rep-hd { font-size: 14px; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
     .p2rep-list { display: flex; flex-direction: column; gap: 6px; }
     .p2rep-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: #F6FAF8; border: 1px solid #DCEEE4; font-size: 14px; }
+    .cyc-bar { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 11px 14px; }
+    .cyc-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13.5px; }
+    .cyc-hd b { font-size: 14.5px; }
+    .cyc-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .cyc-pill { min-height: 44px; border-radius: 11px; border: 1px solid var(--line); background: var(--ground); font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; padding: 4px; }
+    .cyc-pill.on { background: #E6F7EE; border-color: #2E9B63; color: #145338; }
+    .rec-card { margin-top: 10px; border-radius: 14px; padding: 10px 14px; border: 1.5px solid var(--line); background: #fff; display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+    .rec-card.green { background: #F2FBF6; border-color: #8FD4B0; color: #145338; }
+    .rec-card.yellow { background: #FFFBEB; border-color: #F2C94C; color: #7C5800; }
+    .rec-card.red { background: #FFF4F4; border-color: #E58C8A; color: #8A1F1D; }
+    .wk-card { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+    .wk-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .wk-hd b { font-size: 14.5px; }
+    .wk-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .wk-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
+    .wk-d { text-align: center; padding: 6px 2px; border-radius: 10px; background: var(--ground); font-size: 11.5px; color: var(--muted); }
+    .wk-d.on { background: #E6F7EE; color: #145338; font-weight: 700; border: 1px solid #2E9B63; }
+    .wk-d.rest.on { background: #FFF4F4; color: #8A1F1D; border-color: #E58C8A; }
     .bpcard { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); }
     .bpcard-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
     .bpcard-hd b { font-size: 15px; }
@@ -1699,6 +1717,71 @@ function ageOf(s) {
   const b = String(s.birth || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(b)) return num(s.age);
   const t = todayIso(); return Number(t.slice(0, 4)) - Number(b.slice(0, 4)) - (t.slice(5) < b.slice(5) ? 1 : 0);
 }
+const CYCLING_LEVELS = {
+  light: { key: 'light', label: 'เบา', kcal: 2200, protein: 165 },
+  mod:   { key: 'mod',   label: 'กลาง', kcal: 2400, protein: 165 },
+  heavy: { key: 'heavy', label: 'หนัก', kcal: 2700, protein: 165 }
+};
+function cyclingLevelFromSteps(steps) {
+  if (steps == null || steps === '' || !isFinite(Number(steps)) || Number(steps) < 0) return 'light';
+  const n = Number(steps);
+  if (n > 12000) return 'heavy';
+  if (n >= 7000) return 'mod';
+  return 'light';
+}
+function cyclingInfo(s, td) {
+  if (curProfile() !== 'p1' || !isTrue(s && s.cal_cycling)) return null;
+  td = td || todayIso();
+  const yest = addDays(td, -1);
+  const ySteps = gv(dailyOf(yest), 'steps');
+  const autoLv = cyclingLevelFromSteps(ySteps);
+  const ovr = s && s.cyc_ovr && s.cyc_ovr.date === td && CYCLING_LEVELS[s.cyc_ovr.level] ? s.cyc_ovr.level : '';
+  const lv = ovr || autoLv;
+  return Object.assign({ auto: autoLv, manual: !!ovr, ySteps }, CYCLING_LEVELS[lv]);
+}
+function setCyclingLevel(lv, td) {
+  if (!CYCLING_LEVELS[lv]) return;
+  td = td || todayIso();
+  const o = Object.assign({}, S(), { cyc_ovr: { date: td, level: lv } });
+  sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, { cyc_ovr: o.cyc_ovr }); });
+  toast(`ปรับเป้าวันนี้เป็น "${CYCLING_LEVELS[lv].label} ${fmt(CYCLING_LEVELS[lv].kcal)} แคล"`);
+}
+function recoveryTraffic(rhr, stress) {
+  const r = Number(rhr);
+  if (!(r > 0)) return null;
+  let lv = r >= 70 ? 2 : r >= 67 ? 1 : 0;
+  const st = stress != null && stress !== '' && isFinite(Number(stress)) ? Number(stress) : null;
+  const bumped = st != null && st > 50;
+  if (bumped && lv < 2) lv++;
+  const meta = [
+    { level: 'green', icon: '🟢', title: 'ฟื้นตัวดี', advice: 'ฝึกตามแผนได้ปกติ' },
+    { level: 'yellow', icon: '🟡', title: 'ฟื้นตัวปานกลาง', advice: 'ลดเซต 30–50%' },
+    { level: 'red', icon: '🔴', title: 'ล้าสะสม', advice: 'วันนี้พัก เดินเบา' }
+  ][lv];
+  return Object.assign({ rhr: Math.round(r), stress: st != null ? Math.round(st) : null, bumped }, meta);
+}
+function recoveryToday(td) {
+  if (curProfile() !== 'p1') return null;
+  const x = dailyOf(td || todayIso());
+  if (!x) return null;
+  return recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'));
+}
+function p1WeekPlan(td, rec) {
+  const dow = new Date(td + 'T12:00:00').getDay(); // 0=อา..6=ส
+  if (rec && rec.level === 'red') return { title: 'พัก', sub: 'วันนี้พัก · เดินเบา 15–20 นาที (ไฟแดงฟื้นตัว)', isRest: true };
+  if (dow === 0) return { title: 'วัดรอบเอว + พักฟื้นตัว', sub: 'วัดรอบเอวตอนเช้าตรงสะดือ · พักกล้ามเนื้อ', isRest: false };
+  if (dow === 2 || dow === 4 || dow === 6) return { title: 'เดินเร็ว 30 นาที', sub: 'โซน HR 111–134 bpm · เซฟเข่า ไม่วิ่งกระแทก', isRest: false };
+  // จ(1)/พ(3)/ศ(5) สลับเวท A/B 25 นาที
+  const ms = new Date(td + 'T12:00:00').getTime() - new Date('2026-01-05T12:00:00').getTime();
+  const days = Math.floor(ms / 86400000);
+  const wk = Math.floor(days / 7);
+  const mwfIdx = dow === 1 ? 0 : dow === 3 ? 1 : 2;
+  const isA = ((wk * 3 + mwfIdx) % 2 + 2) % 2 === 0;
+  return isA
+    ? { title: 'เวท A · 25 นาที (เซฟเข่า)', sub: 'ดัมเบล/ม้านั่ง/บาร์โหน/แซนด์แบ็ก · Goblet Box Squat, Floor Press, โหนบาร์', isRest: false }
+    : { title: 'เวท B · 25 นาที (เซฟเข่า)', sub: 'ดัมเบล/ม้านั่ง/บาร์โหน/แซนด์แบ็ก · RDL, Overhead Press, Inverted Row', isRest: false };
+}
+
 // ===== คำนวณเป้า (ตรงกับ calcTarget_ ใน GAS) =====
 function calcTarget(s, lw) {
   lw = lw || latestW() || { weight: 100, fat_pct: 0 };
@@ -1718,11 +1801,16 @@ function calcTarget(s, lw) {
   let protein = Math.round(lbm * 2), fat = Math.round(kcal * splitOf(s)[2] / 9);
   let carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   const auto = { kcal, protein, carb, fat };
-  if (!isTrue(s.macro_auto)) { kcal = num(s.kcal) || kcal; protein = num(s.protein) || protein; carb = num(s.carb) || carb; fat = num(s.fat) || fat; }
+  const cyc = cyclingInfo(s, todayIso());
+  if (cyc) {
+    kcal = cyc.kcal; protein = cyc.protein;
+    fat = Math.round(kcal * splitOf(s)[2] / 9);
+    carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  } else if (!isTrue(s.macro_auto)) { kcal = num(s.kcal) || kcal; protein = num(s.protein) || protein; carb = num(s.carb) || carb; fat = num(s.fat) || fat; }
   // ถึงเป้าเมื่อไร (คิดจากที่ขาดจริงต่อวัน)
   const deficit = tdee - kcal, toLose = w - num(s.goal_weight);
   const days = deficit > 0 && toLose > 0 ? Math.round(toLose * 7700 / deficit) : 0;
-  return { kcal, protein, carb, fat, auto, floor, bmr: Math.round(bmr), tdee: Math.round(tdee), low, weight: w, fat_pct: f, deficit: Math.round(deficit), days, toLose: r1(toLose) };
+  return { kcal, protein, carb, fat, auto, floor, bmr: Math.round(bmr), tdee: Math.round(tdee), low, weight: w, fat_pct: f, deficit: Math.round(deficit), days, toLose: r1(toLose), cycling: cyc };
 }
 
 // ===== หน้าจอ =====
@@ -1999,6 +2087,31 @@ function bodyNavStripCard(td) {
   const pTxt = !photos.length ? 'ยังไม่มีรูปหุ่น' : due ? 'ถึงรอบถ่ายรูปแล้ว' : 'ถ่ายครั้งถัดไป ' + thDate(nx).replace(/ \d+$/, '');
   return `<button class="navstrip" onclick="go('body')"><div class="ico">📸</div><div class="grow"><div class="t1">รูปหุ่น · รอบเอว</div><div class="t2">${esc(wTxt)} · ${due && photos.length ? '<b style="color:var(--warn)">' + esc(pTxt) + '</b>' : esc(pTxt)}</div></div><span class="nchev">›</span></button>`;
 }
+function cyclingBarHtml(td, tg) {
+  const cyc = tg && tg.cycling;
+  if (!cyc) return '';
+  const sub = cyc.manual ? 'ปรับระดับเองวันนี้' : (cyc.ySteps != null ? `ก้าวเมื่อวาน ${fmt(cyc.ySteps)}` : 'ยังไม่มีก้าวเมื่อวาน · ใช้เบา');
+  return `<div class="cyc-bar"><div class="cyc-hd"><b>⚡ Calorie Cycling · โปรตีน ${cyc.protein} ก.</b><span class="t2">${esc(sub)}</span></div>
+    <div class="cyc-pills">${['light', 'mod', 'heavy'].map(k => {
+      const c = CYCLING_LEVELS[k];
+      return `<button class="cyc-pill ${cyc.key === k ? 'on' : ''}" onclick="setCyclingLevel('${k}','${td}')"><span>${c.label}</span><small>${fmt(c.kcal)}</small></button>`;
+    }).join('')}</div></div>`;
+}
+function recoveryTrafficCard(td) {
+  const rec = recoveryToday(td);
+  if (!rec) return '';
+  const stTxt = rec.stress != null ? ` · Stress ${rec.stress}${rec.bumped ? ' (>50 ขยับระดับ)' : ''}` : '';
+  return `<div class="rec-card ${rec.level}"><div style="font-size:22px;line-height:1">${rec.icon}</div><div class="grow"><b>ไฟจราจรฟื้นตัว: ${esc(rec.title)} — ${esc(rec.advice)}</b><div style="font-size:12.5px;opacity:.85">RHR เช้านี้ ${rec.rhr} (ฐาน 63)${stTxt}</div></div></div>`;
+}
+function p1WeekCard(td) {
+  if (curProfile() !== 'p1') return '';
+  const rec = recoveryToday(td), plan = p1WeekPlan(td, rec);
+  const dow = new Date(td + 'T12:00:00').getDay();
+  const labels = [[1,'จ','เวท'],[2,'อ','เดิน'],[3,'พ','เวท'],[4,'พฤ','เดิน'],[5,'ศ','เวท'],[6,'ส','เดิน'],[0,'อา','เอว']];
+  return `<div class="wk-card"><div class="wk-hd"><b>📅 ตารางวันนี้: ${esc(plan.title)}</b>${rec ? `<span>${rec.icon}</span>` : ''}</div>
+    <div class="wk-sub">${esc(plan.sub)}</div>
+    <div class="wk-strip">${labels.map(([d, nm, sh]) => `<div class="wk-d ${d === dow ? 'on' : ''}${plan.isRest && d === dow ? ' rest' : ''}"><div>${nm}</div><div>${plan.isRest && d === dow ? 'พัก' : sh}</div></div>`).join('')}</div></div>`;
+}
 function profChipHtml() {
   const p = ((D && D.profiles) || []).find(x => x.id === curProfile()) || { id: curProfile(), name: curProfile(), sex: S().sex };
   const ico = p.sex === 'female' ? '👩' : p.sex === 'male' ? '👨' : '👤';
@@ -2021,6 +2134,9 @@ function todayHtml() {
       ${medBarHtml(td)}
       ${isP2 ? weightBounce(tg, td, true) : ''}
       ${isP2 ? p2RepeatMealsCard(td) : ''}
+      ${!isP2 ? cyclingBarHtml(td, tg) : ''}
+      ${!isP2 ? recoveryTrafficCard(td) : ''}
+      ${!isP2 ? p1WeekCard(td) : ''}
       ${bpCardHtml(td)}
       ${pcosCardHtml(td)}
       ${quoteTodayCard(tg)}
@@ -5326,7 +5442,7 @@ function setHtml() {
       <div class="card fcard">${fr('ส่วนสูง', 'height', 'ซม.')}${birthRow(s)}
         <div class="frow"><span>เพศ</span><div class="seg" style="flex:1">${[['male', 'ชาย'], ['female', 'หญิง']].map(([v, n]) => `<button class="${s.sex === v ? 'on' : ''}" onclick="SS.sex='${v}';render()">${n}</button>`).join('')}</div></div></div>
       <div class="flbl">แมโครต่อวัน</div>
-      <div class="card fcard"><label class="frow chk"><span>ตั้งอัตโนมัติ<small>โปรตีน 2 ก./กก. มวลไม่รวมไขมัน (เก็บกล้าม) · ไขมัน ${Math.round(splitOf(s)[2] * 100)}% · ที่เหลือคาร์บ</small></span><input type="checkbox" ${isTrue(s.macro_auto) ? 'checked' : ''} onchange="SS.macro_auto=this.checked;render()"></label>
+      <div class="card fcard">${curProfile() === 'p1' ? `<label class="frow chk"><span>Calorie Cycling ตามก้าว Garmin<small>เบา 2,200 · กลาง 2,400 · หนัก 2,700 · โปรตีน 165 ก. (ปิด = สูตรเดิม)</small></span><input type="checkbox" ${isTrue(s.cal_cycling) ? 'checked' : ''} onchange="SS.cal_cycling=this.checked;render()"></label>` : ''}<label class="frow chk"><span>ตั้งอัตโนมัติ<small>โปรตีน 2 ก./กก. มวลไม่รวมไขมัน (เก็บกล้าม) · ไขมัน ${Math.round(splitOf(s)[2] * 100)}% · ที่เหลือคาร์บ</small></span><input type="checkbox" ${isTrue(s.macro_auto) ? 'checked' : ''} onchange="SS.macro_auto=this.checked;render()"></label>
         <div class="frow"><span>สัดส่วน</span><div class="seg" style="flex:1">${SPLIT.map(([v, n]) => `<button class="${splitOf(s)[0] === v ? 'on' : ''}" onclick="SS.macro_split='${v}';render()">${n}</button>`).join('')}</div></div>
         ${isTrue(s.macro_auto) ? `<div class="preview">แคล ${fmt(tg.kcal)} · โปรตีน ${tg.protein} · คาร์บ ${tg.carb} · ไขมัน ${tg.fat} ก.</div>` :
           fr('แคลอรี่', 'kcal', 'แคล', tg.auto.kcal) + fr('โปรตีน', 'protein', 'ก.', tg.auto.protein) + fr('คาร์บ', 'carb', 'ก.', tg.auto.carb) + fr('ไขมัน', 'fat', 'ก.', tg.auto.fat)}
@@ -5402,7 +5518,7 @@ function saveSet() {
   document.querySelectorAll('#app input').forEach(el => el.blur());
   const o = Object.assign({}, SS);
   ['goal_weight', 'height', 'age', 'water_goal', 'step_goal', 'move_goal', 'kcal', 'protein', 'carb', 'fat'].forEach(k => o[k] = o[k] === '' ? '' : num(o[k]));
-  o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff'); o.push_meals = pushFlag(o, 'push_meals'); o.push_water = pushFlag(o, 'push_water'); o.push_move = pushFlag(o, 'push_move');
+  o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.cal_cycling = isTrue(o.cal_cycling); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff'); o.push_meals = pushFlag(o, 'push_meals'); o.push_water = pushFlag(o, 'push_water'); o.push_move = pushFlag(o, 'push_move');
   if (isBpMode()) {
     o.med_on = o.med_on !== false && String(o.med_on) !== 'false';
     o.med_name = String(o.med_name || 'Cardiplot 10').trim().slice(0, 80) || 'Cardiplot 10';

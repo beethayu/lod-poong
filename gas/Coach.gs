@@ -135,7 +135,10 @@ function caffCut_(recBed) {
 // สรุปข้อมูลจริงให้ AI เห็น (quote = คำคมวันนี้จากการ์ด ไม่ส่งก็ได้)
 function coachContext_(s, log, today, quote, opt) {
   const compact = !!(opt && opt.compact);
-  const tg = calcTarget_(s, log);
+  const daily = {};
+  if (hasSheet_(SH_.DAILY)) rows_(SH_.DAILY).forEach(r => daily[r.date] = r);
+  const cyc = cyclingInfo_(s, daily, today);
+  const tg = calcTarget_(s, log, cyc);
   const eb = exEatback_(s);
   const day = d => log.filter(l => l.date === d);
   const tot = list => {
@@ -148,8 +151,6 @@ function coachContext_(s, log, today, quote, opt) {
     return t;
   };
   const td = day(today), tt = tot(td);
-  const daily = {};
-  if (hasSheet_(SH_.DAILY)) rows_(SH_.DAILY).forEach(r => daily[r.date] = r);
   const sets = rows_(SH_.SETS).filter(x => String(x.date) >= addDays_(today, -14));
   const stepK = d => daily[d] && daily[d].steps !== '' ? stepKcal_(daily[d].steps, tg.weight, day(d)) : 0;
   tt.ex += stepK(today);
@@ -380,6 +381,14 @@ function coachContext_(s, log, today, quote, opt) {
     if (bbLow) dlWhy.push('Body Battery ตอนตื่นต่ำ (' + bbW + ')');
     if (rhr3Up) dlWhy.push('ชีพจรพักสูง 3 วันติด');
     lines.push(`⚠️ สัญญาณ Reactive Deload: กด "ยาก" ในการฝึกเวท ${hardEx} ท่า (${hardSes} ครั้งใน 14 วัน) ร่วมกับ${dlWhy.join(' และ ')} → เสนอสัปดาห์ฝึกเบาลง (คงจำนวนวันฝึกเดิม แต่ลดจำนวนเซ็ตลง 30–40% เพื่อให้ฟื้นตัว)`);
+  }
+  if (PROFILE_ === 'p1') {
+    const rec = recoveryTraffic_(tx.rhr, tx.stress);
+    const p1Bits = [];
+    if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${cyc.kcal} แคล / โปรตีน ${cyc.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
+    if (rec) p1Bits.push(`ไฟฟื้นตัว: ${rec.label} (RHR ${rec.rhr}${rec.stress != null ? ', Stress ' + rec.stress : ''}) → ${rec.advice}`);
+    if (p1Bits.length) lines.push(p1Bits.join(' · '));
+    lines.push('กติกาฝึก p1: จ/พ/ศ เวท A/B เซฟเข่า 25 นาที (ม้านั่ง/ดัมเบล/บาร์โหน/แซนด์แบ็ก), อ/พฤ/ส เดินเร็ว 30 นาที HR 111–134, อา วัดรอบเอว · ห้ามแนะนำวิ่งก่อนจบเฟสเดิน');
   }
   return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), todaySteps: tx.steps, planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
 }
