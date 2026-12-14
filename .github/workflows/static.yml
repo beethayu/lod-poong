@@ -36,6 +36,12 @@ jobs:
           B="$(TZ=Asia/Bangkok date +%y%m%d%H%M)-${GITHUB_SHA::7}"
           sed -i "s/const APP_BUILD = '__BUILD__'/const APP_BUILD = '$B'/" index.html
           grep -q "const APP_BUILD = '$B'" index.html
+      - name: Cache-bust CSS and JS
+        run: |
+          V="${GITHUB_SHA::7}"
+          sed -i -E "s#(href=\"styles\.css|src=\"js/[A-Za-z0-9_.-]+\.js)\"#\1?v=$V\"#g" index.html
+          grep -q "styles.css?v=$V" index.html
+          if grep -qE 'src="js/[^"?]+\.js"' index.html; then exit 1; fi
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
