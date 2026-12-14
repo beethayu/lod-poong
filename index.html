@@ -801,8 +801,7 @@
     #app.chat ~ #updbar { bottom: auto; top: calc(env(safe-area-inset-top) + 8px); }   /* แท็บโค้ช: ไม่ทับช่องพิมพ์ */
     .netbar { position: sticky; top: 0; z-index: 5; background: var(--warn-soft); color: #6B3C00; font-size: 14px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; }
     /* หน้าวันนี้ 3 ชั้น: การ์ดคำคม + แถบยุบชั้น 2 + แถบนำทางชั้น 3 + สรุปโค้ชพับได้ */
-    .qcard { position: relative; margin: -42px 0 0; border-radius: 18px; background: linear-gradient(160deg,#FFF8EB 0%,#FFFDF7 55%,#fff 100%); border: 1px solid #EFE0C2; box-shadow: 0 6px 22px rgba(20,54,48,.16); overflow: hidden; }
-    .wrap > .qcard:not(:first-child) { margin-top: 10px; }
+    .qcard { position: relative; margin: 12px 0 0; border-radius: 16px; background: linear-gradient(160deg,#FFF8EB 0%,#FFFDF7 55%,#fff 100%); border: 1px solid #EFE0C2; box-shadow: none; overflow: hidden; }
     .qcard-bd { padding: 14px 14px 10px; display: flex; gap: 10px; align-items: flex-start; }
     .qcard-ft { display: flex; align-items: center; gap: 4px; padding: 4px 10px 6px; border-top: 1px solid #F1E5CE; background: rgba(255,250,240,.65); }
     .qcard-ft .qibtn { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; font-weight: 600; color: #5A3A00; }
@@ -1769,7 +1768,7 @@ function p1WeekPlan(td, rec) {
   const dow = new Date(td + 'T12:00:00').getDay(); // 0=อา..6=ส
   if (rec && rec.level === 'red') return { title: 'พัก', sub: 'วันนี้พัก · เดินเบา 15–20 นาที (ไฟแดงฟื้นตัว)', isRest: true };
   if (dow === 0) return { title: 'วัดรอบเอว + พักฟื้นตัว', sub: 'วัดรอบเอวตอนเช้าตรงสะดือ · พักกล้ามเนื้อ', isRest: false };
-  if (dow === 2 || dow === 4 || dow === 6) return { title: 'เดินเร็ว 30 นาที', sub: 'โซน HR 111–134 bpm · เซฟเข่า ไม่วิ่งกระแทก', isRest: false };
+  if (dow === 2 || dow === 4 || dow === 6) return { title: 'เดินเร็ว / ปั่นอยู่กับที่ 30 นาที', sub: 'โซน HR 111–134 bpm (พูดเป็นประโยคสั้น ๆ ได้) · เซฟเข่า ไม่วิ่งกระแทก', isRest: false };
   // จ(1)/พ(3)/ศ(5) สลับเวท A/B 25 นาที
   const ms = new Date(td + 'T12:00:00').getTime() - new Date('2026-01-05T12:00:00').getTime();
   const days = Math.floor(ms / 86400000);
@@ -1813,11 +1812,12 @@ function calcTarget(s, lw) {
 }
 
 // ===== หน้าจอ =====
-const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'today', bprep: 'today' };
-function go(t) { tab = t; openRow = ''; lsSet(UI_STORE, JSON.stringify({ tab: PARENT[t] || t, at: Date.now() })); render(); document.getElementById('app').scrollTop = 0; if (t === 'coach') scrollChat(); }
+const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'sum', bprep: 'today' };
+const parentOf = t => t === 'quotes' ? (curProfile() === 'p2' ? 'today' : 'sum') : (PARENT[t] || t);
+function go(t) { tab = t; openRow = ''; lsSet(UI_STORE, JSON.stringify({ tab: parentOf(t), at: Date.now() })); render(); document.getElementById('app').scrollTop = 0; if (t === 'coach') scrollChat(); }
 function render() {
   const app = document.getElementById('app');
-  document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.t === (PARENT[tab] || tab)));
+  document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.t === parentOf(tab)));
   document.getElementById('compose').style.display = tab === 'coach' && D && !D.needsSetup ? 'block' : 'none';
   app.classList.toggle('chat', tab === 'coach');
   app.classList.toggle('addfood', tab === 'add' && !!(F && F.kind === 'food'));
@@ -2100,7 +2100,7 @@ function p1WeekCard(td) {
   if (curProfile() !== 'p1') return '';
   const rec = recoveryToday(td), plan = p1WeekPlan(td, rec);
   const dow = new Date(td + 'T12:00:00').getDay();
-  const labels = [[1,'จ','เวท'],[2,'อ','เดิน'],[3,'พ','เวท'],[4,'พฤ','เดิน'],[5,'ศ','เวท'],[6,'ส','เดิน'],[0,'อา','เอว']];
+  const labels = [[1,'จ','เวท'],[2,'อ','เดิน/ปั่น'],[3,'พ','เวท'],[4,'พฤ','เดิน/ปั่น'],[5,'ศ','เวท'],[6,'ส','เดิน/ปั่น'],[0,'อา','เอว']];
   const recPill = rec ? `<span class="foldpill ${rec.level === 'red' ? 'red' : rec.level === 'yellow' ? 'warn' : 'ok'}">${rec.icon} ${esc(rec.title)} · RHR ${rec.rhr} (ฐาน ${rec.base})</span>` : '';
   return `<div class="wk-card" role="button" tabindex="0" style="cursor:pointer" onclick="tSeg='today';go('train')"><div class="wk-hd"><b>📅 ตารางวันนี้: ${esc(plan.title)}</b>${recPill}</div>
     <div class="wk-sub">${esc(plan.sub)}${rec && rec.level !== 'green' ? ' · ' + esc(rec.advice) : ''}</div>
@@ -2440,7 +2440,7 @@ try { QUOTES = JSON.parse(lsGet('lp_quotes') || 'null'); } catch (e) { QUOTES = 
 function loadQuotes() {
   fetch('quotes.json?v=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(q => {
     if (!Array.isArray(q)) return; QUOTES = q; lsSet('lp_quotes', JSON.stringify(q));
-    if (D && !D.needsSetup && (tab === 'today' || tab === 'quotes')) keepScroll();
+    if (D && !D.needsSetup && (tab === 'today' || tab === 'sum' || tab === 'quotes')) keepScroll();
   }).catch(() => {});
 }
 const Q_CAT = { habit: 'นิสัย', eat: 'การกิน', grit: 'ความอดทน', sleep: 'การนอน', move: 'ออกกำลัง', num: 'ตัวเลขจากงานวิจัย', mine: 'ของฉัน' };
@@ -2518,7 +2518,7 @@ function qHtml() {
   };
   const shown = qCat === 'all' ? pool : qCat === 'fav' ? pool.filter(q => fav.includes(q.id)) : pool.filter(q => q.cat === qCat);
   const groups = Object.keys(Q_CAT).map(k => [k, shown.filter(q => q.cat === k)]).filter(g => g[1].length);
-  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go('today')">‹</button><div class="grow"><div class="hd-title">คลังคำคม</div><div class="hd-sub">${pool.length} คำคม · ติดดาว ${fav.filter(id => pool.some(q => q.id === id)).length}</div></div><button class="hd-btn" onclick="qAdd=!qAdd;keepScroll()" aria-label="เพิ่มคำคม">＋</button></div>
+  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go(curProfile()==='p2'?'today':'sum')">‹</button><div class="grow"><div class="hd-title">คลังคำคม</div><div class="hd-sub">${pool.length} คำคม · ติดดาว ${fav.filter(id => pool.some(q => q.id === id)).length}</div></div><button class="hd-btn" onclick="qAdd=!qAdd;keepScroll()" aria-label="เพิ่มคำคม">＋</button></div>
       <div class="qchips">${cats.map(c => `<button class="chip ${qCat === c[0] ? 'on' : ''}" onclick="qCat='${c[0]}';qOpen='';keepScroll()">${c[1]}</button>`).join('')}</div></div></div>
     <div class="wrap">
       ${qAdd ? `<div class="sec"><h3>➕ เพิ่มคำคมของฉัน</h3></div><div class="card pad">
@@ -3465,10 +3465,16 @@ function addHtml() {
       <div class="flbl">เคยกิน (แตะเพื่อใช้ค่าเดิม)</div><div class="sugg" id="sugg">${suggHtml(F.name)}</div>`;
     foot = `<div class="fstick"><div class="in">${hasP ? '' : `<button type="button" class="btn" id="aiBtn" style="flex:1" onclick="aiEstimate()">✨ ประมาณ</button>`}<button type="button" class="btn pri" id="saveBtn" style="flex:1.6" onclick="saveForm()">${totK > 0 ? `บันทึก (${fmt(totK)} แคล)` : 'บันทึก'}</button></div></div>`;
   } else if (k === 'exercise') {
-    rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.filter(([n]) => n !== 'ปั่นจักรยาน').map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
+    const isBike = /ปั่น/.test(F.name || '');
+    rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.filter(([n]) => n !== 'ปั่นจักรยาน' && !/^ปั่นอยู่กับที่ \(/.test(n)).map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
       <div class="flbl">นานเท่าไร (หรือพิมพ์บนหัว)</div><div class="hscroll">${[10, 15, 20, 30, 45, 60, 90].map(m => `<button class="chip ${num(F.minutes) === m ? 'on' : ''}" onclick="readForm();F.minutes=${m};render()">${m} นาที</button>`).join('')}</div>
       <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่อ', 'name', 'text', '', 'placeholder="เช่น เดินเร็ว" oninput="exPrev()"')}${row('แคลอรี่', 'kcal', 'num', 'แคล', 'placeholder="ว่าง = คิดให้" oninput="exPrev()"')}
         <div class="exprev" id="exPrev">${exPrevTxt()}</div></div>
+      <div id="bikeExtra" style="display:${isBike ? '' : 'none'}">
+        <div class="flbl">รายละเอียดปั่น (ไม่บังคับ · ต่อท้ายโน้ตให้อัตโนมัติ)</div>
+        <div class="card fcard">${row('ระยะทาง', 'bike_km', 'num', 'กม.', 'placeholder="เช่น 12.5" oninput="exPrev()"')}${row('ความหนืด/เกียร์', 'bike_gear', 'text', '', 'placeholder="เช่น เกียร์ 4" oninput="exPrev()"')}${row('HR เฉลี่ย', 'bike_hr', 'num', 'bpm', 'placeholder="เช่น 124 (คิด MET อัตโนมัติ)" oninput="exPrev()"')}</div>
+        <p class="note" style="margin:6px 2px 0">🗣️ Talk Test: เบา (<60% HRmax) = พูดคล่อง · กลาง (60–75%) = พูดเป็นประโยคสั้น ๆ ได้ · หนัก (>75%) = พูดได้แค่คำสั้น ๆ</p>
+      </div>
       <p class="note" style="margin:8px 2px">จำนาทีไม่ได้? ใส่ประมาณก็พอ หรือบอกโค้ช เช่น "เดินไปตลาดกลับ 2 กม." ให้ AI คิดให้</p>${hasGarmin() ? `<p class="note" style="margin:0 2px 8px">⌚ ใส่ "เวลา" ด้านล่างเป็นตอน<b>เริ่ม</b> — นาฬิกาซิงก์ทีหลังจะไม่ลงซ้ำ (ถ้าห่างกันไม่เกิน 90 นาที)</p>` : ''}`;
   } else if (k === 'water') {
     rows = `<div class="flbl">ปริมาณ</div><div class="hscroll">${[[250, '1 แก้ว'], [500, '2 แก้ว'], [600, 'ขวดเล็ก'], [1500, 'ขวดใหญ่']].map(([m, n]) => `<button class="chip ${num(F.ml) === m ? 'on' : ''}" onclick="readForm();F.ml=${m};render()">${n} ${m}</button>`).join('')}</div>`;
@@ -3611,25 +3617,43 @@ function aiEstimate() {
     alert(e.message);
   });
 }
-const EX_MET = [['เดินเร็ว', 4.8], ['เดินชิล', 3], ['เดินขึ้นบันได', 6.8], ['ปั่นจักรยาน (เบา)', 4], ['ปั่นจักรยาน (กลาง)', 6], ['ปั่นจักรยาน (หนัก)', 8.5], ['ปั่นจักรยาน', 6], ['วิ่ง', 8], ['ว่ายน้ำ', 6], ['เวทเทรนนิ่ง', 5], ['บอดี้เวท/วิดพื้น', 3.0],
+const EX_MET = [['เดินเร็ว', 4.8], ['เดินชิล', 3], ['เดินขึ้นบันได', 6.8], ['ปั่นอยู่กับที่ (เบา)', 4], ['ปั่นอยู่กับที่ (กลาง)', 6], ['ปั่นอยู่กับที่ (หนัก)', 8.5], ['ปั่นอยู่กับที่', 6], ['ปั่นจักรยาน (เบา)', 4], ['ปั่นจักรยาน (กลาง)', 6], ['ปั่นจักรยาน (หนัก)', 8.5], ['ปั่นจักรยาน', 6], ['วิ่ง', 8], ['ว่ายน้ำ', 6], ['เวทเทรนนิ่ง', 5], ['บอดี้เวท/วิดพื้น', 3.0],
   ['แอโรบิก', 6.5], ['แบดมินตัน', 5.5], ['ฟุตบอล', 7], ['งานไร่/งานสวน', 5], ['งานบ้าน', 3], ['โยคะ/ยืดเหยียด', 2.5]];
-function exMet(name) {
+function bikeHrMet(name, avgHr) {
+  if (!/ปั่น/.test(name || '') || !(num(avgHr) > 0)) return null;
+  const age = ageOf(S());
+  if (!(age > 0)) return null;
+  const hrMax = 208 - 0.7 * age, pct = num(avgHr) / hrMax;
+  if (pct < 0.60) return { met: 4.0, zone: 'Zone 1 เบา' };
+  if (pct <= 0.75) return { met: 6.0, zone: 'Zone 2–3 กลาง' };
+  return { met: 8.5, zone: 'Zone 4–5 หนัก' };
+}
+function exMet(name, avgHr) {
+  const hr = bikeHrMet(name, avgHr);
+  if (hr) return hr.met;
   if (!name) return 4;
   const e = EX_MET.find(x => x[0] === name) || EX_MET.find(x => name.indexOf(x[0]) >= 0) || EX_MET.find(x => x[0].indexOf(name) >= 0);
   return e ? e[1] : 4;
 }
-function exKcal(name, min) { return Math.round(exMet(name) * (latestW() || { weight: 100 }).weight * num(min) / 60); }
+function exKcal(name, min, avgHr) { return Math.round(exMet(name, avgHr) * (latestW() || { weight: 100 }).weight * num(min) / 60); }
 function exPrevTxt() {
   const name = F.name, min = num(F.minutes), k = num(F.kcal), eb = exEatback(), pct = Math.round(eb * 100);
+  const hr = bikeHrMet(name, F.bike_hr);
   const backStr = v => eb === 0 ? 'ไม่คืนโควต้า (ตั้งค่า 0%)' : (eb === 0.5 ? 'บวกคืนโควต้าครึ่งเดียว' : 'บวกคืนโควต้า ' + pct + '%') + ' = +' + fmt(v * eb);
-  if (k) return `ใช้ ${fmt(k)} แคล ตามที่กรอก · ${backStr(k)}`;
-  if (!min) return 'ใส่จำนวนนาทีบนหัว แล้วแอปคิดแคลให้';
-  const w = (latestW() || { weight: 100 }).weight, kc = exKcal(name, min);
-  return `≈ <b>${fmt(kc)} แคล</b> (${esc(name || 'ทั่วไป')} ${exMet(name)} MET × ${w} กก. × ${min} นาที) · ${backStr(kc)}`;
+  if (k) return `ใช้ ${fmt(k)} แคล ตามที่กรอก · ${backStr(k)}${hr ? ` · ${hr.zone}` : ''}`;
+  if (!min) return hr ? `HR ${num(F.bike_hr)} bpm = ${hr.zone} (${hr.met} MET) · ใส่จำนวนนาทีบนหัว แล้วแอปคิดแคลให้` : 'ใส่จำนวนนาทีบนหัว แล้วแอปคิดแคลให้';
+  const w = (latestW() || { weight: 100 }).weight, kc = exKcal(name, min, F.bike_hr);
+  return `≈ <b>${fmt(kc)} แคล</b> (${esc(name || 'ทั่วไป')} ${exMet(name, F.bike_hr)} MET${hr ? ' · ' + hr.zone : ''} × ${w} กก. × ${min} นาที) · ${backStr(kc)}`;
 }
-function exPrev() { readForm(); const el = document.getElementById('exPrev'); if (el) el.innerHTML = exPrevTxt(); }
+function exPrev() {
+  readForm();
+  const bx = document.getElementById('bikeExtra');
+  if (bx) bx.style.display = /ปั่น/.test(F.name || '') ? '' : 'none';
+  const el = document.getElementById('exPrev');
+  if (el) el.innerHTML = exPrevTxt();
+}
 function readForm() {
-  ['name', 'qty', 'kcal', 'protein', 'carb', 'fat', 'minutes', 'ml', 'weight', 'fat_pct', 'muscle', 'waist', 'date', 'time', 'note'].forEach(n => {
+  ['name', 'qty', 'kcal', 'protein', 'carb', 'fat', 'minutes', 'ml', 'weight', 'fat_pct', 'muscle', 'waist', 'date', 'time', 'note', 'bike_km', 'bike_gear', 'bike_hr'].forEach(n => {
     const el = document.getElementById('f_' + n); if (el) F[n] = el.value.trim();
   });
 }
@@ -3659,9 +3683,17 @@ function saveForm() {
   if (o.kind === 'exercise') {
     if (!o.name) return alert('ใส่ชื่อการออกกำลัง');
     if (!num(o.kcal) && num(o.minutes)) {
-      o.kcal = exKcal(o.name, o.minutes);
+      o.kcal = exKcal(o.name, o.minutes, o.bike_hr);
+    }
+    if (/ปั่น/.test(o.name)) {
+      const bits = [];
+      if (num(o.bike_km) > 0) bits.push(`${o.bike_km} กม.`);
+      if (o.bike_gear) bits.push(/เกียร์/.test(o.bike_gear) ? o.bike_gear : `เกียร์ ${o.bike_gear}`);
+      if (num(o.bike_hr) > 0) bits.push(`HR เฉลี่ย ${Math.round(num(o.bike_hr))}`);
+      if (bits.length) o.note = (o.note ? o.note + ' · ' : '') + bits.join(' · ');
     }
   }
+  delete o.bike_km; delete o.bike_gear; delete o.bike_hr;
   if (!o.time) o.time = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[o.meal] || '12:00';
   const back = F.back;
   delete o.back;
@@ -4018,6 +4050,7 @@ function sumHtml() {
           <div class="gbar"><i style="width:${pct * 100}%"></i><em style="left:${pct * 100}%"></em></div>
           <div class="gl"><span>เหลือ ${lw ? Math.max(0, r1(lw.weight - g)) : '-'} กก.</span><span>${tg.days ? 'ถึงเป้าราว ' + thDate(addDays(td, tg.days)) : ''}</span></div>
           ${tg.days ? `<p class="note" style="margin:6px 0 0">วันถึงเป้าเป็นค่าประมาณแบบเส้นตรง ช่วงหลังอาจลดช้าลงเพราะร่างกายปรับการเผาผลาญตามน้ำหนักที่ลด (Hall 2011)</p>` : ''}</div></div></div>
+      ${quoteTodayCard(tg)}
       <div class="ccard c-w"><div class="ch"><div class="mi">⚖️</div><b>น้ำหนัก</b><span>เส้น = เฉลี่ย 7 วัน</span></div>
         <div class="chart">${lineChart('cw', dwr, 'w', 'var(--c-w)', '#9cc0ea', g)}<div class="ctip" id="cw_tip">แตะกราฟเพื่อดูค่า</div></div></div>
       <div class="ccard c-f"><div class="ch"><div class="mi">🔥</div><b>% ไขมัน</b><span>${lw && lw.fat_pct ? 'ล่าสุด ' + lw.fat_pct + '%' : ''}</span></div>
@@ -4027,7 +4060,6 @@ function sumHtml() {
       ${stallCard(tg)}
       ${stepCharts(td)}
       ${gmCharts(td)}
-      ${quoteTodayCard(tg)}
       <div class="ccard c-t"><div class="ch"><div class="mi">📅</div><b>รายสัปดาห์</b><span>เฉลี่ยต่อวันที่จด</span></div>
         <table class="tbl"><tr><th>สัปดาห์</th><th>แคล</th><th>โปรตีน</th><th>น้ำหนัก</th></tr>
         ${wk.map((w, i) => { const nw = wk[i + 1]; const dlt = w.w && nw && nw.w ? r1(w.w - nw.w) : null;
@@ -4740,8 +4772,17 @@ function saveKbVideo() {
 function trainToday() {
   const s = S();
   const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน (กลาง)', '🚴'], ['งานไร่/งานสวน', '🌾']];
+  const bikeProg = [
+    ['ปั่นฟื้นตัว 20 น.', 'ปั่นอยู่กับที่ (เบา)', 20, 'เบา · MET 4 · HR <110 · พูดคล่อง'],
+    ['ปั่น Zone 2 · 30 น.', 'ปั่นอยู่กับที่ (กลาง)', 30, 'กลาง · MET 6 · HR 111–134 · วอร์ม 5 / โซน 2 20 / คูลดาวน์ 5'],
+    ['ปั่นสลับจังหวะ 25 น.', 'ปั่นอยู่กับที่ (หนัก)', 25, 'หนัก · MET 8.5 · เฉพาะวันไฟเขียว · วอร์ม 5 / หนัก 3 สลับเบา 2 × 3 รอบ / คูลดาวน์ 5']
+  ];
+  const bikeCardHtml = `<div class="tcard" style="margin-top:10px"><div class="tch">🚴 โปรแกรมปั่นอยู่กับที่ (เซฟเข่า)</div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${bikeProg.map(([lbl, nm, min, desc]) =>
+      `<button class="btn full" style="height:auto;padding:9px 12px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px" onclick="openForm('exercise');F.name='${nm}';F.minutes=${min};render()"><b>${lbl}</b><small class="t2" style="white-space:normal">${desc}</small></button>`
+    ).join('')}</div></div>`;
   const quickHtml = `<div class="sec"><h3>⚡ คาร์ดิโอ / จดเร็ว</h3></div>
-    <div class="exq">${quick.map(([n, ic]) => `<button onclick="openForm('exercise');F.name='${n}';render()"><span>${ic}</span>${n}</button>`).join('')}</div>`;
+    <div class="exq">${quick.map(([n, ic]) => `<button onclick="openForm('exercise');F.name='${n}';render()"><span>${ic}</span>${n}</button>`).join('')}</div>${bikeCardHtml}`;
   if (!eqReady()) return eqSetupHtml(true) + quickHtml;
   const p = plan();
   if (!p) return `<div class="tcard"><div class="tch">📋 ยังไม่มีแผนฝึก</div><p class="note" style="margin:4px 0 12px">เลือกวิธีจัดแผนจากอุปกรณ์ที่มี (${myEq().map(k => (EQ.find(e => e[0] === k) || [])[1]).join(', ')}) · ${(s.train_days || [1, 3, 5]).length} วัน/สัปดาห์</p>

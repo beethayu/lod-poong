@@ -388,7 +388,7 @@ function coachContext_(s, log, today, quote, opt) {
     if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${cyc.kcal} แคล / โปรตีน ${cyc.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
     if (rec) p1Bits.push(`ไฟฟื้นตัว: ${rec.label} (RHR ${rec.rhr}${rec.stress != null ? ', Stress ' + rec.stress : ''}) → ${rec.advice}`);
     if (p1Bits.length) lines.push(p1Bits.join(' · '));
-    lines.push('กติกาฝึก p1: จ/พ/ศ เวท A/B เซฟเข่า 25 นาที (ม้านั่ง/ดัมเบล/บาร์โหน/แซนด์แบ็ก), อ/พฤ/ส เดินเร็ว 30 นาที HR 111–134, อา วัดรอบเอว · ห้ามแนะนำวิ่งก่อนจบเฟสเดิน');
+    lines.push('กติกาฝึก p1: จ/พ/ศ เวท A/B เซฟเข่า 25 นาที (ม้านั่ง/ดัมเบล/บาร์โหน/แซนด์แบ็ก), อ/พฤ/ส เดินเร็ว / ปั่นอยู่กับที่ 30 นาที HR 111–134 (พูดเป็นประโยคสั้น ๆ ได้), อา วัดรอบเอว · ห้ามแนะนำวิ่งก่อนจบเฟสเดิน');
   }
   return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), todaySteps: tx.steps, planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
 }
