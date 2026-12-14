@@ -382,38 +382,47 @@ function coachContext_(s, log, today, quote, opt) {
     if (rhr3Up) dlWhy.push('ชีพจรพักสูง 3 วันติด');
     lines.push(`⚠️ สัญญาณ Reactive Deload: กด "ยาก" ในการฝึกเวท ${hardEx} ท่า (${hardSes} ครั้งใน 14 วัน) ร่วมกับ${dlWhy.join(' และ ')} → เสนอสัปดาห์ฝึกเบาลง (คงจำนวนวันฝึกเดิม แต่ลดจำนวนเซ็ตลง 30–40% เพื่อให้ฟื้นตัว)`);
   }
+  const zone = trainZone2_(s, daily, today);
   if (PROFILE_ === 'p1') {
     const rec = recoveryTraffic_(tx.rhr, tx.stress);
     const p1Bits = [];
     if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${tg.kcal} แคล (ฐาน ${tg.base} + ${cyc.add}) / โปรตีน ${tg.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
     if (rec) p1Bits.push(`ไฟฟื้นตัว: ${rec.label} (RHR ${rec.rhr}${rec.stress != null ? ', Stress ' + rec.stress : ''}) → ${rec.advice}`);
     if (p1Bits.length) lines.push(p1Bits.join(' · '));
-    lines.push(trainRule_(s));
+    if (num_(tx.steps) >= 10000) lines.push(`👟 วันนี้เดิน ${num_(tx.steps)} ก้าว (≥10,000) → แนะนำเติมคาร์บ +30–50 ก. วันนี้ (ไม่เปลี่ยนเป้าแคล)`);
+    lines.push(trainRule_(s, zone));
   }
-  return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), todaySteps: tx.steps, planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
+  return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), todaySteps: tx.steps, zone: zone, planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
 }
 
-// \u0e40\u0e1f\u0e2a\u0e01\u0e32\u0e23\u0e1d\u0e36\u0e01 (Settings.train_phase 1\u20134) + HR Zone 2 = 60\u201375% \u0e02\u0e2d\u0e07 HRmax (208 \u2212 0.7\u00d7\u0e2d\u0e32\u0e22\u0e38) \u2014 \u0e44\u0e21\u0e48\u0e21\u0e35\u0e2d\u0e32\u0e22\u0e38\u0e43\u0e0a\u0e49 111\u2013134 \u0e40\u0e14\u0e34\u0e21 (\u0e15\u0e23\u0e07\u0e01\u0e31\u0e1a trainZone2() \u0e43\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e40\u0e27\u0e47\u0e1a)
+// เฟสการฝึก (Settings.train_phase 1–4) + HR Zone 2 = Karvonen 40–59% HRR (ตรงกับ trainZone2() ในหน้าเว็บ)
 function trainPhase_(s) {
   const p = Math.round(Number(s && s.train_phase));
   return p >= 1 && p <= 4 ? p : 1;
 }
-function trainZone2_(s) {
-  const a = ageOf_(s || {});
-  if (!(a > 0)) return { lo: 111, hi: 134, dyn: false };
-  const mx = 208 - 0.7 * a;
-  return { lo: Math.round(mx * 0.60), hi: Math.round(mx * 0.75), dyn: true, hrmax: Math.round(mx) };
+// HRmax = ปัด(208 − 0.7×อายุ) ไม่มีอายุ = 184 · RHR = มัธยฐานวัน −3 ถึง −16 เฉพาะวันที่มีข้อมูลนอน ไม่ครบ 4 วัน = 63 · ปั่น = วิ่ง − 6
+function trainZone2_(s, daily, today) {
+  const a = ageOf_(s || {}), hrmax = a > 0 ? Math.round(208 - 0.7 * a) : 184, b = [];
+  for (let i = 3; i <= 16; i++) { const x = (daily || {})[addDays_(today || today_(), -i)] || {}, v = num_(x.rhr); if (v && num_(x.sleep_min) > 0) b.push(v); }
+  b.sort((x, y) => x - y);
+  const m = b.length >> 1, rhr = b.length < 4 ? 63 : b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2;
+  const lo = Math.round(rhr + 0.40 * (hrmax - rhr)), hi = Math.round(rhr + 0.59 * (hrmax - rhr));
+  return { lo: lo, hi: hi, bikeLo: lo - 6, bikeHi: hi - 6, rhr: rhr, hrmax: hrmax, dyn: a > 0 };
 }
-function trainRule_(s) {
-  const ph = trainPhase_(s), z = trainZone2_(s), zt = `HR Zone 2 ${z.lo}\u2013${z.hi} bpm${z.dyn ? ' (60\u201375% \u0e02\u0e2d\u0e07 HRmax ' + z.hrmax + ')' : ''}`;
-  const head = `\u0e40\u0e1f\u0e2a\u0e1d\u0e36\u0e01\u0e1b\u0e31\u0e08\u0e08\u0e38\u0e1a\u0e31\u0e19 p1: \u0e40\u0e1f\u0e2a ${ph} \u00b7 ${zt} \u00b7 `;
+function trainRule_(s, z) {
+  const ph = trainPhase_(s);
+  const head = `เฟสฝึกปัจจุบัน p1: เฟส ${ph} · HR Zone 2 เดินเร็ว/วิ่ง ${z.lo}–${z.hi} bpm · ปั่น ${z.bikeLo}–${z.bikeHi} bpm (Karvonen 40–59% HRR · RHR ${z.rhr}) · `;
   const rules = {
-    1: '\u0e08/\u0e1e/\u0e28 \u0e40\u0e27\u0e17 A/B \u0e40\u0e0b\u0e1f\u0e40\u0e02\u0e48\u0e32 25 \u0e19\u0e32\u0e17\u0e35 (\u0e21\u0e49\u0e32\u0e19\u0e31\u0e48\u0e07/\u0e14\u0e31\u0e21\u0e40\u0e1a\u0e25/\u0e1a\u0e32\u0e23\u0e4c\u0e42\u0e2b\u0e19/\u0e41\u0e0b\u0e19\u0e14\u0e4c\u0e41\u0e1a\u0e47\u0e01), \u0e2d/\u0e1e\u0e24/\u0e2a \u0e40\u0e14\u0e34\u0e19\u0e40\u0e23\u0e47\u0e27 / \u0e1b\u0e31\u0e48\u0e19\u0e2d\u0e22\u0e39\u0e48\u0e01\u0e31\u0e1a\u0e17\u0e35\u0e48 30\u201340 \u0e19\u0e32\u0e17\u0e35 (\u0e1e\u0e39\u0e14\u0e40\u0e1b\u0e47\u0e19\u0e1b\u0e23\u0e30\u0e42\u0e22\u0e04\u0e2a\u0e31\u0e49\u0e19 \u0e46 \u0e44\u0e14\u0e49), \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27 \u00b7 \u0e2b\u0e49\u0e32\u0e21\u0e41\u0e19\u0e30\u0e19\u0e33\u0e27\u0e34\u0e48\u0e07\u0e01\u0e23\u0e30\u0e41\u0e17\u0e01\u0e40\u0e02\u0e48\u0e32\u0e43\u0e19\u0e40\u0e1f\u0e2a\u0e19\u0e35\u0e49',
-    2: '\u0e08/\u0e1e/\u0e28 \u0e40\u0e27\u0e17 A/B \u0e40\u0e0b\u0e1f\u0e40\u0e02\u0e48\u0e32, \u0e2d/\u0e1e\u0e24/\u0e2a \u0e40\u0e14\u0e34\u0e19\u0e2a\u0e25\u0e31\u0e1a\u0e08\u0e4a\u0e2d\u0e01\u0e01\u0e34\u0e49\u0e07\u0e40\u0e1a\u0e32 \u0e46 \u0e2b\u0e23\u0e37\u0e2d\u0e1b\u0e31\u0e48\u0e19 30\u201340 \u0e19\u0e32\u0e17\u0e35, \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27 \u00b7 \u0e08\u0e4a\u0e2d\u0e01\u0e01\u0e34\u0e49\u0e07\u0e44\u0e14\u0e49\u0e41\u0e15\u0e48\u0e40\u0e1a\u0e32 \u0e46 \u0e2a\u0e25\u0e31\u0e1a\u0e40\u0e14\u0e34\u0e19 \u0e2b\u0e32\u0e01\u0e40\u0e02\u0e48\u0e32\u0e40\u0e08\u0e47\u0e1a\u0e43\u0e2b\u0e49\u0e01\u0e25\u0e31\u0e1a\u0e44\u0e1b\u0e1b\u0e31\u0e48\u0e19/\u0e40\u0e14\u0e34\u0e19',
-    3: '\u0e40\u0e27\u0e17 3 \u0e27\u0e31\u0e19 (\u0e08/\u0e1e/\u0e28), \u0e2d/\u0e2a \u0e27\u0e34\u0e48\u0e07 Zone 2 \u0e15\u0e48\u0e2d\u0e40\u0e19\u0e37\u0e48\u0e2d\u0e07 30\u201340 \u0e19\u0e32\u0e17\u0e35, \u0e1e\u0e24 \u0e1b\u0e31\u0e48\u0e19\u0e1f\u0e37\u0e49\u0e19\u0e15\u0e31\u0e27, \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27',
-    4: '\u0e0b\u0e49\u0e2d\u0e21\u0e2e\u0e32\u0e25\u0e4c\u0e1f\u0e21\u0e32\u0e23\u0e32\u0e18\u0e2d\u0e19: \u0e40\u0e27\u0e17 2 \u0e27\u0e31\u0e19 (\u0e08/\u0e1e), \u0e27\u0e34\u0e48\u0e07 3 \u0e27\u0e31\u0e19 (\u0e2d \u0e27\u0e34\u0e48\u0e07\u0e07\u0e48\u0e32\u0e22 Zone 2, \u0e1e\u0e24 \u0e27\u0e34\u0e48\u0e07\u0e08\u0e31\u0e07\u0e2b\u0e27\u0e30, \u0e2a Long Run \u0e40\u0e1e\u0e34\u0e48\u0e21\u0e23\u0e30\u0e22\u0e30\u0e44\u0e21\u0e48\u0e40\u0e01\u0e34\u0e19 10%/\u0e2a\u0e31\u0e1b\u0e14\u0e32\u0e2b\u0e4c), \u0e28 \u0e1e\u0e31\u0e01/\u0e1b\u0e31\u0e48\u0e19\u0e1f\u0e37\u0e49\u0e19\u0e15\u0e31\u0e27, \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27'
+    1: 'ฐานราก (สัปดาห์ 1–14): เวท A/B Hip-Biased 3 วัน + ปั่น Zone 2 40–55 นาที 1–2 วัน + เดินเร็ว 40–45 นาที 1–2 วัน · ห้ามแนะนำวิ่งกระแทกเข่า · ห้ามแนะนำปั่นสลับจังหวะหนัก · ผ่านเฟสเมื่อน้ำหนัก ≤100 กก. และผ่านด่านร่างกาย 5 ข้อ (เดินเร็ว 45 นาทีไม่ปวด, เขย่งขาเดียว 15 ครั้ง/ข้าง, Box Squat 15 ครั้งเข่าไม่บิดเข้า, ขึ้นบันได 3 ชั้นไม่เจ็บสะบ้า, ไม่เจ็บค้างเกิน 24 ชม.)',
+    2: 'Run-Walk สู่ 5K (สัปดาห์ 15–26): เวท 2–3 วัน + วิ่งสลับเดิน 2–3 วัน · ปั่น Zone 2 แทนวันวิ่งสั้นได้ 1 วัน (ห้ามแทนวันเสาร์) · ห้ามแนะนำปั่นสลับจังหวะหนัก · ผ่านเฟสเมื่อจบ 5K ไม่เจ็บและน้ำหนัก ≤95 กก.',
+    3: 'สะสมระยะ 10K (สัปดาห์ 27–38): เวท 2 วัน + วิ่ง 3 วัน + ปั่นฟื้นตัว/Cross-train 1 วัน · ปั่นสลับจังหวะได้แล้ว',
+    4: 'เตรียมแข่ง 21.1K (สัปดาห์ 39–50): เวทประคอง 1–2 วัน + วิ่ง 3–4 วัน + ปั่นฟื้นตัวเบา 20–30 นาทีหลัง Long Run · Long Run ไต่สู่ 16–18 กม. แล้ว Taper 2 สัปดาห์ (งดปั่นหนัก)'
   };
-  return head + rules[ph] + ' \u00b7 \u0e2d\u0e22\u0e48\u0e32\u0e40\u0e25\u0e37\u0e48\u0e2d\u0e19\u0e40\u0e1f\u0e2a\u0e43\u0e2b\u0e49\u0e1c\u0e39\u0e49\u0e43\u0e0a\u0e49 (\u0e1c\u0e39\u0e49\u0e43\u0e0a\u0e49\u0e01\u0e14\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e40\u0e2d\u0e07\u0e43\u0e19\u0e41\u0e17\u0e47\u0e1a\u0e1d\u0e36\u0e01)';
+  const common = ' · กฎ Long Run: ห้ามเกิน 110% ของระยะวิ่งไกลสุดใน 30 วันล่าสุด (แอปไม่มีข้อมูลระยะ ถ้าไม่รู้ให้ถาม ห้ามเดา)'
+    + ' · ปั่นแทนวิ่งใช้เวลา 1.7–1.8 เท่า · เกียร์เบา-กลาง 80–90 RPM'
+    + ' · ผู้ใช้บอกว่าวิ่ง ≥10 กม. ให้เตือน "แนะนำเติมคาร์บ +30–50 ก. วันนี้ (ไม่เปลี่ยนเป้าแคล)"'
+    + ' · อย่าเลื่อนเฟสให้ผู้ใช้ (ผู้ใช้กดยืนยันเองในแท็บฝึก)';
+  return head + rules[ph] + common;
 }
 function whoTh_(s) {
   const a = ageOf_(s);
@@ -543,7 +552,7 @@ ${ingLines.join('\n') || '-'}
 - meal: ดูคำว่า เช้า/เที่ยง/กลางวัน/บ่าย/เย็น/ดึก ไม่บอกให้เดาจากเวลา (ก่อน 10:30 เช้า, 10:30–14:30 กลางวัน, 17–21 เย็น, อื่น ๆ ของว่าง) · กาแฟ/ขนมระหว่างมื้อ = snack
 - วันที่: "เมื่อวาน" = ${addDays_(today, -1)} · "เมื่อวานซืน" = ${addDays_(today, -2)} · ไม่บอก = ${today} · time ไม่รู้ใส่ ""
 - น้ำ: 1 แก้ว = 250 มล. · ขวดเล็ก 600 · ขวดใหญ่ 1500 · กาแฟ/ชา/นม ให้จดเป็นอาหาร ไม่ใช่น้ำ
-- ออกกำลัง: kcal = MET × น้ำหนัก ${ctx.target.weight} กก. × ชั่วโมง (เดินเร็ว 4.8, เดินชิล 3, ปั่นจักรยานเบา 4, ปั่นจักรยานกลาง 6, ปั่นจักรยานหนัก 8.5, ว่ายน้ำ 6, เวท 5, วิ่ง 8, งานไร่หนัก 5) · ถ้ามีกิจกรรมปั่นจักรยานพร้อม HR เฉลี่ย ให้ช่วยแปลเป็นโซนเทียบ HRmax ≈ 208 − 0.7×อายุ (60–75% = Zone 2–3 เผาไขมันและถนอมเข่าดี) และดูสมดุลกับวันฝึกเวท
+- ออกกำลัง: kcal = MET × น้ำหนัก ${ctx.target.weight} กก. × ชั่วโมง (เดินเร็ว 4.8, เดินชิล 3, ปั่นจักรยานเบา 4, ปั่นจักรยานกลาง 6, ปั่นจักรยานหนัก 8.5, ว่ายน้ำ 6, เวท 5, วิ่ง 8, งานไร่หนัก 5) · ถ้ามีกิจกรรมปั่นจักรยานพร้อม HR เฉลี่ย ให้ช่วยแปลเป็นโซน Karvonen HRR ของปั่น (Zone 2 = ${ctx.zone.bikeLo}–${ctx.zone.bikeHi} bpm เผาไขมันและถนอมเข่าดี) และดูสมดุลกับวันฝึกเวท
 - น้ำหนัก: fat_pct ใส่ถ้าบอก ไม่งั้น null
 - ท่าเวท/บอดี้เวทที่บอกเซ็ต/ครั้ง (เช่น "วิดพื้นครบ 4 เซ็ต", "สควอท 3x12 ดัมเบล 8") → kind "workout" 1 entry ต่อท่า, sets ตามจำนวนเซ็ต (ไม่บอกครั้ง ใช้ช่วงในแผน) · ชื่อท่าใช้ชื่อในแผนถ้าตรง: ${(ctx.planNames || []).join(', ') || '-'}
 - คำถามเรื่องฝึก: ตอบจากอุปกรณ์/แผน/ประวัติฝึกด้านบน · เน้นท่าไม่กระแทกเข่า · เจ็บ/ปวดผิดปกติ → หยุดท่านั้น หาหมอ

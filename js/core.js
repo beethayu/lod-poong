@@ -506,31 +506,33 @@ function recoveryToday(td) {
 // ===== เฟสการฝึก (Settings.train_phase 1–4 · ค่าเริ่ม 1) · บทความใน gas/Coach.gs trainRule_ ต้องตรงกัน =====
 const TRAIN_PHASES = [
   ['', ''],
-  ['เดิน/ปั่นสร้างฐาน', 'เวท จ/พ/ศ · อ/พฤ/ส เดินเร็วหรือปั่นอยู่กับที่ 30–40 นาที · ไม่วิ่งกระแทกเข่า (เมื่อน้ำหนัก >100 กก.)'],
-  ['เดินสลับจ๊อกกิ้งเบา', 'เวท จ/พ/ศ · อ/พฤ/ส เดินสลับจ๊อกกิ้งเบา ๆ หรือปั่น 30–40 นาที (ปลดล็อกเมื่อน้ำหนัก ≤100 กก.)'],
-  ['วิ่ง Zone 2', 'เวท 3 วัน · อ/ส วิ่ง Zone 2 ต่อเนื่อง · พฤ ปั่นฟื้นตัว (เมื่อน้ำหนัก ≤95 กก.)'],
+  ['ฐานราก & ลดน้ำหนัก', 'เวท A/B จ/พ/ศ · อ/พฤ/ส เดินเร็ว 40–45 นาที หรือปั่น Zone 2 40–55 นาที · ไม่วิ่งกระแทกเข่า · เลื่อนเฟสเมื่อ ≤100 กก. + ผ่านด่านร่างกาย 5 ข้อ'],
+  ['Run-Walk สู่ 5K', 'เวท จ/พ/ศ · อ/พฤ/ส วิ่งสลับเดิน 30–40 นาที · ปั่น Zone 2 แทนวันวิ่งสั้นได้ 1 วัน (ห้ามแทนวันเสาร์) · เลื่อนเฟสเมื่อจบ 5K ไม่เจ็บ + ≤95 กก.'],
+  ['สะสมระยะ 10K', 'เวท 2 วัน (จ/พ) · วิ่ง 3 วัน (อ/พฤ Zone 2 · ส Long Run) · ศ ปั่นฟื้นตัว · ปลดล็อกปั่นสลับจังหวะ'],
   ['ซ้อมฮาล์ฟมาราธอน', 'เวท 2 วัน (จ/พ) · วิ่ง 3 วัน (อ ง่าย · พฤ จังหวะ · ส Long Run) · ศ พัก/ปั่นฟื้นตัว']
 ];
 function trainPhase() { const p = Math.round(num(S().train_phase)); return p >= 1 && p <= 4 ? p : 1; }
-// HR Zone 2 = 60–75% ของ HRmax (208 − 0.7×อายุ) · ไม่มีอายุ = 111–134 เดิม (ตรงกับ trainZone2_ ใน GAS)
-function trainZone2() {
-  const a = ageOf(S());
-  if (!(a > 0)) return { lo: 111, hi: 134, dyn: false };
-  const mx = 208 - 0.7 * a;
-  return { lo: Math.round(mx * 0.60), hi: Math.round(mx * 0.75), dyn: true, hrmax: Math.round(mx) };
+// HR Zone 2 = Karvonen 40–59% HRR · HRmax = ปัด(208 − 0.7×อายุ) ไม่มีอายุ = 184 · RHR = rhrMedian ไม่ครบ 4 วัน = 63
+// ปั่น = วิ่ง − 6 · ฟื้นตัว = ต่ำกว่า lo (สูตรต้องตรงกับ trainZone2_ ใน GAS)
+function trainZone2(td) {
+  const a = ageOf(S()), hrmax = a > 0 ? Math.round(208 - 0.7 * a) : 184;
+  const m = rhrMedian(td || todayIso()), rhr = m != null ? m : 63;
+  const lo = Math.round(rhr + 0.40 * (hrmax - rhr)), hi = Math.round(rhr + 0.59 * (hrmax - rhr));
+  return { lo, hi, bikeLo: lo - 6, bikeHi: hi - 6, rhr, hrmax, dyn: a > 0 };
 }
 function p1PhaseDay(ph, dow) {
-  const z = trainZone2(), zt = `โซน HR ${z.lo}–${z.hi} bpm`;
+  const z = trainZone2(), zt = `โซน HR ${z.lo}–${z.hi} bpm`, bz = `ปั่น ${z.bikeLo}–${z.bikeHi} bpm`;
   if (dow === 0) return { title: 'วัดรอบเอว + พักฟื้นตัว', sub: 'วัดรอบเอวตอนเช้าตรงสะดือ · พักกล้ามเนื้อ', short: 'เอว' };
-  if (ph === 4 ? (dow === 1 || dow === 3) : (dow === 1 || dow === 3 || dow === 5)) return { lift: true, short: 'เวท' };
-  if (ph === 1) return { title: 'เดินเร็ว / ปั่นอยู่กับที่ 30–40 นาที', sub: `${zt} (พูดเป็นประโยคสั้น ๆ ได้) · เซฟเข่า ไม่วิ่งกระแทก`, short: 'เดิน/ปั่น' };
-  if (ph === 2) return { title: 'เดินสลับจ๊อกกิ้งเบา ๆ / ปั่น 30–40 นาที', sub: `${zt} · เดิน 3 นาที สลับจ๊อก 1 นาที · เข่าเจ็บให้กลับไปปั่น/เดิน`, short: 'จ๊อก/ปั่น' };
-  if (ph === 3) return dow === 4
-    ? { title: 'ปั่นฟื้นตัว 30 นาที', sub: `HR ต่ำกว่า ${z.lo} bpm · พูดคล่อง · ให้ขาฟื้นตัว`, short: 'ปั่นเบา' }
-    : { title: dow === 6 ? 'วิ่ง Zone 2 ต่อเนื่อง 40 นาที' : 'วิ่ง Zone 2 ต่อเนื่อง 30 นาที', sub: `${zt} · วอร์มเดิน 5 นาที · พูดเป็นประโยคได้ · เพิ่มทีละน้อย`, short: 'วิ่ง Z2' };
+  if (ph >= 3 ? (dow === 1 || dow === 3) : (dow === 1 || dow === 3 || dow === 5)) return { lift: true, short: 'เวท' };
+  if (ph === 1) return { title: 'เดินเร็ว 40–45 นาที / ปั่น Zone 2 40–55 นาที', sub: `เดิน ${zt} · ${bz} (พูดเป็นประโยคสั้น ๆ ได้) · เซฟเข่า ไม่วิ่งกระแทก`, short: 'เดิน/ปั่น' };
+  if (ph === 2) return { title: 'วิ่งสลับเดิน 30–40 นาที', sub: `${zt} · เดิน 3 นาที สลับวิ่งเบา 1 นาที · เข่าเจ็บให้กลับไปเดิน · แทนด้วยปั่น ${bz} ได้ 1 วัน (ไม่ใช่วันเสาร์)`, short: 'วิ่ง/เดิน' };
+  if (ph === 3) return dow === 5
+    ? { title: 'ปั่นฟื้นตัว 30 นาที', sub: `HR ปั่นต่ำกว่า ${z.bikeLo} bpm · พูดคล่อง · ให้ขาฟื้นตัว`, short: 'ปั่นเบา' }
+    : dow === 6 ? { title: 'Long Run Zone 2', sub: `${zt} · ไม่เกิน 110% ของระยะไกลสุดใน 30 วัน`, short: 'Long Run' }
+    : { title: 'วิ่ง Zone 2 ต่อเนื่อง 30–40 นาที', sub: `${zt} · วอร์มเดิน 5 นาที · พูดเป็นประโยคได้`, short: 'วิ่ง Z2' };
   return dow === 2 ? { title: 'วิ่งง่าย Zone 2 40 นาที', sub: `${zt} · วอร์ม 5 นาที`, short: 'วิ่งง่าย' }
     : dow === 4 ? { title: 'วิ่งจังหวะ 30–40 นาที', sub: 'วอร์ม 10 · เทมโปสลับเบา · คูลดาวน์ 5–10', short: 'วิ่งจังหวะ' }
-    : dow === 6 ? { title: 'Long Run', sub: `${zt} · เพิ่มระยะไม่เกิน 10% ต่อสัปดาห์`, short: 'Long Run' }
+    : dow === 6 ? { title: 'Long Run', sub: `${zt} · ไม่เกิน 110% ของระยะไกลสุดใน 30 วัน`, short: 'Long Run' }
     : { title: 'พัก / ปั่นฟื้นตัว 20–30 นาที', sub: 'วันพักก่อน Long Run · ปั่นเบา ๆ หรือยืดเหยียด', short: 'พัก/ปั่น' };
 }
 // เสนอเลื่อนเฟสเมื่อน้ำหนักเฉลี่ย 7 วัน ≤100 (→เฟส 2) / ≤95 (→เฟส 3) · ผู้ใช้กดยืนยันเอง ไม่เปลี่ยนให้อัตโนมัติ
@@ -551,7 +553,7 @@ function trainPhaseCard() {
   const ph = trainPhase(), z = trainZone2(), sg = phaseSuggest();
   return `<div class="tcard" style="margin-bottom:10px"><div class="tch">🏃 เฟสการฝึก ${ph}/4 · ${esc(TRAIN_PHASES[ph][0])}</div>
     <p class="note" style="margin:4px 0 6px">${esc(TRAIN_PHASES[ph][1])}</p>
-    <p class="note" style="margin:0 0 6px">❤️ HR Zone 2: <b>${z.lo}–${z.hi} bpm</b>${z.dyn ? ` (60–75% ของ HRmax ${z.hrmax})` : ' (ค่าเริ่มต้น · ใส่วันเกิดในตั้งค่าเพื่อคำนวณจากอายุ)'}</p>
+    <p class="note" style="margin:0 0 6px">❤️ HR Zone 2: <b>${z.lo}–${z.hi} bpm</b>${` (Karvonen 40–59% HRR · RHR ${z.rhr})`}${z.dyn ? '' : ' · ใส่วันเกิดในตั้งค่าเพื่อคำนวณจากอายุ'}<br>🚴 ปั่น: <b>${z.bikeLo}–${z.bikeHi} bpm</b></p>
     ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 7 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div><button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
     <div style="display:flex;gap:8px;margin-top:8px">${ph === 3 ? `<button class="btn full" style="flex:1" onclick="setPhase(4)">🏁 ปลดเฟส 4 ซ้อมฮาล์ฟมาราธอน</button>` : ''}${ph > 1 ? `<button class="btn full" style="flex:1" onclick="setPhase(${ph - 1})">↩ ย้อนไปเฟส ${ph - 1}</button>` : ''}</div></div>`;
 }
@@ -567,8 +569,8 @@ function p1WeekPlan(td, rec) {
   const mwfIdx = dow === 1 ? 0 : dow === 3 ? 1 : 2;
   const isA = ((wk * 3 + mwfIdx) % 2 + 2) % 2 === 0;
   return isA
-    ? { title: 'เวท A · 25 นาที (เซฟเข่า)', sub: 'ดัมเบล/ม้านั่ง/บาร์โหน/แซนด์แบ็ก · Goblet Box Squat, Floor Press, โหนบาร์', isRest: false }
-    : { title: 'เวท B · 25 นาที (เซฟเข่า)', sub: 'ดัมเบล/ม้านั่ง/บาร์โหน/แซนด์แบ็ก · RDL, Overhead Press, Inverted Row', isRest: false };
+    ? { title: 'เวท A · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Sandbag Box Squat, DB Bench/Floor Press, DB RDL, One-Arm Row, Calf Raise + Dead Hang', isRest: false }
+    : { title: 'เวท B · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Reverse Lunge, Seated DB Shoulder Press, Sandbag Hip Thrust, Pull-Up Progression, Suitcase Carry', isRest: false };
 }
 
 // ===== คำนวณเป้า (ตรงกับ calcTarget_ ใน GAS) =====

@@ -1,7 +1,7 @@
 // ลดพุง: คู่มือ 50 สัปดาห์ · โหลดเฉพาะตอนเปิดหน้า (openGuide ใน core.js) · เนื้อหาอยู่ guides.json
 // ติ๊ก: Settings.guide_chk = { id: true } · ลิงก์เอกสารเต็ม: Settings.guide_doc_url (ว่าง = ไม่มีปุ่ม)
 const GUIDE_DOC_URL = 'https://docs.google.com/document/d/1CKnZUpAgIPARABd90IiRzUfxoTRs0wLVgGywuiPRLsg/edit?usp=drivesdk';   // แผนเต็มที่ผู้ใช้ส่งมา 15 ธ.ค. · Settings.guide_doc_url ทับได้
-const RUN_GATE_KG = 95;   // ด่านน้ำหนักก่อนเริ่มวิ่ง (กก. ค่าเฉลี่ย 14 วัน)
+const RUN_GATE_KG = 100;   // ด่านน้ำหนักก่อนเริ่มวิ่ง (กก. ค่าเฉลี่ย 14 วัน)
 let GUIDE = null, guideSec = 'eat', guideErr = false;
 
 (function () {

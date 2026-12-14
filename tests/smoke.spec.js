@@ -170,8 +170,10 @@ test.describe('คู่มือ 50 สัปดาห์', () => {
       await checkScreen(page, 'guide ' + id);
       expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; }), 'ล้นจอด้านข้าง ' + id).toBeLessThanOrEqual(0);
     }
-    await expect(page.locator('#app')).toContainText('เฉลี่ย 14 วัน 99 กก.');   // ด่านวิ่ง: ยังไม่ผ่านเกณฑ์ 95
-    await expect(page.locator('#app')).toContainText('อีก 4 กก.');
+    await expect(page.locator('#app')).toContainText('เฉลี่ย 14 วัน 99 กก.');   // ด่านวิ่ง: เกณฑ์ 100 กก.
+    await expect(page.locator('#app')).toContainText('ผ่านด่านแล้ว');
+    await expect(page.locator('#app')).toContainText('เกณฑ์ 100');
+    await expect(page.locator('.g-chk[data-id^="gate_"]')).toHaveCount(5);
     const item = page.locator('.g-chk[data-id="run_5k"]');
     await item.click();
     await expect(item).toHaveAttribute('aria-pressed', 'true');
@@ -235,12 +237,43 @@ test.describe('สูตรคำนวณ', () => {
     expect(await target(page, { activity: '' })).toMatchObject({ tdee: Math.round(1882 * 1.375) });
   });
 
-  test('trainZone2', async ({ page }) => {
-    const zone = s => page.evaluate(x => { D.settings = x; return trainZone2(); }, s);
-    expect(await zone({ birth: '1986-01-01' })).toEqual({ lo: 108, hi: 135, dyn: true, hrmax: 180 });
-    expect(await zone({ birth: '1986-12-31' })).toEqual({ lo: 108, hi: 136, dyn: true, hrmax: 181 });   // ยังไม่ถึงวันเกิด = 39
-    expect(await zone({ age: 50 })).toEqual({ lo: 104, hi: 130, dyn: true, hrmax: 173 });
-    expect(await zone({})).toEqual({ lo: 111, hi: 134, dyn: false });
+  // GAS: ดึง trainZone2_ + ageOf_ มารันใน Node เทียบกับหน้าเว็บ
+  const gasZone = () => {
+    const src = ['Coach.gs', 'Code.gs'].map(f => fs.readFileSync(path.join(ROOT, 'gas', f), 'utf8')).join('\n');
+    const fn = name => { const i = src.indexOf('function ' + name + '('); let d = 0;
+      for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); } };
+    return new Function('today_', 'addDays_', ['numStr_', 'num_', 'ageOf_', 'trainZone2_'].map(fn).join('\n') + '\nreturn trainZone2_;')(() => TODAY, (iso, k) => new Date(Date.parse(iso + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10));   // addDays_ ของจริงใช้ Utilities ของ GAS
+  };
+  const rhrDays = (rhr, n = 14, sleep = 420) => Array.from({ length: n }, (_, i) => ({ date: dayBack(i + 3), rhr, sleep_min: sleep }));
+
+  test('trainZone2: Karvonen HRR และหน้าเว็บ = GAS', async ({ page }) => {
+    const gas = gasZone();
+    const both = async (s, daily) => {
+      const web = await page.evaluate(([x, d]) => { D.settings = x; D.daily = d; return trainZone2(); }, [s, daily]);
+      expect(gas(s, Object.fromEntries(daily.map(x => [x.date, x])), TODAY)).toEqual(web);
+      return web;
+    };
+    const age34 = { birth: '1992-01-01' }, want = { lo: 111, hi: 134, bikeLo: 105, bikeHi: 128, rhr: 63, hrmax: 184 };
+    expect(await both(age34, rhrDays(63))).toEqual({ ...want, dyn: true });
+    expect(await both({}, [])).toEqual({ ...want, dyn: false });   // ไม่มีอายุ/RHR = ค่าเดียวกัน
+    expect(await both(age34, rhrDays(55, 3))).toMatchObject({ rhr: 63 });   // ข้อมูลไม่ครบ 4 วัน
+    expect(await both(age34, rhrDays(55, 14, 0))).toMatchObject({ rhr: 63 });   // ไม่ใส่นอน = ไม่นับ
+    expect(await both(age34, rhrDays(55, 4))).toMatchObject({ rhr: 55, lo: 107, hi: 131 });
+    const mixed = rhrDays(60, 4).map((x, i) => ({ ...x, rhr: 60 + i }));   // มัธยฐาน .5
+    await both(age34, mixed);
+    await both({ age: 50 }, rhrDays(70));
+  });
+
+  test('ปั่นหนัก: ล็อกเฟส 1–2 เห็นเมื่อเฟส 3', async ({ page }) => {
+    const card = ph => page.evaluate(p => { D.settings.train_phase = p; return trainTodayInner(); }, ph);
+    for (const ph of [1, 2]) {
+      const html = await card(ph);
+      expect(html).not.toContain('MET 8.5');
+      expect(html).toContain('ปลดล็อกเฟส 3');
+    }
+    const html = await card(3);
+    expect(html).toContain('MET 8.5');
+    expect(html).not.toContain('ปลดล็อกเฟส 3');
   });
 
   test('bikeHrMet', async ({ page }) => {
