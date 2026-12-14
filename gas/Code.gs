@@ -556,12 +556,13 @@ function saveMed(o) {
     }
     const time = /^\d{1,2}:\d{2}$/.test(String(o.time || '')) ? String(o.time).padStart(5, '0') : nowTime_();
     const existing = rows_(SH_.MED).find(r => String(r.date) === date);
+    if (existing) return { ok: true, dup: true, saved: existing };
     const row = {
-      med_id: (existing && existing.med_id) || newId_('M'),
+      med_id: newId_('M'),
       date: date,
       time: time,
       name: String(s.med_name || 'Cardiplot 10').trim().slice(0, 80) || 'Cardiplot 10',
-      created_at: (existing && existing.created_at) || nowStr_()
+      created_at: nowStr_()
     };
     upsert_(SH_.MED, row);
     return { ok: true, saved: row };

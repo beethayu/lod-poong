@@ -258,7 +258,17 @@
   .wsm { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; background: #EAF3FB; color: #1f5f91; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
   /* โค้ช */
   .coachhd { display: flex; align-items: center; gap: 10px; }
-  .coachhd .av { width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg,#7fd8b2,#2f9e78); display: grid; place-items: center; font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .coachhd .av { width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg,#7fd8b2,#2f9e78); display: grid; place-items: center; padding: 3px; box-shadow: 0 2px 8px rgba(0,0,0,.2); flex: none; }
+  .coachhd .av svg, .mrow .mav svg { width: 100%; height: 100%; display: block; }
+  .coach-ico { display: inline-flex; width: 22px; height: 22px; vertical-align: -5px; flex: none; }
+  .coach-ico svg { width: 100%; height: 100%; display: block; }
+  .typing-dots { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-right: 6px; }
+  .typing-dots i { width: 7px; height: 7px; border-radius: 50%; background: #2f9e78; display: inline-block; animation: dotPulse 1.2s infinite ease-in-out; }
+  .typing-dots i:nth-child(2) { animation-delay: .2s; }
+  .typing-dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes dotPulse { 0%,80%,100% { opacity: .3; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.1); } }
+  .cerr { margin-left: 38px; max-width: 82%; background: #FFF5F5; border: 1px solid #F5C2C7; color: #842029; border-radius: 16px; padding: 10px 14px; font-size: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .cerr .acts { display: flex; gap: 8px; }
   .coachhd .st { font-size: 12.5px; opacity: .8; }
   .coachhd .st::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #7CF0B6; margin-right: 5px; vertical-align: 1px; }
   .qchips { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 12px; scrollbar-width: none; }
@@ -275,7 +285,7 @@
   .cstick .qchips { margin: 10px -14px 0; padding: 0 14px; }
   .msgs2 { padding: 14px 0 8px; display: flex; flex-direction: column; gap: 10px; }
   .mrow { display: flex; gap: 8px; align-items: flex-end; }
-  .mrow .mav { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg,#7fd8b2,#2f9e78); display: grid; place-items: center; font-size: 16px; flex: none; }
+  .mrow .mav { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg,#7fd8b2,#2f9e78); display: grid; place-items: center; padding: 2px; flex: none; }
   .mrow.u { justify-content: flex-end; }
   .bub { max-width: 82%; padding: 10px 14px; border-radius: 18px; font-size: 15.5px; white-space: pre-wrap; word-wrap: break-word; }
   .mrow.u .bub { background: linear-gradient(135deg,#2f7a6b,#1E4D45); color: #fff; border-bottom-right-radius: 6px; }
@@ -871,7 +881,11 @@
     .medbar .med-t1 { font-size: 15px; font-weight: 700; color: #145338; }
     .medbar .med-t2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
     .medbtn { min-height: 48px; padding: 0 18px; border-radius: 12px; background: #1E7B4D; color: #fff; font-size: 15px; font-weight: 700; flex: none; border: 0; }
-    .medbar.done { padding: 8px 12px; min-height: 42px; background: #F4F9F6; border: 1px solid #CFE8DA; font-size: 13.5px; color: #17694D; justify-content: space-between; }
+    .medbar.done { padding: 10px 14px; min-height: 44px; background: #E6F7EE; border: 1.5px solid #2E9B63; font-size: 14.5px; font-weight: 700; color: #145338; justify-content: space-between; }
+    .p2rep { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+    .p2rep-hd { font-size: 14px; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .p2rep-list { display: flex; flex-direction: column; gap: 6px; }
+    .p2rep-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: #F6FAF8; border: 1px solid #DCEEE4; font-size: 14px; }
     .bpcard { margin-top: 10px; border-radius: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); }
     .bpcard-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
     .bpcard-hd b { font-size: 15px; }
@@ -973,20 +987,20 @@ const isWatchDev = () => (S().device === 'watch') || (((D && D.profiles || []).f
 // คำขอที่ส่งซ้ำได้ไม่เกิดข้อมูลเบิ้ล → เน็ตหลุดแล้วลองใหม่เองหนึ่งครั้ง
 const API_SAFE = ['getAll', 'getTip', 'aiPlan', 'estimateFood', 'getPhoto'];
 let apiLive = 0;
-function api(fn, args, again) {
+function api(fn, args, again, opts) {
   apiLive++;
-  return api1(fn, args).finally(() => { apiLive--;  })
-    .catch(e => { if (e.net && !again && API_SAFE.indexOf(fn) >= 0) return new Promise(r => setTimeout(r, 1500)).then(() => api(fn, args, true)); throw e; });
+  return api1(fn, args, opts && opts.ctrl).finally(() => { apiLive--;  })
+    .catch(e => { if (e.net && !again && !(opts && opts.ctrl && opts.ctrl.signal.aborted) && API_SAFE.indexOf(fn) >= 0) return new Promise(r => setTimeout(r, 1500)).then(() => api(fn, args, true, opts)); throw e; });
 }
-function api1(fn, args) {
-  const ctrl = new AbortController();
+function api1(fn, args, extCtrl) {
+  const ctrl = extCtrl || new AbortController();
   const timer = setTimeout(() => ctrl.abort(), fn === 'coachSend' || fn === 'getTip' || fn === 'comparePhotos' ? 150000 : 60000);
   return fetch(API_URL, {
     method: 'POST', redirect: 'follow', signal: ctrl.signal,
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ fn: fn, args: args || [], k: lsGet(KEY_STORE) || '', p: curProfile(), pt: lsGet(PT_STORE + curProfile()) || '' })
   })
-    .catch(e => { const x = new Error(e.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ สัญญาณอาจอ่อน ลองใหม่' : 'เชื่อมต่อไม่ได้ ตรวจสอบเน็ต'); x.net = true; throw x; })
+    .catch(e => { const x = new Error(e.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ สัญญาณอาจอ่อน ลองใหม่' : 'เชื่อมต่อไม่ได้ ตรวจสอบเน็ต'); x.net = true; x.aborted = e.name === 'AbortError'; throw x; })
     .then(r => r.json().catch(() => { throw new Error('เซิร์ฟเวอร์ตอบผิดรูปแบบ (สคริปต์อาจยังไม่ได้อนุญาตสิทธิ์)'); }))
     .then(j => {
       if (!j.ok) { const e = new Error(j.error || 'เกิดข้อผิดพลาด'); e.auth = /^AUTH/.test(j.error || ''); e.pinAuth = /^PIN_AUTH/.test(j.error || ''); e.setup = /^SETUP/.test(j.error || ''); e.lock = /^LOCK/.test(j.error || ''); throw e; }
@@ -1995,6 +2009,7 @@ function todayHtml() {
   const eb = exEatback(s), exAdd = exAll(t) * eb, budget = tg.kcal + exAdd, left = Math.round(budget - t.kcal), over = left < 0;
   const ex = dayLogs(td).filter(l => l.kind === 'exercise');
   const fold = foldGet();
+  const isP2 = curProfile() === 'p2';
   return `<div class="hd tall"><div class="hd-in">
       <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
         <div style="display:flex;align-items:center;gap:6px">${profChipHtml()}<button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div></div>
@@ -2004,13 +2019,15 @@ function todayHtml() {
     </div></div>
     <div class="wrap">
       ${medBarHtml(td)}
+      ${isP2 ? weightBounce(tg, td, true) : ''}
+      ${isP2 ? p2RepeatMealsCard(td) : ''}
       ${bpCardHtml(td)}
       ${pcosCardHtml(td)}
       ${quoteTodayCard(tg)}
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
       ${alertsHtml(tg)}
-      ${tripNow() ? tripCard() : weightBounce(tg, td, true)}
+      ${isP2 ? '' : (tripNow() ? tripCard() : weightBounce(tg, td, true))}
       ${hasGarmin() ? neatCard(td) : ''}
       ${bedtimeCard(td)}
       <div class="sec" style="align-items:center"><h3>🥗 แมโครวันนี้</h3><span class="secr"><button class="mactgl" onclick="macToggle()">${macMode() === 'left' ? 'เหลือ ⇄' : 'กินแล้ว ⇄'}</button><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></span></div>
@@ -2188,6 +2205,30 @@ function stepCard(td) {
 }
 
 // ---------- การ์ดโค้ช ----------
+const COACH_SVG = `<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#E8FAF1"/><path d="M20 5c2.5 0 4 1.7 3.8 3.6C21.8 8.9 19.7 7.6 20 5Z" fill="#2E9B63"/><circle cx="20" cy="21" r="12" fill="#FFFDF9" stroke="#2F9E78" stroke-width="2"/><circle cx="15.5" cy="19.5" r="1.7" fill="#1E4D45"/><circle cx="24.5" cy="19.5" r="1.7" fill="#1E4D45"/><circle cx="13" cy="22.5" r="1.8" fill="#F9B4A8" opacity=".75"/><circle cx="27" cy="22.5" r="1.8" fill="#F9B4A8" opacity=".75"/><path d="M16 24.2c1.2 1.8 6.8 1.8 8 0" stroke="#1E4D45" stroke-width="2" stroke-linecap="round"/></svg>`;
+const COACH_SVG_SM = `<span class="coach-ico">${COACH_SVG}</span>`;
+function p2RepeatMealsCard(td) {
+  const seen = {}, rec = [];
+  const list = logs().filter(l => l.kind === 'food' && l.name).slice().reverse();
+  for (const l of list) {
+    const k = String(l.name).trim().toLowerCase();
+    if (!k || seen[k]) continue;
+    seen[k] = 1; rec.push(l);
+    if (rec.length >= 3) break;
+  }
+  if (!rec.length) return '';
+  return `<div class="p2rep"><div class="p2rep-hd"><span>🍽️ กดซ้ำมื้อเดิม (3 ล่าสุด)</span><a class="lnk" onclick="go('coach')">💬 พิมพ์เอง</a></div>
+    <div class="p2rep-list">${rec.map(l => `<button class="p2rep-btn" onclick="repeatFood('${esc(l.log_id)}','${td}')"><span class="grow"><b>${esc(l.name)}</b>${l.qty ? ` <small style="color:var(--muted)">(${esc(l.qty)})</small>` : ''}</span><span style="color:#1E7B4D;font-weight:700;flex:none">＋ ${fmt(num(l.kcal))} แคล</span></button>`).join('')}</div></div>`;
+}
+function repeatFood(id, td) {
+  const src = logs().find(l => l.log_id === id);
+  if (!src) return;
+  const hm = nowHM();
+  const o = { log_id: newLogId(), date: td || todayIso(), time: hm, kind: 'food', meal: mealOf(hm), name: src.name, qty: src.qty || '',
+    kcal: num(src.kcal), protein: num(src.protein), carb: num(src.carb), fat: num(src.fat), source: 'repeat', note: 'กดซ้ำมื้อเดิม', created_at: todayIso() + ' ' + hm + ':00', parts: src.parts || '' };
+  sync('saveLog', [o], () => { D.log.push(o); });
+  toast('จดซ้ำ "' + src.name + '" แล้ว ✓');
+}
 function parseTip(t) {
   if (!t) return null;
   try { const o = JSON.parse(t); if (o && (o.head || o.body)) return o; } catch (e) {}
@@ -2230,7 +2271,7 @@ function coachCard(tg, inCoachTab) {
   const h = Number(nowHM().split(':')[0]);
   const q = h < 10 ? 'มื้อเช้ากินอะไรดี' : h < 15 ? 'มื้อกลางวันกินอะไรดี' : h < 21 ? 'เย็นนี้กินอะไรดี' : 'สรุปวันนี้';
   return `<div class="coach">
-      <div class="top"><div class="av">🧑‍🏫</div><div class="grow">
+      <div class="top"><div class="av">${COACH_SVG}</div><div class="grow">
         <div class="who">โค้ชวันนี้${D.gemini && tip ? ` · <a class="lnk" style="font-size:12.5px" onclick="maybeTip(true)">↻</a>` : ''}</div>
         ${head ? `<div class="head">${esc(head)}</div>` : ''}<div class="body">${tip ? esc(body) : body}</div></div></div>
       ${badges.length ? `<div class="chipsrow">${badges.join('')}</div>` : ''}
@@ -2241,7 +2282,7 @@ function coachCard(tg, inCoachTab) {
 }
 function coachSummaryCard(tg) {
   if (coachInfoOpen) {
-    return `<div class="coach-sum"><div class="foldhd"><h3>🧑‍🏫 คำแนะนำรายวัน · เป้าน้ำหนัก</h3><button class="foldbtn" onclick="coachInfoOpen=false;keepScroll()">ยุบ ▴</button></div>${coachCard(tg, true)}</div>`;
+    return `<div class="coach-sum"><div class="foldhd"><h3>${COACH_SVG_SM} คำแนะนำรายวัน · เป้าน้ำหนัก</h3><button class="foldbtn" onclick="coachInfoOpen=false;keepScroll()">ยุบ ▴</button></div>${coachCard(tg, true)}</div>`;
   }
   const tip = parseTip(D.tip), st = streak(), pd = proteinDays(tg), lw = latestW();
   const title = tip && tip.head ? 'โค้ชวันนี้: ' + tip.head : 'โค้ชวันนี้ · คำแนะนำรายวัน';
@@ -2250,7 +2291,7 @@ function coachSummaryCard(tg) {
   if (pd.seen) parts.push('🎯 โปรตีน ' + pd.hit + '/' + pd.seen + ' วัน');
   if (lw) parts.push('น้ำหนัก ' + lw.weight + ' กก.');
   const sub = parts.length ? parts.join(' · ') : (tip && tip.body ? tip.body : 'แตะกางดูคำแนะนำรายวันและเป้าน้ำหนัก');
-  return `<div class="coach-sum"><button class="foldbar" onclick="coachInfoOpen=true;keepScroll()"><div class="ico">🧑‍🏫</div><div class="fmeta"><div class="ft1">${esc(title)}</div><div class="ft2">${esc(sub)}</div></div><span class="foldchev">▾</span></button></div>`;
+  return `<div class="coach-sum"><button class="foldbar" onclick="coachInfoOpen=true;keepScroll()"><div class="ico">${COACH_SVG_SM}</div><div class="fmeta"><div class="ft1">${esc(title)}</div><div class="ft2">${esc(sub)}</div></div><span class="foldchev">▾</span></button></div>`;
 }
 function quoteTodayCard(tg) {
   const p = qPick(tg);
@@ -3533,15 +3574,15 @@ function delLog(id) {
 }
 
 // ---------- โค้ช (แชต) ----------
-let pending = null, photos = [], waitTick = null;
+let pending = null, photos = [], waitTick = null, chatErr = null;
 function waitStageTxt(sec) {
-  if (sec < 5) return 'ส่งข้อความ';
-  if (sec < 20) return 'โค้ชกำลังอ่าน/ดูรูป';
-  if (sec <= 60) return 'คิดแคลจากตาราง';
-  return 'นานกว่าปกติ ยังรออยู่ สูงสุด 150 วิ';
+  if (sec < 5) return 'กำลังอ่าน';
+  if (sec <= 15) return 'กำลังคิดแคล';
+  return 'ใกล้เสร็จ';
 }
+function waitSec() { return pending && pending.t0 ? Math.max(0, Math.floor((Date.now() - pending.t0) / 1000)) : 0; }
 function waitLabel() {
-  const sec = pending && pending.t0 ? Math.max(0, Math.floor((Date.now() - pending.t0) / 1000)) : 0;
+  const sec = waitSec();
   return `${waitStageTxt(sec)}… (${sec} วิ)`;
 }
 function stopWaitTick() { if (waitTick) { clearInterval(waitTick); waitTick = null; } }
@@ -3551,7 +3592,22 @@ function startWaitTick() {
     if (!pending) return stopWaitTick();
     const el = document.getElementById('waitStat');
     if (el) el.textContent = waitLabel();
+    const btn = document.getElementById('waitCancel');
+    if (btn && waitSec() >= 20) btn.style.display = 'inline-flex';
   }, 1000);
+}
+function cancelChatWait() {
+  if (!pending) return;
+  pending.canceled = true;
+  if (pending.ctrl) pending.ctrl.abort();
+  if (pending.restore) pending.restore();
+  toast('ยกเลิกการรอแล้ว ข้อความเดิมยังอยู่');
+}
+function retryChatErr() {
+  if (!chatErr) return;
+  const e = chatErr; chatErr = null;
+  if (e.imgs && e.imgs.length && !photos.length) { photos = e.imgs.slice(); renderThumbs(); }
+  sendChat(e.text || undefined);
 }
 function scrollChat() { setTimeout(() => { const a = document.getElementById('app'); a.scrollTop = a.scrollHeight; }, 30); }
 function growTa(el) { el.style.height = '42px'; el.style.height = Math.min(120, el.scrollHeight + 2) + 'px'; }
@@ -3584,10 +3640,11 @@ function sendChat(q) {
   const imgs = photos.map(p => p.b64), sentPhotos = photos.slice();
   // ข้อความที่มีอยู่ก่อนส่ง — ใช้แยกว่าข้อความที่เจอตอนเช็กซ้ำเป็นของรอบนี้จริง (ส่งรูปอย่างเดียว ข้อความว่าง ซ้ำกับรอบก่อนได้)
   const before = {}; (D.chat || []).forEach(c => before[c.msg_id] = 1);
-  pending = { text, n: imgs.length, t0: Date.now() };
+  const ctrl = new AbortController();
+  chatErr = null;
+  pending = { text, n: imgs.length, t0: Date.now(), ctrl };
   if (!q) { ta.value = ''; growTa(ta); }
   photos = []; renderThumbs(); ta.blur();
-  render(); scrollChat(); startWaitTick();
   // ส่งไม่สำเร็จ → คืนข้อความ + รูปที่เลือกไว้ (เดิมคืนแค่ข้อความ และใส่ในช่องเก่าที่ถูก render ทับไปแล้ว)
   const restore = () => {
     stopWaitTick(); pending = null; render();
@@ -3595,19 +3652,28 @@ function sendChat(q) {
     const box = document.getElementById('cmsg');
     if (!q && box && !box.value) { box.value = text; growTa(box); }
   };
-  api('coachSend', [text, imgs, 'image/jpeg', quoteCtx()]).then(d => {
-    stopWaitTick(); pending = null; applyDelta(d); scrollChat();
+  pending.restore = restore;
+  render(); scrollChat(); startWaitTick();
+  api('coachSend', [text, imgs, 'image/jpeg', quoteCtx()], false, { ctrl }).then(d => {
+    stopWaitTick(); pending = null; chatErr = null; applyDelta(d); scrollChat();
     if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
   }).catch(e => {
+    if (pending && pending.canceled) return;
     // เน็ตหลุดระหว่างรอ แต่เซิร์ฟเวอร์อาจจดไปแล้ว → เช็กก่อนบอกว่าไม่สำเร็จ (กันส่งซ้ำแล้วจดเบิ้ล)
-    if (e.net) return new Promise(r => setTimeout(r, 8000)).then(() => api('getAll')).then(d => {
+    if (e.net && !e.aborted) return new Promise(r => setTimeout(r, 8000)).then(() => api('getAll')).then(d => {
       const hit = (d.chat || []).some(c => c.role === 'user' && !before[c.msg_id] && String(c.text).trim() === text && (!!c.photo_id === !!imgs.length));
       if (hit) { stopWaitTick(); pending = null; setData(d); scrollChat(); toast('โค้ชตอบแล้ว (สัญญาณหลุดระหว่างรอ)'); return; }
       throw e;
     }).catch(() => { restore(); alert('ส่งไม่ถึงโค้ช สัญญาณหลุด ข้อความและรูปยังอยู่ กดส่งใหม่ได้เลย (ไม่จดซ้ำ)'); });
+    const msg = String(e.message || '');
+    const busyErr = /503|429|high demand|RESOURCE_EXHAUSTED|UNAVAILABLE|คนใช้เยอะ/i.test(msg);
+    if (busyErr) {
+      chatErr = { msg: 'โค้ชคนใช้เยอะชั่วคราว ลองส่งใหม่', text, imgs: sentPhotos };
+      restore(); scrollChat(); return;
+    }
     restore();
     if (e.auth || e.setup) return handleErr(e);
-    alert(e.message);
+    alert(msg);
   });
 }
 function undoMsg(id) { if (confirm('ยกเลิกสิ่งที่จดจากข้อความนี้?')) run('coachUndo', [id], 'กำลังยกเลิก…', () => toast('ยกเลิกแล้ว')); }
@@ -3718,15 +3784,16 @@ function coachHtml() {
     if (day !== lastDay) { lastDay = day; out.push(`<div class="daysep"><span>${dayLabel(day)}</span></div>`); }
     if (c.role === 'user') out.push(`<div class="mrow u"><div class="bub">${c.photo_id ? `<a class="ph" onclick="showPhoto('${c.photo_id}')">📷 รูป ${String(c.photo_id).split(',').length} รูป</a>` : ''}${esc(c.text)}<span class="at">${String(c.at).slice(11, 16)}</span></div></div>`);
     else {
-      out.push(`<div class="mrow m"><div class="mav">🧑‍🏫</div><div class="bub">${esc(c.text)}</div></div>`);
+      out.push(`<div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub">${esc(c.text)}</div></div>`);
       const ids = String(c.log_ids || '').split(',').filter(Boolean);
       if (ids.length) out.push(entryCard2(c, ids));
     }
     return out.join('');
   }).join('');
-  const wait = pending ? `<div class="mrow u"><div class="bub">${pending.n ? `<span class="ph">📷 รูป ${pending.n} รูป</span>` : ''}${esc(pending.text)}</div></div><div class="mrow m"><div class="mav">🧑‍🏫</div><div class="bub" style="color:var(--muted)"><span class="spin sm"></span> <span id="waitStat">${waitLabel()}</span></div></div>` : '';
+  const wait = pending ? `<div class="mrow u"><div class="bub">${pending.n ? `<span class="ph">📷 รูป ${pending.n} รูป</span>` : ''}${esc(pending.text)}</div></div><div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub" style="color:var(--muted)"><span class="typing-dots"><i></i><i></i><i></i></span><span id="waitStat">${waitLabel()}</span><button id="waitCancel" class="btn sm red" style="display:${waitSec() >= 20 ? 'inline-flex' : 'none'};margin-left:8px" onclick="cancelChatWait()">ยกเลิก</button></div></div>` : '';
+  const errBox = !pending && chatErr ? `<div class="cerr"><div>⚠️ ${esc(chatErr.msg)}</div><div class="acts"><button class="btn sm pri" onclick="retryChatErr()">🔄 ส่งใหม่</button><button class="btn sm" onclick="chatErr=null;render()">ปิด</button></div></div>` : '';
   return `<div class="cstick"><div class="hd"><div class="hd-in">
-      <div class="hd-top"><div class="coachhd grow"><div class="av">🧑‍🏫</div><div><div class="hd-title" style="font-size:18px">โค้ชลดพุง</div><div class="st">พร้อมจด · ถามได้ทุกเรื่อง</div></div></div>
+      <div class="hd-top"><div class="coachhd grow"><div class="av">${COACH_SVG}</div><div><div class="hd-title" style="font-size:18px">โค้ชลดพุง</div><div class="st">พร้อมจด · ถามได้ทุกเรื่อง</div></div></div>
         ${chat.length ? `<button class="hd-btn" onclick="clearChat()" aria-label="ล้างแชต">🧹</button>` : ''}</div>
       <div class="cstats"><div class="${left < 0 ? 'over' : ''}"><small>${left < 0 ? '⚠️ เกินวันนี้' : '✅ เหลือกินได้'}</small><b>${fmt(Math.abs(left))}</b> แคล</div>
         <div><small>💪 โปรตีน${pl > 0 ? 'ขาดอีก' : ''}</small>${pl > 0 ? `<b>${fmt(pl)}</b> ก.` : '<b>ครบ 🎉</b>'}</div></div>
@@ -3735,13 +3802,13 @@ function coachHtml() {
     <div class="wrap">
       ${coachSummaryCard(tg)}
       <div class="msgs2" id="msgs">
-        ${!chat.length && !pending ? `<div class="mrow m"><div class="mav">🧑‍🏫</div><div class="bub">สวัสดีครับ พิมพ์หรือถ่ายรูปได้เลย ผมจดให้ทันที เช่น
+        ${!chat.length && !pending ? `<div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub">สวัสดีครับ พิมพ์หรือถ่ายรูปได้เลย ผมจดให้ทันที เช่น
 • เช้ากินข้าวมันไก่ 1 จาน กาแฟเย็น
 • น้ำหนัก 107.4
 • เมื่อวานเย็นกินหมูกระทะ
 • เดินเร็ว 40 นาที ดื่มน้ำ 2 แก้ว
 จดผิดกด ยกเลิก หรือพิมพ์บอกให้แก้</div></div>` : ''}
-        ${items}${wait}</div></div>`;
+        ${items}${wait}${errBox}</div></div>`;
 }
 function entryCard2(c, ids) {
   const list = ids.map(id => logs().find(l => l.log_id === id)).filter(Boolean);
@@ -4973,12 +5040,13 @@ function medBarHtml(td) {
   const medAt = hm2(s.med_at) || '08:00', medName = s.med_name || 'Cardiplot 10';
   const taken = (D.med || []).find(m => String(m.date) === td);
   if (taken) {
-    return `<div class="medbar done" id="medbar"><span>✓ กินแล้ว ${esc(taken.time || '')}</span><button class="lnk" onclick="medUndo('${td}')">ยกเลิก</button></div>`;
+    return `<div class="medbar done" id="medbar"><span>✅ กินยาเช้าแล้ว ${esc(taken.time || '')} น.</span><button class="lnk" onclick="medUndo('${td}')">ยกเลิก</button></div>`;
   }
   if (bkkHM() < medAt) return '';
   return `<div class="medbar" id="medbar"><div class="med-info"><div class="med-t1">💊 ${esc(medName)} · ${esc(medAt)}</div><div class="med-t2">ถึงเวลากินยาแล้ว</div></div><button class="medbtn" onclick="medTake('${td}')">กินแล้ว ✓</button></div>`;
 }
 function medTake(td) {
+  if ((D.med || []).some(m => String(m.date) === td)) { toast('วันนี้บันทึกกินยาแล้ว'); return; }
   const t = bkkHM(), s = S();
   D.med = (D.med || []).filter(m => String(m.date) !== td);
   D.med.push({ med_id: 'tmp_' + Date.now(), date: td, time: t, name: s.med_name || 'Cardiplot 10' });
