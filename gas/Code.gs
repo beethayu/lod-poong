@@ -26,7 +26,7 @@ const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 // ค่าเริ่มต้น (จากเครื่องชั่ง Xiaomi 18 ต.ค. 2569)
 const DEFAULT_SET_ = {
   sex: 'male', height: 177, age: '', activity: 1.375, goal_weight: 100, rate: 2, water_goal: 2500,
-  step_goal: 8000, ex_eatback: 0.5, push_sleep: true, push_caff: true, push_meals: true, push_water: true, push_move: true, macro_auto: true, kcal: '', protein: '', carb: '', fat: '',
+  step_goal: 8000, ex_eatback: 0, cal_cycling: false, push_sleep: true, push_caff: true, push_meals: true, push_water: true, push_move: true, macro_auto: true, kcal: '', protein: '', carb: '', fat: '',
   focus: 'ลดไขมันหน้าท้อง · อาหารไทย/ร้านสะดวกซื้อ · โปรตีนพอเก็บกล้าม · ท่าไม่กระแทกเข่า'
 };
 const FIRST_WEIGHT_ = { date: '2026-10-18', weight: 108.0, fat_pct: 32.3, muscle: 69.1 };
@@ -175,12 +175,12 @@ function isoDate_(s) {
   throw new Error('วันที่ไม่ถูกต้อง: ' + s);
 }
 function isTrue_(x) { return x === true || String(x).toUpperCase() === 'TRUE' || x === 1 || x === '1'; }
-// สัดส่วนคืนแคลออกกำลัง+ก้าวเกินฐาน (ค่าเริ่มต้น 0.5 = 50% · เลือกได้ 0.5 / 0.25 / 0)
+// สัดส่วนคืนแคลออกกำลัง+ก้าวเกินฐาน (ค่าเริ่มต้น 0 = ไม่คืน เข้ากับ IF · เลือกได้ 0.5 / 0.25 / 0)
 function exEatback_(s) {
   const v = s && s.ex_eatback;
-  if (v === '' || v == null) return 0.5;
+  if (v === '' || v == null) return 0;
   const n = Number(v);
-  return isFinite(n) && n >= 0 && n <= 1 ? n : 0.5;
+  return isFinite(n) && n >= 0 && n <= 1 ? n : 0;
 }
 var inLock_ = false;
 function withLock_(f) {
@@ -746,6 +746,24 @@ function importWeight_(lines) {
 }
 
 // ---------- คำนวณเป้า (ตรงกับ calcTarget ในหน้าเว็บ) ----------
+// ค่าเฉลี่ยน้ำหนัก/% ไขมัน 14 วันล่าสุด (นับจากวันที่ชั่งล่าสุด) ใช้คิดเป้าแคล · ไม่เหวี่ยงตามตาชั่งรายวัน (ตรงกับ bodyAvg ในหน้าเว็บ)
+const BODY_AVG_DAYS_ = 14;
+function bodyAvg_(log) {
+  const ws = log.filter(l => l.kind === 'weight' && num_(l.weight) > 0)
+    .sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
+  if (!ws.length) return null;
+  const last = ws[ws.length - 1];
+  const from = new Date(new Date(last.date + 'T12:00:00Z').getTime() - (BODY_AVG_DAYS_ - 1) * 864e5).toISOString().slice(0, 10);
+  let lfw = 0, lff = 0, sw = 0, nw = 0, sf = 0, nf = 0;
+  ws.forEach(x => {
+    const w = num_(x.weight), f0 = x.fat_pct !== '' ? num_(x.fat_pct) : 0;
+    if (f0 > 0) { lfw = w; lff = f0; }
+    if (x.date < from) return;
+    sw += w; nw++;
+    const f = fatCarry_(w, lfw, lff); if (f > 0) { sf += f; nf++; }
+  });
+  return { date: last.date, weight: Math.round(sw / nw * 10) / 10, fat_pct: nf ? Math.round(sf / nf * 10) / 10 : 0, n: nw, avg: true };
+}
 function latestWeight_(log) {
   const w = log.filter(l => l.kind === 'weight' && num_(l.weight) > 0)
     .sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
@@ -814,14 +832,14 @@ function recoveryTraffic_(rhr, stress) {
 // cyc: undefined = คิดเองจากชีต Daily (ทุกจุดที่เรียกได้เลข Cycling เท่ากัน) · null = ปิด · object = ใช้ที่ส่งมา
 function calcTarget_(s, log, cyc) {
   if (cyc === undefined) cyc = cyclingInfo_(s, dailyMap_(), today_());
-  const lw = latestWeight_(log) || { weight: 100, fat_pct: 0 };
+  const lw = bodyAvg_(log) || { weight: 100, fat_pct: 0 };
   const w = lw.weight, f = lw.fat_pct;
   let bmr;
   if (f > 0) bmr = 370 + 21.6 * w * (1 - f / 100);
   else bmr = 10 * w + 6.25 * num_(s.height || 170) - 5 * (ageOf_(s) || 40) + (s.sex === 'female' ? -161 : 5);
   // activity ไม่ผ่าน num_ (num_ ปัดทศนิยม 1 ตำแหน่ง: 1.375 → 1.4 ทำให้เป้าเพี้ยนจากหน้าเว็บ ~50–100 แคล)
   const act = Number(s.activity);
-  const tdee = bmr * (isFinite(act) && act > 0 ? act : 1.2) + num_(s.tdee_adj);  // ค่าปรับจาก "เช็กแผน" ในแท็บสรุป
+  const tdee = bmr * (isFinite(act) && act > 0 ? act : 1.375) + num_(s.tdee_adj);  // ค่าปรับจาก "เช็กแผน" ในแท็บสรุป
   const rate = num_(s.rate) || 2;
   let kcal = tdee - rate * 7700 / 30;
   // ขั้นต่ำ: ขาดไม่เกิน 25% ของ TDEE และไม่ต่ำกว่า 1,500 ชาย / 1,200 หญิง (Jensen 2013 AHA/ACC/TOS) — ตรงกับหน้าเว็บ

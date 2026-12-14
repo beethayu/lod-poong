@@ -242,6 +242,22 @@ function fatCarry(w, fw, ff) {
   const lbm = fw * (1 - ff / 100), f = (1 - lbm / w) * 100;
   return f > 5 && f < 60 ? Math.round(f * 10) / 10 : ff;
 }
+// ค่าเฉลี่ยน้ำหนัก/% ไขมัน 14 วันล่าสุด (นับจากวันที่ชั่งล่าสุด) ใช้คิดเป้าแคล · เป้าจึงไม่เหวี่ยงตามตาชั่งรายวัน (ตรงกับ bodyAvg_ ใน GAS)
+const BODY_AVG_DAYS = 14;
+function bodyAvg(ws) {
+  ws = (ws || []).filter(x => num(x.weight) > 0); if (!ws.length) return null;
+  const last = ws[ws.length - 1];
+  const from = new Date(new Date(last.date + 'T12:00:00Z').getTime() - (BODY_AVG_DAYS - 1) * 864e5).toISOString().slice(0, 10);
+  let lfw = 0, lff = 0, sw = 0, nw = 0, sf = 0, nf = 0;
+  ws.forEach(x => {
+    const w = num(x.weight), f0 = num(x.fat_pct);
+    if (f0 > 0) { lfw = w; lff = f0; }
+    if (x.date < from) return;
+    sw += w; nw++;
+    const f = fatCarry(w, lfw, lff); if (f > 0) { sf += f; nf++; }
+  });
+  return { date: last.date, weight: Math.round(sw / nw * 10) / 10, fat_pct: nf ? Math.round(sf / nf * 10) / 10 : 0, n: nw, avg: true };
+}
 function latestW() {
   const ws = weights(); if (!ws.length) return null;
   const last = ws[ws.length - 1], lf = ws.filter(w => num(w.fat_pct) > 0).pop();
@@ -263,12 +279,12 @@ function stepKcal(d) { const i = stepInfo(d); return i ? i.kcal : 0; }
 // ยอดรวมของวัน + แคลจากก้าว (t.step) — โควต้า = เป้า + (ออกกำลัง + ก้าว) ÷ 2
 function dayT(d) { const t = totals(dayLogs(d)); t.step = stepKcal(d); return t; }
 const exAll = t => t.ex + (t.step || 0);
-// สัดส่วนคืนแคลออกกำลัง+ก้าวเกินฐาน (ค่าเริ่มต้น 0.5 = 50% · เลือกได้ 0.5 / 0.25 / 0)
+// สัดส่วนคืนแคลออกกำลัง+ก้าวเกินฐาน (ค่าเริ่มต้น 0 = ไม่คืน เข้ากับ IF · เลือกได้ 0.5 / 0.25 / 0)
 function exEatback(s) {
   const v = (s || S()).ex_eatback;
-  if (v === '' || v == null) return 0.5;
+  if (v === '' || v == null) return 0;
   const n = Number(v);
-  return isFinite(n) && n >= 0 && n <= 1 ? n : 0.5;
+  return isFinite(n) && n >= 0 && n <= 1 ? n : 0;
 }
 const exBack = (k, s) => k * exEatback(s);
 function exBackLbl(s) {
@@ -557,11 +573,11 @@ function p1WeekPlan(td, rec) {
 
 // ===== คำนวณเป้า (ตรงกับ calcTarget_ ใน GAS) =====
 function calcTarget(s, lw) {
-  lw = lw || latestW() || { weight: 100, fat_pct: 0 };
+  lw = lw || bodyAvg(weights()) || { weight: 100, fat_pct: 0 };
   const w = lw.weight, f = lw.fat_pct;
   const bmr = f > 0 ? 370 + 21.6 * w * (1 - f / 100) : 10 * w + 6.25 * num(s.height || 170) - 5 * (ageOf(s) || 40) + (s.sex === 'female' ? -161 : 5);
   // tdee_adj = ค่าปรับจาก "เช็กแผน" (การเผาผลาญจริงจากน้ำหนัก + ที่จด) ตรงกับ calcTarget_ ใน GAS
-  const tdee = bmr * (num(s.activity) || 1.2) + num(s.tdee_adj);
+  const tdee = bmr * (num(s.activity) || 1.375) + num(s.tdee_adj);
   const rate = num(s.rate) || 2;
   let kcal = tdee - rate * 7700 / 30;
   // ขั้นต่ำ: ขาดไม่เกิน 25% ของ TDEE และไม่ต่ำกว่า 1,500 (ชาย) / 1,200 (หญิง)

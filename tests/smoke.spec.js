@@ -182,6 +182,26 @@ test.describe('สูตรคำนวณ', () => {
     expect(await target(page, on, 13000, 'p2')).toMatchObject({ kcal: 1750, cycling: null });   // cycling เฉพาะ p1
   });
 
+  test('bodyAvg: เป้าแคลใช้ค่าเฉลี่ย 14 วัน และหน้าเว็บ = GAS', async ({ page }) => {
+    // ดึง bodyAvg_ + ตัวช่วยจาก gas/Code.gs มารันใน Node เทียบกับหน้าเว็บ
+    const gs = fs.readFileSync(path.join(ROOT, 'gas', 'Code.gs'), 'utf8');
+    const fnSrc = name => { const i = gs.indexOf('function ' + name + '('); let j = gs.indexOf('{', i), d = 0;
+      for (let k = j; k < gs.length; k++) { if (gs[k] === '{') d++; else if (gs[k] === '}' && --d === 0) return gs.slice(i, k + 1); } };
+    const gasAvg = new Function(['numStr_', 'num_', 'fatCarry_', 'bodyAvg_'].map(fnSrc).join('\n') + '\nconst BODY_AVG_DAYS_ = 14;\nreturn bodyAvg_;')();
+    // 20 วัน น้ำหนักลงวันละ 0.2 · วัด % ไขมันวันเว้นวัน · วันล่าสุดตาชั่งเพี้ยน (ไขมัน 25%)
+    const log = Array.from({ length: 20 }, (_, i) => ({ kind: 'weight', date: dayBack(19 - i), time: '07:00', weight: 110 - i * 0.2, fat_pct: i % 2 ? '' : 32 - i * 0.05 }));
+    log[19].fat_pct = 25;
+    const web = await page.evaluate(l => bodyAvg(l), log);
+    const gas = gasAvg(log);
+    expect(web).toEqual(gas);
+    expect(web.n).toBe(14);
+    expect(web.weight).toBeCloseTo(log.slice(6).reduce((a, x) => a + x.weight, 0) / 14, 1);
+    expect(web.fat_pct).toBeGreaterThan(30);   // วันเดียวที่เพี้ยนไม่ลากค่าเฉลี่ยลงไปที่ 25%
+    // ค่าเริ่มต้นใหม่: ไม่คืนแคล · ไม่ตั้งระดับกิจกรรม = เดินบ้าง 1.375
+    expect(await page.evaluate(() => exEatback({}))).toBe(0);
+    expect(await target(page, { activity: '' })).toMatchObject({ tdee: Math.round(1882 * 1.375) });
+  });
+
   test('trainZone2', async ({ page }) => {
     const zone = s => page.evaluate(x => { D.settings = x; return trainZone2(); }, s);
     expect(await zone({ birth: '1986-01-01' })).toEqual({ lo: 108, hi: 135, dyn: true, hrmax: 180 });
