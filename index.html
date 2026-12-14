@@ -1713,10 +1713,11 @@ function ageOf(s) {
   const b = String(s.birth || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(b)) return num(s.age);
   const t = todayIso(); return Number(t.slice(0, 4)) - Number(b.slice(0, 4)) - (t.slice(5) < b.slice(5) ? 1 : 0);
 }
+// Calorie Cycling: ไม่มีเลขตายตัว · เป้า = ฐาน (สูตรปกติจากน้ำหนัก/%ไขมันล่าสุด + tdee_adj ไม่ต่ำกว่า floor) + add · โปรตีน = lbm×2 (ตรงกับ calcTarget_ ใน GAS)
 const CYCLING_LEVELS = {
-  light: { key: 'light', label: 'เบา', kcal: 2200, protein: 165 },
-  mod:   { key: 'mod',   label: 'กลาง', kcal: 2400, protein: 165 },
-  heavy: { key: 'heavy', label: 'หนัก', kcal: 2700, protein: 165 }
+  light: { key: 'light', label: 'เบา', add: 0 },
+  mod:   { key: 'mod',   label: 'กลาง', add: 200 },
+  heavy: { key: 'heavy', label: 'หนัก', add: 400 }
 };
 function cyclingLevelFromSteps(steps) {
   if (steps == null || steps === '' || !isFinite(Number(steps)) || Number(steps) < 0) return 'light';
@@ -1740,7 +1741,7 @@ function setCyclingLevel(lv, td) {
   td = td || todayIso();
   const o = Object.assign({}, S(), { cyc_ovr: { date: td, level: lv } });
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, { cyc_ovr: o.cyc_ovr }); });
-  toast(`ปรับเป้าวันนี้เป็น "${CYCLING_LEVELS[lv].label} ${fmt(CYCLING_LEVELS[lv].kcal)} แคล"`);
+  toast(`ปรับเป้าวันนี้เป็น "${CYCLING_LEVELS[lv].label} ${fmt(calcTarget(S()).auto.kcal + CYCLING_LEVELS[lv].add)} แคล"`);
 }
 function recoveryTraffic(rhr, stress, base) {
   const r = Number(rhr);
@@ -1764,11 +1765,63 @@ function recoveryToday(td) {
   if (!x) return null;
   return recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'), rhrMedian(td));
 }
+// ===== เฟสการฝึก (Settings.train_phase 1–4 · ค่าเริ่ม 1) · บทความใน gas/Coach.gs trainRule_ ต้องตรงกัน =====
+const TRAIN_PHASES = [
+  ['', ''],
+  ['เดิน/ปั่นสร้างฐาน', 'เวท จ/พ/ศ · อ/พฤ/ส เดินเร็วหรือปั่นอยู่กับที่ 30–40 นาที · ไม่วิ่งกระแทกเข่า (เมื่อน้ำหนัก >100 กก.)'],
+  ['เดินสลับจ๊อกกิ้งเบา', 'เวท จ/พ/ศ · อ/พฤ/ส เดินสลับจ๊อกกิ้งเบา ๆ หรือปั่น 30–40 นาที (ปลดล็อกเมื่อน้ำหนัก ≤100 กก.)'],
+  ['วิ่ง Zone 2', 'เวท 3 วัน · อ/ส วิ่ง Zone 2 ต่อเนื่อง · พฤ ปั่นฟื้นตัว (เมื่อน้ำหนัก ≤95 กก.)'],
+  ['ซ้อมฮาล์ฟมาราธอน', 'เวท 2 วัน (จ/พ) · วิ่ง 3 วัน (อ ง่าย · พฤ จังหวะ · ส Long Run) · ศ พัก/ปั่นฟื้นตัว']
+];
+function trainPhase() { const p = Math.round(num(S().train_phase)); return p >= 1 && p <= 4 ? p : 1; }
+// HR Zone 2 = 60–75% ของ HRmax (208 − 0.7×อายุ) · ไม่มีอายุ = 111–134 เดิม (ตรงกับ trainZone2_ ใน GAS)
+function trainZone2() {
+  const a = ageOf(S());
+  if (!(a > 0)) return { lo: 111, hi: 134, dyn: false };
+  const mx = 208 - 0.7 * a;
+  return { lo: Math.round(mx * 0.60), hi: Math.round(mx * 0.75), dyn: true, hrmax: Math.round(mx) };
+}
+function p1PhaseDay(ph, dow) {
+  const z = trainZone2(), zt = `โซน HR ${z.lo}–${z.hi} bpm`;
+  if (dow === 0) return { title: 'วัดรอบเอว + พักฟื้นตัว', sub: 'วัดรอบเอวตอนเช้าตรงสะดือ · พักกล้ามเนื้อ', short: 'เอว' };
+  if (ph === 4 ? (dow === 1 || dow === 3) : (dow === 1 || dow === 3 || dow === 5)) return { lift: true, short: 'เวท' };
+  if (ph === 1) return { title: 'เดินเร็ว / ปั่นอยู่กับที่ 30–40 นาที', sub: `${zt} (พูดเป็นประโยคสั้น ๆ ได้) · เซฟเข่า ไม่วิ่งกระแทก`, short: 'เดิน/ปั่น' };
+  if (ph === 2) return { title: 'เดินสลับจ๊อกกิ้งเบา ๆ / ปั่น 30–40 นาที', sub: `${zt} · เดิน 3 นาที สลับจ๊อก 1 นาที · เข่าเจ็บให้กลับไปปั่น/เดิน`, short: 'จ๊อก/ปั่น' };
+  if (ph === 3) return dow === 4
+    ? { title: 'ปั่นฟื้นตัว 30 นาที', sub: `HR ต่ำกว่า ${z.lo} bpm · พูดคล่อง · ให้ขาฟื้นตัว`, short: 'ปั่นเบา' }
+    : { title: dow === 6 ? 'วิ่ง Zone 2 ต่อเนื่อง 40 นาที' : 'วิ่ง Zone 2 ต่อเนื่อง 30 นาที', sub: `${zt} · วอร์มเดิน 5 นาที · พูดเป็นประโยคได้ · เพิ่มทีละน้อย`, short: 'วิ่ง Z2' };
+  return dow === 2 ? { title: 'วิ่งง่าย Zone 2 40 นาที', sub: `${zt} · วอร์ม 5 นาที`, short: 'วิ่งง่าย' }
+    : dow === 4 ? { title: 'วิ่งจังหวะ 30–40 นาที', sub: 'วอร์ม 10 · เทมโปสลับเบา · คูลดาวน์ 5–10', short: 'วิ่งจังหวะ' }
+    : dow === 6 ? { title: 'Long Run', sub: `${zt} · เพิ่มระยะไม่เกิน 10% ต่อสัปดาห์`, short: 'Long Run' }
+    : { title: 'พัก / ปั่นฟื้นตัว 20–30 นาที', sub: 'วันพักก่อน Long Run · ปั่นเบา ๆ หรือยืดเหยียด', short: 'พัก/ปั่น' };
+}
+// เสนอเลื่อนเฟสเมื่อน้ำหนักเฉลี่ย 7 วัน ≤100 (→เฟส 2) / ≤95 (→เฟส 3) · ผู้ใช้กดยืนยันเอง ไม่เปลี่ยนให้อัตโนมัติ
+function phaseSuggest() {
+  const td = todayIso(), ws = dailyWeights().filter(w => w.date > addDays(td, -7) && w.date <= td && w.w > 0);
+  if (!ws.length) return null;
+  const avg = ws.reduce((a, w) => a + w.w, 0) / ws.length, ph = trainPhase();
+  const to = ph === 1 && avg <= 100 ? 2 : ph === 2 && avg <= 95 ? 3 : 0;
+  return to ? { to, avg: r1(avg) } : null;
+}
+function setPhase(n) {
+  if (!(n >= 1 && n <= 4)) return;
+  if (!confirm(`ตั้งเป็นเฟส ${n}: ${TRAIN_PHASES[n][0]}? (เปลี่ยนกลับได้ทุกเมื่อ)`)) return;
+  sync('saveSettings', [{ train_phase: n }], () => { D.settings.train_phase = n; });
+  toast('ตั้งเป็นเฟส ' + n + ' แล้ว'); render();
+}
+function trainPhaseCard() {
+  const ph = trainPhase(), z = trainZone2(), sg = phaseSuggest();
+  return `<div class="tcard" style="margin-bottom:10px"><div class="tch">🏃 เฟสการฝึก ${ph}/4 · ${esc(TRAIN_PHASES[ph][0])}</div>
+    <p class="note" style="margin:4px 0 6px">${esc(TRAIN_PHASES[ph][1])}</p>
+    <p class="note" style="margin:0 0 6px">❤️ HR Zone 2: <b>${z.lo}–${z.hi} bpm</b>${z.dyn ? ` (60–75% ของ HRmax ${z.hrmax})` : ' (ค่าเริ่มต้น · ใส่วันเกิดในตั้งค่าเพื่อคำนวณจากอายุ)'}</p>
+    ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 7 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div><button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
+    <div style="display:flex;gap:8px;margin-top:8px">${ph === 3 ? `<button class="btn full" style="flex:1" onclick="setPhase(4)">🏁 ปลดเฟส 4 ซ้อมฮาล์ฟมาราธอน</button>` : ''}${ph > 1 ? `<button class="btn full" style="flex:1" onclick="setPhase(${ph - 1})">↩ ย้อนไปเฟส ${ph - 1}</button>` : ''}</div></div>`;
+}
 function p1WeekPlan(td, rec) {
   const dow = new Date(td + 'T12:00:00').getDay(); // 0=อา..6=ส
   if (rec && rec.level === 'red') return { title: 'พัก', sub: 'วันนี้พัก · เดินเบา 15–20 นาที (ไฟแดงฟื้นตัว)', isRest: true };
-  if (dow === 0) return { title: 'วัดรอบเอว + พักฟื้นตัว', sub: 'วัดรอบเอวตอนเช้าตรงสะดือ · พักกล้ามเนื้อ', isRest: false };
-  if (dow === 2 || dow === 4 || dow === 6) return { title: 'เดินเร็ว / ปั่นอยู่กับที่ 30 นาที', sub: 'โซน HR 111–134 bpm (พูดเป็นประโยคสั้น ๆ ได้) · เซฟเข่า ไม่วิ่งกระแทก', isRest: false };
+  const ph = trainPhase(), pd = p1PhaseDay(ph, dow);
+  if (!pd.lift) return { title: pd.title, sub: pd.sub, isRest: false };
   // จ(1)/พ(3)/ศ(5) สลับเวท A/B 25 นาที
   const ms = new Date(td + 'T12:00:00').getTime() - new Date('2026-01-05T12:00:00').getTime();
   const days = Math.floor(ms / 86400000);
@@ -1801,14 +1854,14 @@ function calcTarget(s, lw) {
   const auto = { kcal, protein, carb, fat };
   const cyc = cyclingInfo(s, todayIso());
   if (cyc) {
-    kcal = cyc.kcal; protein = cyc.protein;
+    kcal = auto.kcal + cyc.add;  // โปรตีนคงที่ = lbm×2 จากสูตรปกติ
     fat = Math.round(kcal * splitOf(s)[2] / 9);
     carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   } else if (!isTrue(s.macro_auto)) { kcal = num(s.kcal) || kcal; protein = num(s.protein) || protein; carb = num(s.carb) || carb; fat = num(s.fat) || fat; }
   // ถึงเป้าเมื่อไร (คิดจากที่ขาดจริงต่อวัน)
   const deficit = tdee - kcal, toLose = w - num(s.goal_weight);
   const days = deficit > 0 && toLose > 0 ? Math.round(toLose * 7700 / deficit) : 0;
-  return { kcal, protein, carb, fat, auto, floor, bmr: Math.round(bmr), tdee: Math.round(tdee), low, weight: w, fat_pct: f, deficit: Math.round(deficit), days, toLose: r1(toLose), cycling: cyc };
+  return { kcal, protein, carb, fat, auto, floor, bmr: Math.round(bmr), tdee: Math.round(tdee), low, weight: w, fat_pct: f, deficit: Math.round(deficit), days, toLose: r1(toLose), base: auto.kcal, cycling: cyc ? Object.assign({}, cyc, { kcal, protein }) : null };
 }
 
 // ===== หน้าจอ =====
@@ -2090,17 +2143,17 @@ function cyclingBarHtml(td, tg) {
   const cyc = tg && tg.cycling;
   if (!cyc) return '';
   const sub = cyc.manual ? 'ปรับระดับเองวันนี้' : (cyc.ySteps != null ? `ก้าวเมื่อวาน ${fmt(cyc.ySteps)}` : 'ยังไม่มีก้าวเมื่อวาน · ใช้เบา');
-  return `<div class="cyc-bar"><div class="cyc-hd"><b>⚡ Calorie Cycling · โปรตีน ${cyc.protein} ก.</b><span class="t2">${esc(sub)}</span></div>
+  return `<div class="cyc-bar"><div class="cyc-hd"><b>⚡ Calorie Cycling · โปรตีน ${tg.protein} ก.</b><span class="t2">${esc(sub)}</span></div>
     <div class="cyc-pills">${['light', 'mod', 'heavy'].map(k => {
       const c = CYCLING_LEVELS[k];
-      return `<button class="cyc-pill ${cyc.key === k ? 'on' : ''}" onclick="setCyclingLevel('${k}','${td}')"><span>${c.label}</span><small>${fmt(c.kcal)}</small></button>`;
+      return `<button class="cyc-pill ${cyc.key === k ? 'on' : ''}" onclick="setCyclingLevel('${k}','${td}')"><span>${c.label}</span><small>${fmt(tg.auto.kcal + c.add)}</small></button>`;
     }).join('')}</div></div>`;
 }
 function p1WeekCard(td) {
   if (curProfile() !== 'p1') return '';
   const rec = recoveryToday(td), plan = p1WeekPlan(td, rec);
   const dow = new Date(td + 'T12:00:00').getDay();
-  const labels = [[1,'จ','เวท'],[2,'อ','เดิน/ปั่น'],[3,'พ','เวท'],[4,'พฤ','เดิน/ปั่น'],[5,'ศ','เวท'],[6,'ส','เดิน/ปั่น'],[0,'อา','เอว']];
+  const ph = trainPhase(), labels = [[1,'จ'],[2,'อ'],[3,'พ'],[4,'พฤ'],[5,'ศ'],[6,'ส'],[0,'อา']].map(([d, nm]) => [d, nm, p1PhaseDay(ph, d).short]);
   const recPill = rec ? `<span class="foldpill ${rec.level === 'red' ? 'red' : rec.level === 'yellow' ? 'warn' : 'ok'}">${rec.icon} ${esc(rec.title)} · RHR ${rec.rhr} (ฐาน ${rec.base})</span>` : '';
   return `<div class="wk-card" role="button" tabindex="0" style="cursor:pointer" onclick="tSeg='today';go('train')"><div class="wk-hd"><b>📅 ตารางวันนี้: ${esc(plan.title)}</b>${recPill}</div>
     <div class="wk-sub">${esc(plan.sub)}${rec && rec.level !== 'green' ? ' · ' + esc(rec.advice) : ''}</div>
@@ -3988,44 +4041,75 @@ function stallCheck(tg) {
   const diff = real - tg.tdee, perWk = loss / span * 7;
   return { ok: true, need, e, l, span, intake: Math.round(intake), loss, real, diff, perWk, stall: perWk < 0.15, cover: kc.length };
 }
+// เว้นอย่างน้อย 14 วันจากการปรับครั้งก่อน (Settings.tdee_adj_at = วันที่ปรับล่าสุด)
+const ADJ_GAP = 14;
+function adjDaysLeft() {
+  const at = String(S().tdee_adj_at || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) return 0;
+  return Math.max(0, ADJ_GAP - dayDiff(at, todayIso()));
+}
+// เลขเป้า 3 ระดับของ Calorie Cycling: ใหม่ (ถ้ากดยืนยัน) เทียบกับเดิม
+function cycLevelsHtml(ns, tg) {
+  if (!tg.cycling) return '';
+  const nt = calcTarget(ns);
+  return `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px">${['light', 'mod', 'heavy'].map(k => { const c = CYCLING_LEVELS[k]; return `<div style="background:#F3F7F4;border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:12px">${c.label}</div><b style="font-size:16px">${fmt(nt.auto.kcal + c.add)}</b><div style="font-size:11px;opacity:.7">เดิม ${fmt(tg.auto.kcal + c.add)}</div></div>`; }).join('')}</div>`;
+}
+function stallProgress(c) {
+  const e = Math.min(c.need.e, 3), l = Math.min(c.need.l, 3), k = Math.min(c.need.k, 10), pct = Math.round((e + l + k) / 16 * 100);
+  return `<div class="gl" style="margin-top:6px"><span>ความคืบหน้าเก็บข้อมูล</span><b>${pct}%</b></div><div class="gbar"><i style="width:${pct}%"></i></div>
+    <div class="fact" style="margin-top:4px">ชั่งเช้าช่วงต้น <b>${e}/3</b> วัน · ชั่งเช้าสัปดาห์นี้ <b>${l}/3</b> วัน · จดอาหารครบ <b>${k}/10</b> วัน</div>`;
+}
 function stallCard(tg) {
-  const s = S(), c = stallCheck(tg), adj = num(s.tdee_adj);
+  const s = S(), c = stallCheck(tg), adj = num(s.tdee_adj), left = adjDaysLeft();
   const adjRow = adj ? `<div class="note2" style="margin-top:8px">ตอนนี้ปรับเป้าไว้ ${adj > 0 ? '+' : ''}${fmt(adj)} แคล/วัน จากเช็กครั้งก่อน · <a class="lnk" onclick="setAdj(0)">ยกเลิก</a></div>` : '';
+  const coolRow = left > 0 ? `<div class="note2" style="margin-top:8px">⏳ ปรับเป้าครั้งล่าสุด ${s.tdee_adj_at ? thDate(s.tdee_adj_at) : ''} · เว้นอย่างน้อย ${ADJ_GAP} วัน ปรับรอบใหม่ได้อีก ${left} วัน</div>` : '';
   let kick = '🔎 เช็กแผน (21 วันล่าสุด)', head, cls = 'ok', body;
+  // เสนอปรับ tdee_adj ทีละไม่เกิน 250 (ขั้นต่ำ 150) · ไม่ปรับเอง ต้องกดยืนยัน · แสดงเลขใหม่ 3 ระดับก่อนกด
+  const offer = (step, lead) => {
+    const newAdj = Math.round((adj + step) / 10) * 10, ns = Object.assign({}, s, { tdee_adj: newAdj }), nt = calcTarget(ns);
+    const lv = cycLevelsHtml(ns, tg);
+    const btn = left > 0 ? '' : `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" style="flex:1" onclick="setAdj(${newAdj})">ใช้เป้าใหม่ ${fmt(nt.auto.kcal)}${tg.cycling ? ' (ฐาน)' : ''}</button>${step < 0 ? `<button class="btn" style="flex:1" onclick="setMove(${moveGoal() < 300 ? 300 : moveGoal() + 60})">เดินเพิ่มแทน<br><small style="font-weight:400">${moveGoal() < 300 ? 300 : moveGoal() + 60} นาที/สัปดาห์</small></button>` : ''}</div>`;
+    return { nt, html: `<div class="fact" style="margin-top:6px">${lead(nt)}</div>${lv}${coolRow}${btn}` };
+  };
   if (!c.ok) {
     head = 'กำลังเก็บข้อมูล'; cls = 'wait';
-    body = `<div class="fact">ต้องมี: ชั่งช่วงต้น <b>${Math.min(c.need.e, 3)}/3</b> · ชั่งสัปดาห์นี้ <b>${Math.min(c.need.l, 3)}/3</b> · วันที่จดครบ <b>${Math.min(c.need.k, 10)}/10</b></div>
-      ${c.need.l < 3 ? `<div class="fact" style="margin-top:4px">กลับมาชั่งที่บ้านอีก ${3 - c.need.l} เช้า ก็คิดได้</div>` : ''}
+    body = `${stallProgress(c)}
+      ${c.need.l < 3 ? `<div class="fact" style="margin-top:4px">กลับมาชั่งที่บ้านอีก ${3 - c.need.l} เช้า ก็คิดได้</div>` : ''}${coolRow}
       <div class="note2">ไม่ได้ชั่งบางวัน (เช่น ไปต่างจังหวัด) ไม่เป็นไร ข้ามไปเอง · อย่าชั่งข้างนอกแล้วจด (เสื้อผ้า กระเป๋า เวลาต่าง ทำให้เพี้ยน) · จดอาหารต่อทุกวัน</div>`;
   } else {
     const fact = `<div class="fact">เฉลี่ยกินวันละ <b>${fmt(c.intake)}</b> แคล (จดครบ ${c.cover} วัน) · น้ำหนักเฉลี่ย ${r1(c.e)} → ${r1(c.l)} ใน ${c.span} วัน (${Math.abs(c.perWk) < 0.1 ? 'แทบไม่เปลี่ยน' : (c.perWk > 0 ? 'ลง ' : 'ขึ้น ') + r1(Math.abs(c.perWk)) + ' กก./สัปดาห์'})<br>
       → ร่างกายใช้จริงราว <b>${fmt(c.real)}</b> แคล/วัน · แอปคิดไว้ ${fmt(tg.tdee)}</div>`;
     const why = `<div class="note2">น้ำหนักนิ่งได้จาก: จดต่ำกว่าจริง (น้ำมันผัด น้ำจิ้ม เครื่องดื่ม ของกินเล่น — คนเราจดขาดได้ถึงครึ่ง, Lichtman 1992 NEJM) · เพิ่งเริ่มออกกำลังใหม่ (กล้ามเก็บน้ำ 1–2 สัปดาห์) · กินเค็ม/แป้งมากช่วงท้าย · นอนน้อย · กินน้อยเกินจนขยับตัวน้อยลง (NEAT ตก)/ร่างกายประหยัดพลังงาน</div>`;
-    if (c.diff < -150) {
+    if (c.diff <= -150) {
       if (c.intake < tg.floor) {
         head = c.stall ? 'น้ำหนักนิ่ง · กินต่ำกว่าขั้นต่ำปลอดภัย' : 'กินต่ำกว่าขั้นต่ำปลอดภัย'; cls = 'warn';
         body = fact + `<div class="fact" style="margin-top:6px">ค่าเฉลี่ยที่จด (<b>${fmt(c.intake)}</b> แคล) ต่ำกว่าขั้นต่ำปลอดภัย (<b>${fmt(tg.floor)}</b> แคล) ไม่ควรลดเป้าแคลลงอีก ลองกินให้ถึงขั้นต่ำ เน้นโปรตีน และเช็กจำนวนก้าวกับการพักผ่อน</div>` + why;
       } else {
         // ปรับทีละไม่เกิน 250 แคล · ห่างจากสูตรเกิน 20% มักเป็นเพราะจดไม่ครบ ไม่ใช่เผาผลาญต่ำจริง
-        const big = c.diff < -0.2 * tg.tdee, newAdj = Math.round((adj + Math.max(c.diff, -250)) / 10) * 10, ns = Object.assign({}, s, { tdee_adj: newAdj }), nt = calcTarget(ns);
+        const big = c.diff < -0.2 * tg.tdee, o = offer(-Math.min(-c.diff, 250), nt => `ถ้าจดครบจริง เป้า${tg.cycling ? 'ฐาน' : ''}ใหม่ควรเป็น <b>${fmt(nt.auto.kcal)}</b> แคล (เดิม ${fmt(tg.auto.kcal)}) · โปรตีนเท่าเดิม ${nt.protein} ก.${nt.low ? ' · ชนขั้นต่ำปลอดภัยแล้ว อยากลดเร็วขึ้นให้เดินเพิ่มแทน' : ''}${big ? '<br>⚠️ ห่างจากสูตรมาก (เกิน 20%) มักเป็นเพราะมีของที่ไม่ได้จด เลยปรับแค่ไม่เกิน 250 แคลก่อน แล้วลองจดละเอียดขึ้น' : ''}`);
         head = c.stall ? 'น้ำหนักนิ่ง · ร่างกายใช้น้อยกว่าที่แอปคิด' : 'ร่างกายใช้น้อยกว่าที่แอปคิด'; cls = 'warn';
-        body = fact + `<div class="fact" style="margin-top:6px">ถ้าจดครบจริง เป้าใหม่ควรเป็น <b>${fmt(nt.kcal)}</b> แคล (เดิม ${fmt(tg.kcal)}) · โปรตีนเท่าเดิม ${nt.protein} ก.${nt.low ? ' · ชนขั้นต่ำปลอดภัยแล้ว อยากลดเร็วขึ้นให้เดินเพิ่มแทน' : ''}${big ? '<br>⚠️ ห่างจากสูตรมาก (เกิน 20%) มักเป็นเพราะมีของที่ไม่ได้จด เลยปรับแค่ 250 แคลก่อน แล้วลองจดละเอียดขึ้น' : ''}</div>
-          <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" style="flex:1" onclick="setAdj(${newAdj})">ใช้เป้าใหม่ ${fmt(nt.kcal)}</button><button class="btn" style="flex:1" onclick="setMove(${moveGoal() < 300 ? 300 : moveGoal() + 60})">เดินเพิ่มแทน<br><small style="font-weight:400">${moveGoal() < 300 ? 300 : moveGoal() + 60} นาที/สัปดาห์</small></button></div>` + why;
+        body = fact + o.html + why;
       }
     } else if (c.stall) {
       head = 'น้ำหนักนิ่ง แต่ตัวเลขที่จดดูตรงแผน'; cls = 'warn';
       body = fact + `<div class="fact" style="margin-top:6px">น่าจะมีของที่ไม่ได้จด หรือน้ำค้าง ลองจดละเอียดขึ้น 1 สัปดาห์ (น้ำมัน น้ำจิ้ม เครื่องดื่ม) ก่อนลดแคล</div>` + why;
+    } else if (c.diff >= 150) {
+      const o = offer(Math.min(c.diff, 250), nt => `ลดได้ดีกว่าที่แอปคิด · ถ้าจะเพิ่มเป้า${tg.cycling ? 'ฐาน' : ''}เป็น <b>${fmt(nt.auto.kcal)}</b> แคล (เดิม ${fmt(tg.auto.kcal)}) ก็ได้ ไม่บังคับ`);
+      head = 'ลดได้ดีกว่าที่แอปคิด'; cls = 'ok';
+      body = fact + o.html;
     } else {
-      head = c.diff > 150 ? 'ลดได้ดีกว่าที่แอปคิด ไม่ต้องปรับ' : 'ตรงตามแผน ไม่ต้องปรับ';
-      body = fact;
+      head = 'ตรงตามแผน ไม่ต้องปรับ';
+      body = fact + coolRow;
     }
   }
   return `<div class="ccard" id="c_stall"><div class="sck">${kick}</div><div class="sch ${cls}">${head}</div>${body}${adjRow}</div>`;
 }
 function setAdj(v) {
+  if (v && adjDaysLeft() > 0) return toast(`ปรับรอบใหม่ได้อีก ${adjDaysLeft()} วัน (เว้น ${ADJ_GAP} วัน)`);
   if (v && !confirm('ปรับเป้าแคลตามการเผาผลาญจริง? (ยกเลิกได้ภายหลัง)')) return;
-  sync('saveSettings', [{ tdee_adj: v }], () => { D.settings.tdee_adj = v; });
-  toast(v ? '✅ ปรับเป้าแล้ว เช็กใหม่อีก 2–3 สัปดาห์' : 'ยกเลิกการปรับแล้ว'); render();
+  const at = v ? todayIso() : '';
+  sync('saveSettings', [{ tdee_adj: v, tdee_adj_at: at }], () => { D.settings.tdee_adj = v; D.settings.tdee_adj_at = at; });
+  toast(v ? '✅ ปรับเป้าแล้ว เช็กใหม่ได้อีก 14 วัน' : 'ยกเลิกการปรับแล้ว'); render();
 }
 function sumHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso();
@@ -4769,12 +4853,13 @@ function saveKbVideo() {
   sync('saveSettings', [{ kb_videos: list }], () => { D.settings.kb_videos = list; });
   closeSheet(); toast('เพิ่มคลิปแล้ว');
 }
-function trainToday() {
-  const s = S();
+function trainToday() { return (curProfile() === 'p1' ? trainPhaseCard() : '') + trainTodayInner(); }
+function trainTodayInner() {
+  const s = S(), z2 = trainZone2();
   const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน (กลาง)', '🚴'], ['งานไร่/งานสวน', '🌾']];
   const bikeProg = [
-    ['ปั่นฟื้นตัว 20 น.', 'ปั่นอยู่กับที่ (เบา)', 20, 'เบา · MET 4 · HR <110 · พูดคล่อง'],
-    ['ปั่น Zone 2 · 30 น.', 'ปั่นอยู่กับที่ (กลาง)', 30, 'กลาง · MET 6 · HR 111–134 · วอร์ม 5 / โซน 2 20 / คูลดาวน์ 5'],
+    ['ปั่นฟื้นตัว 20 น.', 'ปั่นอยู่กับที่ (เบา)', 20, 'เบา · MET 4 · HR <' + z2.lo + ' · พูดคล่อง'],
+    ['ปั่น Zone 2 · 30 น.', 'ปั่นอยู่กับที่ (กลาง)', 30, 'กลาง · MET 6 · HR ' + z2.lo + '–' + z2.hi + ' · วอร์ม 5 / โซน 2 20 / คูลดาวน์ 5'],
     ['ปั่นสลับจังหวะ 25 น.', 'ปั่นอยู่กับที่ (หนัก)', 25, 'หนัก · MET 8.5 · เฉพาะวันไฟเขียว · วอร์ม 5 / หนัก 3 สลับเบา 2 × 3 รอบ / คูลดาวน์ 5']
   ];
   const bikeCardHtml = `<div class="tcard" style="margin-top:10px"><div class="tch">🚴 โปรแกรมปั่นอยู่กับที่ (เซฟเข่า)</div>
@@ -5482,7 +5567,7 @@ function setHtml() {
       <div class="card fcard">${fr('ส่วนสูง', 'height', 'ซม.')}${birthRow(s)}
         <div class="frow"><span>เพศ</span><div class="seg" style="flex:1">${[['male', 'ชาย'], ['female', 'หญิง']].map(([v, n]) => `<button class="${s.sex === v ? 'on' : ''}" onclick="SS.sex='${v}';render()">${n}</button>`).join('')}</div></div></div>
       <div class="flbl">แมโครต่อวัน</div>
-      <div class="card fcard">${curProfile() === 'p1' ? `<label class="frow chk"><span>Calorie Cycling ตามก้าว Garmin<small>เบา 2,200 · กลาง 2,400 · หนัก 2,700 · โปรตีน 165 ก. (ปิด = สูตรเดิม)</small></span><input type="checkbox" ${isTrue(s.cal_cycling) ? 'checked' : ''} onchange="SS.cal_cycling=this.checked;render()"></label>` : ''}<label class="frow chk"><span>ตั้งอัตโนมัติ<small>โปรตีน 2 ก./กก. มวลไม่รวมไขมัน (เก็บกล้าม) · ไขมัน ${Math.round(splitOf(s)[2] * 100)}% · ที่เหลือคาร์บ</small></span><input type="checkbox" ${isTrue(s.macro_auto) ? 'checked' : ''} onchange="SS.macro_auto=this.checked;render()"></label>
+      <div class="card fcard">${curProfile() === 'p1' ? `<label class="frow chk"><span>Calorie Cycling ตามก้าว Garmin<small>เบา = เป้าฐาน · กลาง = ฐาน +200 · หนัก = ฐาน +400 แคล · โปรตีน 2 ก./กก. มวลไม่รวมไขมัน · เปิดแล้วแนะนำตั้งคืนแคลออกกำลัง 0% (ปรับกลับได้) · ปิด = สูตรเดิม</small></span><input type="checkbox" ${isTrue(s.cal_cycling) ? 'checked' : ''} onchange="SS.cal_cycling=this.checked;if(this.checked)SS.ex_eatback=0;render()"></label>` : ''}<label class="frow chk"><span>ตั้งอัตโนมัติ<small>โปรตีน 2 ก./กก. มวลไม่รวมไขมัน (เก็บกล้าม) · ไขมัน ${Math.round(splitOf(s)[2] * 100)}% · ที่เหลือคาร์บ</small></span><input type="checkbox" ${isTrue(s.macro_auto) ? 'checked' : ''} onchange="SS.macro_auto=this.checked;render()"></label>
         <div class="frow"><span>สัดส่วน</span><div class="seg" style="flex:1">${SPLIT.map(([v, n]) => `<button class="${splitOf(s)[0] === v ? 'on' : ''}" onclick="SS.macro_split='${v}';render()">${n}</button>`).join('')}</div></div>
         ${isTrue(s.macro_auto) ? `<div class="preview">แคล ${fmt(tg.kcal)} · โปรตีน ${tg.protein} · คาร์บ ${tg.carb} · ไขมัน ${tg.fat} ก.</div>` :
           fr('แคลอรี่', 'kcal', 'แคล', tg.auto.kcal) + fr('โปรตีน', 'protein', 'ก.', tg.auto.protein) + fr('คาร์บ', 'carb', 'ก.', tg.auto.carb) + fr('ไขมัน', 'fat', 'ก.', tg.auto.fat)}

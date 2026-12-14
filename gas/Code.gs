@@ -769,11 +769,17 @@ function ageOf_(s) {
   const t = today_(); return Number(t.slice(0, 4)) - Number(b.slice(0, 4)) - (t.slice(5) < b.slice(5) ? 1 : 0);
 }
 
+// Calorie Cycling: ไม่มีเลขตายตัว · เป้า = ฐาน (สูตรปกติจากน้ำหนัก/%ไขมันล่าสุด + tdee_adj ไม่ต่ำกว่า floor) + add · โปรตีน = lbm×2 (ตรงกับ calcTarget ในหน้าเว็บ)
 const CYCLING_LEVELS_ = {
-  light: { key: 'light', label: 'เบา', kcal: 2200, protein: 165 },
-  mod:   { key: 'mod',   label: 'กลาง', kcal: 2400, protein: 165 },
-  heavy: { key: 'heavy', label: 'หนัก', kcal: 2700, protein: 165 }
+  light: { key: 'light', label: 'เบา', add: 0 },
+  mod:   { key: 'mod',   label: 'กลาง', add: 200 },
+  heavy: { key: 'heavy', label: 'หนัก', add: 400 }
 };
+function dailyMap_() {
+  const m = {};
+  if (hasSheet_(SH_.DAILY)) rows_(SH_.DAILY).forEach(r => m[String(r.date)] = r);
+  return m;
+}
 function cyclingLevelFromSteps_(steps) {
   if (steps == null || steps === '' || !isFinite(Number(steps)) || Number(steps) < 0) return 'light';
   const n = Number(steps);
@@ -805,7 +811,9 @@ function recoveryTraffic_(rhr, stress) {
   return Object.assign({ rhr: Math.round(r), stress: st != null ? Math.round(st) : null, bumped: bumped }, meta);
 }
 
+// cyc: undefined = คิดเองจากชีต Daily (ทุกจุดที่เรียกได้เลข Cycling เท่ากัน) · null = ปิด · object = ใช้ที่ส่งมา
 function calcTarget_(s, log, cyc) {
+  if (cyc === undefined) cyc = cyclingInfo_(s, dailyMap_(), today_());
   const lw = latestWeight_(log) || { weight: 100, fat_pct: 0 };
   const w = lw.weight, f = lw.fat_pct;
   let bmr;
@@ -821,17 +829,18 @@ function calcTarget_(s, log, cyc) {
   const low = kcal < floor;
   if (low) kcal = floor;
   kcal = Math.round(kcal / 10) * 10;
+  const base = kcal;
   const lbm = f > 0 ? w * (1 - f / 100) : num_(s.goal_weight || w) * 0.75;
   let protein = Math.round(lbm * 2), fat = Math.round(kcal * ((SPLIT_.find(x => x[0] === s.macro_split) || SPLIT_[0])[1]) / 9);
   let carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   if (cyc && PROFILE_ === 'p1') {
-    kcal = cyc.kcal; protein = cyc.protein;
+    kcal = base + cyc.add;  // โปรตีนคงที่ = lbm×2 จากสูตรปกติ
     fat = Math.round(kcal * ((SPLIT_.find(x => x[0] === s.macro_split) || SPLIT_[0])[1]) / 9);
     carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   } else if (!isTrue_(s.macro_auto)) {
     kcal = num_(s.kcal) || kcal; protein = num_(s.protein) || protein; carb = num_(s.carb) || carb; fat = num_(s.fat) || fat;
   }
-  return { kcal: kcal, protein: protein, carb: carb, fat: fat, bmr: Math.round(bmr), tdee: Math.round(tdee), low: low, weight: w, fat_pct: f, cycling: cyc || null };
+  return { kcal: kcal, protein: protein, carb: carb, fat: fat, bmr: Math.round(bmr), tdee: Math.round(tdee), low: low, weight: w, fat_pct: f, base: base, floor: floor, cycling: cyc && PROFILE_ === 'p1' ? Object.assign({}, cyc, { kcal: kcal, protein: protein }) : null };
 }
 
 function setGeminiKey(k) {

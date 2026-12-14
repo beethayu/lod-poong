@@ -385,14 +385,36 @@ function coachContext_(s, log, today, quote, opt) {
   if (PROFILE_ === 'p1') {
     const rec = recoveryTraffic_(tx.rhr, tx.stress);
     const p1Bits = [];
-    if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${cyc.kcal} แคล / โปรตีน ${cyc.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
+    if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${tg.kcal} แคล (ฐาน ${tg.base} + ${cyc.add}) / โปรตีน ${tg.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
     if (rec) p1Bits.push(`ไฟฟื้นตัว: ${rec.label} (RHR ${rec.rhr}${rec.stress != null ? ', Stress ' + rec.stress : ''}) → ${rec.advice}`);
     if (p1Bits.length) lines.push(p1Bits.join(' · '));
-    lines.push('กติกาฝึก p1: จ/พ/ศ เวท A/B เซฟเข่า 25 นาที (ม้านั่ง/ดัมเบล/บาร์โหน/แซนด์แบ็ก), อ/พฤ/ส เดินเร็ว / ปั่นอยู่กับที่ 30 นาที HR 111–134 (พูดเป็นประโยคสั้น ๆ ได้), อา วัดรอบเอว · ห้ามแนะนำวิ่งก่อนจบเฟสเดิน');
+    lines.push(trainRule_(s));
   }
   return { text: lines.join('\n'), target: tg, left: left, eaten: Math.round(tt.kcal), pLeft: Math.max(0, Math.round(tg.protein - tt.protein)), todaySteps: tx.steps, planNames: plan ? [].concat.apply([], plan.days.map(d => (d.items || []).map(x => x.name))) : [] };
 }
 
+// \u0e40\u0e1f\u0e2a\u0e01\u0e32\u0e23\u0e1d\u0e36\u0e01 (Settings.train_phase 1\u20134) + HR Zone 2 = 60\u201375% \u0e02\u0e2d\u0e07 HRmax (208 \u2212 0.7\u00d7\u0e2d\u0e32\u0e22\u0e38) \u2014 \u0e44\u0e21\u0e48\u0e21\u0e35\u0e2d\u0e32\u0e22\u0e38\u0e43\u0e0a\u0e49 111\u2013134 \u0e40\u0e14\u0e34\u0e21 (\u0e15\u0e23\u0e07\u0e01\u0e31\u0e1a trainZone2() \u0e43\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e40\u0e27\u0e47\u0e1a)
+function trainPhase_(s) {
+  const p = Math.round(Number(s && s.train_phase));
+  return p >= 1 && p <= 4 ? p : 1;
+}
+function trainZone2_(s) {
+  const a = ageOf_(s || {});
+  if (!(a > 0)) return { lo: 111, hi: 134, dyn: false };
+  const mx = 208 - 0.7 * a;
+  return { lo: Math.round(mx * 0.60), hi: Math.round(mx * 0.75), dyn: true, hrmax: Math.round(mx) };
+}
+function trainRule_(s) {
+  const ph = trainPhase_(s), z = trainZone2_(s), zt = `HR Zone 2 ${z.lo}\u2013${z.hi} bpm${z.dyn ? ' (60\u201375% \u0e02\u0e2d\u0e07 HRmax ' + z.hrmax + ')' : ''}`;
+  const head = `\u0e40\u0e1f\u0e2a\u0e1d\u0e36\u0e01\u0e1b\u0e31\u0e08\u0e08\u0e38\u0e1a\u0e31\u0e19 p1: \u0e40\u0e1f\u0e2a ${ph} \u00b7 ${zt} \u00b7 `;
+  const rules = {
+    1: '\u0e08/\u0e1e/\u0e28 \u0e40\u0e27\u0e17 A/B \u0e40\u0e0b\u0e1f\u0e40\u0e02\u0e48\u0e32 25 \u0e19\u0e32\u0e17\u0e35 (\u0e21\u0e49\u0e32\u0e19\u0e31\u0e48\u0e07/\u0e14\u0e31\u0e21\u0e40\u0e1a\u0e25/\u0e1a\u0e32\u0e23\u0e4c\u0e42\u0e2b\u0e19/\u0e41\u0e0b\u0e19\u0e14\u0e4c\u0e41\u0e1a\u0e47\u0e01), \u0e2d/\u0e1e\u0e24/\u0e2a \u0e40\u0e14\u0e34\u0e19\u0e40\u0e23\u0e47\u0e27 / \u0e1b\u0e31\u0e48\u0e19\u0e2d\u0e22\u0e39\u0e48\u0e01\u0e31\u0e1a\u0e17\u0e35\u0e48 30\u201340 \u0e19\u0e32\u0e17\u0e35 (\u0e1e\u0e39\u0e14\u0e40\u0e1b\u0e47\u0e19\u0e1b\u0e23\u0e30\u0e42\u0e22\u0e04\u0e2a\u0e31\u0e49\u0e19 \u0e46 \u0e44\u0e14\u0e49), \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27 \u00b7 \u0e2b\u0e49\u0e32\u0e21\u0e41\u0e19\u0e30\u0e19\u0e33\u0e27\u0e34\u0e48\u0e07\u0e01\u0e23\u0e30\u0e41\u0e17\u0e01\u0e40\u0e02\u0e48\u0e32\u0e43\u0e19\u0e40\u0e1f\u0e2a\u0e19\u0e35\u0e49',
+    2: '\u0e08/\u0e1e/\u0e28 \u0e40\u0e27\u0e17 A/B \u0e40\u0e0b\u0e1f\u0e40\u0e02\u0e48\u0e32, \u0e2d/\u0e1e\u0e24/\u0e2a \u0e40\u0e14\u0e34\u0e19\u0e2a\u0e25\u0e31\u0e1a\u0e08\u0e4a\u0e2d\u0e01\u0e01\u0e34\u0e49\u0e07\u0e40\u0e1a\u0e32 \u0e46 \u0e2b\u0e23\u0e37\u0e2d\u0e1b\u0e31\u0e48\u0e19 30\u201340 \u0e19\u0e32\u0e17\u0e35, \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27 \u00b7 \u0e08\u0e4a\u0e2d\u0e01\u0e01\u0e34\u0e49\u0e07\u0e44\u0e14\u0e49\u0e41\u0e15\u0e48\u0e40\u0e1a\u0e32 \u0e46 \u0e2a\u0e25\u0e31\u0e1a\u0e40\u0e14\u0e34\u0e19 \u0e2b\u0e32\u0e01\u0e40\u0e02\u0e48\u0e32\u0e40\u0e08\u0e47\u0e1a\u0e43\u0e2b\u0e49\u0e01\u0e25\u0e31\u0e1a\u0e44\u0e1b\u0e1b\u0e31\u0e48\u0e19/\u0e40\u0e14\u0e34\u0e19',
+    3: '\u0e40\u0e27\u0e17 3 \u0e27\u0e31\u0e19 (\u0e08/\u0e1e/\u0e28), \u0e2d/\u0e2a \u0e27\u0e34\u0e48\u0e07 Zone 2 \u0e15\u0e48\u0e2d\u0e40\u0e19\u0e37\u0e48\u0e2d\u0e07 30\u201340 \u0e19\u0e32\u0e17\u0e35, \u0e1e\u0e24 \u0e1b\u0e31\u0e48\u0e19\u0e1f\u0e37\u0e49\u0e19\u0e15\u0e31\u0e27, \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27',
+    4: '\u0e0b\u0e49\u0e2d\u0e21\u0e2e\u0e32\u0e25\u0e4c\u0e1f\u0e21\u0e32\u0e23\u0e32\u0e18\u0e2d\u0e19: \u0e40\u0e27\u0e17 2 \u0e27\u0e31\u0e19 (\u0e08/\u0e1e), \u0e27\u0e34\u0e48\u0e07 3 \u0e27\u0e31\u0e19 (\u0e2d \u0e27\u0e34\u0e48\u0e07\u0e07\u0e48\u0e32\u0e22 Zone 2, \u0e1e\u0e24 \u0e27\u0e34\u0e48\u0e07\u0e08\u0e31\u0e07\u0e2b\u0e27\u0e30, \u0e2a Long Run \u0e40\u0e1e\u0e34\u0e48\u0e21\u0e23\u0e30\u0e22\u0e30\u0e44\u0e21\u0e48\u0e40\u0e01\u0e34\u0e19 10%/\u0e2a\u0e31\u0e1b\u0e14\u0e32\u0e2b\u0e4c), \u0e28 \u0e1e\u0e31\u0e01/\u0e1b\u0e31\u0e48\u0e19\u0e1f\u0e37\u0e49\u0e19\u0e15\u0e31\u0e27, \u0e2d\u0e32 \u0e27\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e40\u0e2d\u0e27'
+  };
+  return head + rules[ph] + ' \u00b7 \u0e2d\u0e22\u0e48\u0e32\u0e40\u0e25\u0e37\u0e48\u0e2d\u0e19\u0e40\u0e1f\u0e2a\u0e43\u0e2b\u0e49\u0e1c\u0e39\u0e49\u0e43\u0e0a\u0e49 (\u0e1c\u0e39\u0e49\u0e43\u0e0a\u0e49\u0e01\u0e14\u0e22\u0e37\u0e19\u0e22\u0e31\u0e19\u0e40\u0e2d\u0e07\u0e43\u0e19\u0e41\u0e17\u0e47\u0e1a\u0e1d\u0e36\u0e01)';
+}
 function whoTh_(s) {
   const a = ageOf_(s);
   return (s && s.sex === 'female' ? 'ผู้หญิงไทย' : 'ผู้ชายไทย') + (a ? ' อายุ ' + a + ' ปี' : '');
