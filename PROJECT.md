@@ -17,9 +17,19 @@
 โครงเดียวกับแอปเก็บตังค์ (beethayu/kep-tang อ่าน PROJECT.md ที่นั่นประกอบ — ทั้งโครงสร้าง, API, Deploy, กฎ iOS 26, สิ่งที่ผู้ใช้ชอบ)
 
 
+== แผนที่ไฟล์ (แก้เรื่องไหนเปิดไฟล์นั้น · grep -n ก่อนอ่าน) ==
+- index.html: โครง HTML, APP_BUILD (ห้ามย้าย: static.yml แทนค่า + checkUpdate อ่าน), ลำดับ <script>, init()
+- js/core.js: API/คิว sync, โปรไฟล์/PIN, state, ตัวช่วยวันที่-เลข, ตัวคำนวณกลาง, เฟสฝึก/calcTarget, Router, sheet/toast, load, อัปเดตเวอร์ชัน, openLink
+- js/diary-food.js: ไดอารี่, ฟอร์มเพิ่ม/แก้, เลือกอาหาร, สูตรออกกำลัง
+- js/coach-quotes.js: แชตโค้ช, คำคม, รูปหุ่น/รอบเอว
+- js/train.js: ระบบฝึก
+- js/sum-settings.js: สรุป/กราฟ, ตั้งค่า, แจ้งเตือน
+- js/today.js: การ์ดหน้าวันนี้, Garmin/Body Battery, เดินทาง/เป้าสัปดาห์, น้ำ, IF, งดคาเฟอีน, ความดัน/ยา/PCOS
+- ลำดับโหลด: core ต้องก่อน, today ท้ายสุด · โค้ดที่รันทันทีตอนโหลดไฟล์ ห้ามเรียกของในไฟล์ที่โหลดทีหลัง
+
 == โครงสร้าง (ยังไม่ได้สร้าง ยกเว้น repo) ==
 - Google Sheets "ลดพุง" + Apps Script ผูกชีต (โค้ดใน gas/ deploy ผ่าน GitHub Action + Secret CLASPRC_JSON — ค่าเดียวกับ kep-tang ได้)
-- GitHub Pages: index.html ไฟล์เดียว ไม่ใช้ bootstrap · ฟอนต์ IBM Plex Sans Thai
+- GitHub Pages: index.html + js/ 6 ไฟล์ (ดู "แผนที่ไฟล์") ไม่ใช้ bootstrap · ฟอนต์ IBM Plex Sans Thai
 - Script Properties: API_KEY, GEMINI_KEY (ตัวเดียวกับเก็บตังค์), PHOTO_FOLDER_ID (Drive รูปอาหาร)
 - API แบบเดิม: POST text/plain {fn, args, k} → {ok, result}
 
