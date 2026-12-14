@@ -282,7 +282,7 @@
   .cstats > div.over { background: rgba(255,110,90,.32); }
   .cstats small { display: block; font-size: 12px; opacity: .85; }
   .cstats b { font-size: 19px; margin-right: 2px; }
-  .cstick .qchips { margin: 10px -14px 0; padding: 0 14px; }
+  .cstick .qchips { margin: 10px -14px 0; padding: 0 14px 10px; }
   .msgs2 { padding: 14px 0 8px; display: flex; flex-direction: column; gap: 10px; }
   .mrow { display: flex; gap: 8px; align-items: flex-end; }
   .mrow .mav { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg,#7fd8b2,#2f9e78); display: grid; place-items: center; padding: 2px; flex: none; }
@@ -761,7 +761,7 @@
     .ecard.off .t1 { text-decoration: line-through; }
     .ecard .acts { padding-top: 4px; }
     .compose { position: fixed; left: 0; right: 0; z-index: 1100; background: #fff; border-top: 1px solid var(--line);
-      bottom: calc(62px + env(safe-area-inset-bottom)); padding: 8px 10px; }
+      bottom: calc(58px + max(6px, calc(env(safe-area-inset-bottom) - 16px))); padding: 8px 10px; }
     body.kb .compose { bottom: var(--kb, 0px); }
     .compose .in { max-width: 560px; margin: 0 auto; display: flex; align-items: flex-end; gap: 6px; }
     .compose textarea { flex: 1; min-width: 0; border: 1px solid var(--line2); border-radius: 20px; padding: 9px 14px; resize: none; height: 42px; max-height: 120px; outline: 0; line-height: 1.4; }
@@ -1417,10 +1417,7 @@ function garminSyncBar(td) {
     return `<div class="gmbar stale"><div class="gm-msg">⚠️ นาฬิกายังไม่ส่งข้อมูลใหม่ตั้งแต่ ${tStr}</div>
       <div class="gm-acts"><a class="gmbtn pri" href="gcm-ciq://">1. เปิด Garmin</a>${D && D.gh_sync ? '<button class="gmbtn" onclick="gmSyncNow()">2. ↻ ซิงก์เข้าแอป</button>' : ''}</div></div>`;
   }
-  const at = x && x.gm_dev_at ? String(x.gm_dev_at).slice(0, 5) : x && x.garmin_at ? String(x.garmin_at).slice(11, 16) : '';
-  const lbl = at ? 'Garmin อัปเดต ' + at : 'Garmin ยังไม่มีข้อมูลวันนี้';
-  return `<div class="gmbar ok"><span class="gmdot${at ? '' : ' idle'}"></span><span class="gm-t">${esc(lbl)}</span>
-    <a class="gm-smbtn" href="gcm-ciq://">เปิด Garmin</a>${D && D.gh_sync ? '<button class="gm-smbtn" onclick="gmSyncNow()">↻ ซิงก์</button>' : ''}</div>`;
+  return '';
 }
 // ===== Body Battery: กราฟทั้งวัน (แตะวงแบต) — เส้นแบต + แท่งความเครียดทุก 15 นาที แบบหน้า Body Battery ของ Garmin =====
 let bbOpen = false, bbDay = 0;   // bbDay 0 = วันนี้ · -1 = เมื่อวาน
@@ -1607,7 +1604,7 @@ function hungerCard(td) {
   const cut = caffCutOf(td), cutMin = hmToMin(cut) || 840;
   const caffLate = dayLogs(td).filter(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')));
   const caffTxt = caffLate.length ? caffLate.map(l => (l.time ? l.time + ' ' : '') + l.name).slice(0, 2).join(', ') : '';
-  const caffLine = `<div class="note2" style="padding:4px 0 0">☕ จุดตัดคาเฟอีน <b>${cut}</b>${caffTxt ? ' · <span style="color:var(--warn)">⚠️ มีหลังเวลาตัด</span>' : ''} · <a class="lnk" onclick="const e=document.getElementById('caffcard');if(e)e.scrollIntoView({block:'center'})">การ์ดงดคาเฟอีน ›</a></div>`;
+  const caffLine = caffTxt ? `<div class="note2" style="padding:4px 0 0">☕ จุดตัดคาเฟอีน <span style="font-weight:700">${cut}</span> · <span style="color:var(--warn)">⚠️ มีหลังเวลาตัด (${esc(caffTxt)})</span></div>` : '';
   if (rhrAlert(td)) {
     if (!slDebt && !slShort && !caffTxt) return '';
     return `<div class="alert warn">😴 ${slDebt ? 'อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน (หนี้ ' + ss.debtHr + ' ชม.) · ไม่ตัดแคลเพิ่ม เน้นโปรตีน' : slShort ? 'เมื่อคืนนอนแค่ ' + sleepTxt(sl) + ' · วันนี้มักหิวง่าย เน้นโปรตีนให้อิ่ม' : '☕ วันนี้มีคาเฟอีนหลัง ' + cut + ' (' + esc(caffTxt) + ') คืนนี้อาจหลับยากขึ้น'}${ss.recBed ? ' · คืนนี้แนะเข้านอน ' + ss.recBed : ''}${(slDebt || slShort) && caffTxt ? ' · มีคาเฟอีนหลัง ' + cut : ''}</div>`;
@@ -1746,10 +1743,11 @@ function setCyclingLevel(lv, td) {
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, { cyc_ovr: o.cyc_ovr }); });
   toast(`ปรับเป้าวันนี้เป็น "${CYCLING_LEVELS[lv].label} ${fmt(CYCLING_LEVELS[lv].kcal)} แคล"`);
 }
-function recoveryTraffic(rhr, stress) {
+function recoveryTraffic(rhr, stress, base) {
   const r = Number(rhr);
   if (!(r > 0)) return null;
-  let lv = r >= 70 ? 2 : r >= 67 ? 1 : 0;
+  const b = base != null && isFinite(Number(base)) && Number(base) > 0 ? Math.round(Number(base)) : 63;
+  let lv = r >= b + 7 ? 2 : r >= b + 4 ? 1 : 0;
   const st = stress != null && stress !== '' && isFinite(Number(stress)) ? Number(stress) : null;
   const bumped = st != null && st > 50;
   if (bumped && lv < 2) lv++;
@@ -1758,13 +1756,14 @@ function recoveryTraffic(rhr, stress) {
     { level: 'yellow', icon: '🟡', title: 'ฟื้นตัวปานกลาง', advice: 'ลดเซต 30–50%' },
     { level: 'red', icon: '🔴', title: 'ล้าสะสม', advice: 'วันนี้พัก เดินเบา' }
   ][lv];
-  return Object.assign({ rhr: Math.round(r), stress: st != null ? Math.round(st) : null, bumped }, meta);
+  return Object.assign({ rhr: Math.round(r), base: b, stress: st != null ? Math.round(st) : null, bumped }, meta);
 }
 function recoveryToday(td) {
   if (curProfile() !== 'p1') return null;
-  const x = dailyOf(td || todayIso());
+  td = td || todayIso();
+  const x = dailyOf(td);
   if (!x) return null;
-  return recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'));
+  return recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'), rhrMedian(td));
 }
 function p1WeekPlan(td, rec) {
   const dow = new Date(td + 'T12:00:00').getDay(); // 0=อา..6=ส
@@ -2097,20 +2096,26 @@ function cyclingBarHtml(td, tg) {
       return `<button class="cyc-pill ${cyc.key === k ? 'on' : ''}" onclick="setCyclingLevel('${k}','${td}')"><span>${c.label}</span><small>${fmt(c.kcal)}</small></button>`;
     }).join('')}</div></div>`;
 }
-function recoveryTrafficCard(td) {
-  const rec = recoveryToday(td);
-  if (!rec) return '';
-  const stTxt = rec.stress != null ? ` · Stress ${rec.stress}${rec.bumped ? ' (>50 ขยับระดับ)' : ''}` : '';
-  return `<div class="rec-card ${rec.level}"><div style="font-size:22px;line-height:1">${rec.icon}</div><div class="grow"><b>ไฟจราจรฟื้นตัว: ${esc(rec.title)} — ${esc(rec.advice)}</b><div style="font-size:12.5px;opacity:.85">RHR เช้านี้ ${rec.rhr} (ฐาน 63)${stTxt}</div></div></div>`;
-}
 function p1WeekCard(td) {
   if (curProfile() !== 'p1') return '';
   const rec = recoveryToday(td), plan = p1WeekPlan(td, rec);
   const dow = new Date(td + 'T12:00:00').getDay();
   const labels = [[1,'จ','เวท'],[2,'อ','เดิน'],[3,'พ','เวท'],[4,'พฤ','เดิน'],[5,'ศ','เวท'],[6,'ส','เดิน'],[0,'อา','เอว']];
-  return `<div class="wk-card"><div class="wk-hd"><b>📅 ตารางวันนี้: ${esc(plan.title)}</b>${rec ? `<span>${rec.icon}</span>` : ''}</div>
-    <div class="wk-sub">${esc(plan.sub)}</div>
+  const recPill = rec ? `<span class="foldpill ${rec.level === 'red' ? 'red' : rec.level === 'yellow' ? 'warn' : 'ok'}">${rec.icon} ${esc(rec.title)} · RHR ${rec.rhr} (ฐาน ${rec.base})</span>` : '';
+  return `<div class="wk-card" role="button" tabindex="0" style="cursor:pointer" onclick="tSeg='today';go('train')"><div class="wk-hd"><b>📅 ตารางวันนี้: ${esc(plan.title)}</b>${recPill}</div>
+    <div class="wk-sub">${esc(plan.sub)}${rec && rec.level !== 'green' ? ' · ' + esc(rec.advice) : ''}</div>
     <div class="wk-strip">${labels.map(([d, nm, sh]) => `<div class="wk-d ${d === dow ? 'on' : ''}${plan.isRest && d === dow ? ' rest' : ''}"><div>${nm}</div><div>${plan.isRest && d === dow ? 'พัก' : sh}</div></div>`).join('')}</div></div>`;
+}
+function caffFoldCard(td, open) {
+  const cut = caffCutOf(td), cutMin = hmToMin(cut) || 840;
+  const late = dayLogs(td).filter(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')));
+  if (open) {
+    return `<div class="foldsec"><div class="foldhd"><h3>☕ งดคาเฟอีน · จุดตัด ${esc(cut)}</h3><button class="foldbtn" onclick="foldToggle('caff')">ยุบ ▴</button></div>${caffCard()}</div>`;
+  }
+  const done = dayLogs(td).find(l => l.kind === 'caff' && !/หลุด/.test(String(l.note || '')));
+  const pill = late.length ? 'มีหลังตัด' : done ? 'คุมแล้ว ✓' : 'จุดตัด ' + cut;
+  const plv = late.length ? 'warn' : done ? 'ok' : '';
+  return `<div class="foldsec"><button class="foldbar${plv === 'warn' ? ' is-warn' : ''}" onclick="foldToggle('caff')"><div class="ico">☕</div><div class="fmeta"><div class="ft1">งดคาเฟอีน</div><div class="ft2">จุดตัด ${esc(cut)}${late.length ? ' · มีหลังเวลาตัด' : ''}</div></div><span class="foldpill ${plv}">${esc(pill)}</span><span class="foldchev">▾</span></button></div>`;
 }
 function profChipHtml() {
   const p = ((D && D.profiles) || []).find(x => x.id === curProfile()) || { id: curProfile(), name: curProfile(), sex: S().sex };
@@ -2123,7 +2128,7 @@ function todayHtml() {
   const ex = dayLogs(td).filter(l => l.kind === 'exercise');
   const fold = foldGet();
   const isP2 = curProfile() === 'p2';
-  return `<div class="hd tall"><div class="hd-in">
+  return `<div class="hd${isP2 ? ' tall' : ''}"><div class="hd-in">
       <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
         <div style="display:flex;align-items:center;gap:6px">${profChipHtml()}<button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div></div>
       <div class="ringbox"><div class="ring">${ringSvg(t.kcal, budget, over)}<div class="c"><b>${fmt(Math.abs(left))}</b><small>${over ? 'เกินเป้า' : 'เหลือกินได้'}<br>แคล</small></div></div>
@@ -2131,15 +2136,7 @@ function todayHtml() {
           <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
     </div></div>
     <div class="wrap">
-      ${medBarHtml(td)}
-      ${isP2 ? weightBounce(tg, td, true) : ''}
-      ${isP2 ? p2RepeatMealsCard(td) : ''}
-      ${!isP2 ? cyclingBarHtml(td, tg) : ''}
-      ${!isP2 ? recoveryTrafficCard(td) : ''}
-      ${!isP2 ? p1WeekCard(td) : ''}
-      ${bpCardHtml(td)}
-      ${pcosCardHtml(td)}
-      ${quoteTodayCard(tg)}
+      ${isP2 ? `${medBarHtml(td)}${weightBounce(tg, td, true)}${p2RepeatMealsCard(td)}${bpCardHtml(td)}${pcosCardHtml(td)}${quoteTodayCard(tg)}` : ''}
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
       ${alertsHtml(tg)}
@@ -2148,18 +2145,19 @@ function todayHtml() {
       ${bedtimeCard(td)}
       <div class="sec" style="align-items:center"><h3>🥗 แมโครวันนี้</h3><span class="secr"><button class="mactgl" onclick="macToggle()">${macMode() === 'left' ? 'เหลือ ⇄' : 'กินแล้ว ⇄'}</button><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></span></div>
       ${macroBars(t, tg)}
+      ${!isP2 ? cyclingBarHtml(td, tg) : ''}
+      ${!isP2 ? p1WeekCard(td) : ''}
       <div class="sec"><h3>💧 น้ำดื่ม</h3><span class="sm">เป้า ${fmt(num(s.water_goal) || 2500)} มล.</span></div>
       ${waterCard(td, t)}
       <div class="sec"><h3>⏱️ IF อดอาหาร</h3><a class="lnk" onclick="go('ifh')">ประวัติ ›</a></div>
       ${ifCard()}
-      <div class="sec"><h3>☕ งดคาเฟอีน</h3><span class="sm">จุดตัด ${caffCutOf(td)}</span></div>
-      ${caffCard()}
       ${planFoldCard(tg, t, td, budget, !!fold.plan)}
       ${bodyFoldCard(td, !!fold.body)}
       ${stepsFoldCard(td, !!fold.steps)}
-      <div class="sec"><h3>🚴 ออกกำลัง · ฝึกวันนี้</h3><a class="lnk" onclick="openForm('exercise')">＋ อื่น ๆ</a></div>
+      ${isP2 ? `<div class="sec"><h3>☕ งดคาเฟอีน</h3><span class="sm">จุดตัด ${caffCutOf(td)}</span></div>${caffCard()}` : caffFoldCard(td, !!fold.caff)}
+      ${isP2 ? `<div class="sec"><h3>🚴 ออกกำลัง · ฝึกวันนี้</h3><a class="lnk" onclick="openForm('exercise')">＋ อื่น ๆ</a></div>
       <div class="exq">${[['เบา', '🚲'], ['กลาง', '🚴'], ['หนัก', '🔥']].map(([n, ic]) => `<button onclick="openForm('exercise');F.name='ปั่นจักรยาน (${n})';render()"><span>${ic}</span>ปั่น${n}</button>`).join('')}</div>
-      <div class="card excard" style="margin-top:8px">${trainStripToday(td)}${ex.map(l => logRow(l, true)).join('')}</div>
+      <div class="card excard" style="margin-top:8px">${trainStripToday(td)}${ex.map(l => logRow(l, true)).join('')}</div>` : ''}
       ${sumStripCard(td)}
       ${bodyNavStripCard(td)}
     </div>`;
@@ -2321,7 +2319,7 @@ function stepCard(td) {
 }
 
 // ---------- การ์ดโค้ช ----------
-const COACH_SVG = `<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#E8FAF1"/><path d="M20 5c2.5 0 4 1.7 3.8 3.6C21.8 8.9 19.7 7.6 20 5Z" fill="#2E9B63"/><circle cx="20" cy="21" r="12" fill="#FFFDF9" stroke="#2F9E78" stroke-width="2"/><circle cx="15.5" cy="19.5" r="1.7" fill="#1E4D45"/><circle cx="24.5" cy="19.5" r="1.7" fill="#1E4D45"/><circle cx="13" cy="22.5" r="1.8" fill="#F9B4A8" opacity=".75"/><circle cx="27" cy="22.5" r="1.8" fill="#F9B4A8" opacity=".75"/><path d="M16 24.2c1.2 1.8 6.8 1.8 8 0" stroke="#1E4D45" stroke-width="2" stroke-linecap="round"/></svg>`;
+const COACH_SVG = `<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#1E4D45"/><path d="M11 33c1.5-5 5-7.5 9-7.5s7.5 2.5 9 7.5" fill="#7CF0B6"/><circle cx="20" cy="19.5" r="8" fill="#FFFFFF"/><path d="M11.5 17.5c.8-4.8 4.4-7.5 8.8-7.5 4.2 0 7.5 2.4 8.2 6.5H11.5Z" fill="#7CF0B6"/><path d="M18 16.5h13.5c.8 0 1.2.9.6 1.5-.8.8-2.2 1-4.1 1H18v-2.5Z" fill="#7CF0B6"/><circle cx="22.8" cy="20.2" r="1.3" fill="#1E4D45"/><path d="M18.5 23.2c1.4 1.3 3.8 1.3 5.2 0" stroke="#1E4D45" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const COACH_SVG_SM = `<span class="coach-ico">${COACH_SVG}</span>`;
 function p2RepeatMealsCard(td) {
   const seen = {}, rec = [];
@@ -4029,6 +4027,7 @@ function sumHtml() {
       ${stallCard(tg)}
       ${stepCharts(td)}
       ${gmCharts(td)}
+      ${quoteTodayCard(tg)}
       <div class="ccard c-t"><div class="ch"><div class="mi">📅</div><b>รายสัปดาห์</b><span>เฉลี่ยต่อวันที่จด</span></div>
         <table class="tbl"><tr><th>สัปดาห์</th><th>แคล</th><th>โปรตีน</th><th>น้ำหนัก</th></tr>
         ${wk.map((w, i) => { const nw = wk[i + 1]; const dlt = w.w && nw && nw.w ? r1(w.w - nw.w) : null;
