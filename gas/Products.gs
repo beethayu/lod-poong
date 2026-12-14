@@ -55,15 +55,25 @@ function offByBarcode_(code) {
     return j && j.status === 1 && j.product ? offPick_(j.product, code) : null;
   } catch (e) { return null; }
 }
+// กรองสินค้า Open Food Facts: ต้องขายในไทย และไม่ใช่ชื่อภาษาญี่ปุ่น/เกาหลี/จีนล้วน (กันจับคู่อาหารทั่วไปผิด)
+function isThaiOffProduct_(h) {
+  if (!h) return false;
+  const countries = [h.countries, Array.isArray(h.countries_tags) ? h.countries_tags.join(',') : h.countries_tags].filter(Boolean).join(',');
+  if (!/thailand/i.test(countries)) return false;
+  const nm = String(h.product_name_th || h.product_name || '').trim();
+  if (!nm) return false;
+  if (/[\u3040-\u30FF\uAC00-\uD7AF\u4E00-\u9FFF]/.test(nm) && !/[\u0E00-\u0E7F]/.test(nm)) return false;
+  return true;
+}
 // ค้นด้วยชื่อ (ไม่เสถียร: จำกัด 10 ครั้ง/นาที) เอาเฉพาะสินค้าที่ขายในไทยและมีค่าแคล · ใช้เป็นค่า "ใกล้เคียง" ไม่จำเป็นของประจำ
 function offByName_(q) {
   q = String(q || '').trim().slice(0, 80);
   if (!q) return null;
   try {
-    const res = UrlFetchApp.fetch('https://search.openfoodfacts.org/search?q=' + encodeURIComponent(q) + '&page_size=20&langs=th,en',
+    const res = UrlFetchApp.fetch('https://search.openfoodfacts.org/search?q=' + encodeURIComponent(q) + '&countries_tags=en:thailand&page_size=20&langs=th,en',
       { muteHttpExceptions: true, headers: { 'User-Agent': OFF_UA_ } });
     if (res.getResponseCode() !== 200) return null;
-    const hits = (JSON.parse(res.getContentText()).hits || []).filter(h => String(h.countries || '').match(/thailand/i) && h.nutriments && h.nutriments['energy-kcal_100g'] != null);
+    const hits = (JSON.parse(res.getContentText()).hits || []).filter(h => isThaiOffProduct_(h) && h.nutriments && h.nutriments['energy-kcal_100g'] != null);
     for (const h of hits) { const p = offPick_(h, h.code); if (p) return p; }
     return null;
   } catch (e) { return null; }
@@ -111,7 +121,7 @@ function prefetchOff_(entries) {
     if (String(e.product || '').trim() || (e.label && num_(e.label.kcal) > 0)) return;
     const bc = String(e.barcode || '').replace(/\D/g, '');
     if (bc) { if (!products_().byBar[bc]) e._off = { by: 'barcode', p: offByBarcode_(bc) }; return; }
-    if (e.packaged) e._off = { by: 'name', p: offByName_([e.brand, e.name].filter(Boolean).join(' ')) };
+    if (e.packaged && String(e.brand || '').trim()) e._off = { by: 'name', p: offByName_([e.brand, e.name].filter(Boolean).join(' ')) };
   });
 }
 
@@ -139,9 +149,9 @@ function packagedSource_(e) {
     const off = e._off && e._off.by === 'barcode' ? e._off.p : null;
     if (off && applyProduct_(e, off)) { off.source = 'Open Food Facts ' + bc; return { src: `Open Food Facts ${bc} ${off.name}${servTxt(off)}`, save: off }; }
   }
-  // 4) ของบรรจุห่อที่ไม่มีฉลาก/บาร์โค้ด → ค้นชื่อใน Open Food Facts (ใกล้เคียง ไม่จำ)
+  // 4) ของบรรจุห่อที่ไม่มีฉลาก/บาร์โค้ด → ค้นชื่อใน Open Food Facts เฉพาะเมื่อมียี่ห้อชัดเจน (ไม่จับคู่อาหารทั่วไป)
   const offn = e._off && e._off.by === 'name' ? e._off.p : null;
-  if (e.packaged && offn) {
+  if (e.packaged && String(e.brand || '').trim() && offn) {
     const ai = num_(e.kcal), keep = { kcal: e.kcal, protein: e.protein, fat: e.fat, carb: e.carb };
     if (applyProduct_(e, offn)) {
       // ค้นชื่ออาจได้คนละสินค้า: ต่างจากที่ AI ประมาณเกิน 3 เท่า = ไม่ใช้

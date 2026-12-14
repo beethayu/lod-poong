@@ -443,9 +443,32 @@ function mealOf_(hhmm) {
   return 'snack';
 }
 
+function normFoodName_(s) {
+  return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+function parseAtMs_(s) {
+  const t = String(s || '').trim();
+  if (!t) return NaN;
+  return new Date(t.replace(' ', 'T') + (/[Z+]/.test(t) ? '' : '+07:00')).getTime();
+}
+function isDupFood_(list, item, nowMs) {
+  if (!item || item.kind !== 'food') return false;
+  const nm = normFoodName_(item.name);
+  if (!nm) return false;
+  nowMs = nowMs || Date.now();
+  return (list || []).some(l => l && l.kind === 'food' && String(l.log_id) !== String(item.log_id || '') &&
+    normFoodName_(l.name) === nm && l.date === item.date &&
+    Math.abs(nowMs - parseAtMs_(l.created_at)) < 2 * 60000);
+}
+
 function saveLog(o) {
   return withLock_(() => {
     const clean = cleanLog_(o || {});
+    const existing = rows_(SH_.LOG);
+    const isEdit = existing.some(l => String(l.log_id) === String(clean.log_id));
+    if (!isEdit && isDupFood_(existing, clean)) {
+      return { ok: true, dup: true, log_id: clean.log_id, name: clean.name };
+    }
     upsert_(SH_.LOG, clean);
     return { ok: true, saved: clean };
   });

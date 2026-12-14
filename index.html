@@ -1038,6 +1038,11 @@ function pumpSync() {
   api(fn, args).then(d => {
     syncing = false; pumpSync.tries = 0; done();
     if (curProfile() !== p0) { pumpSync(); return; }
+    if (d && d.dup && fn === 'saveLog') {
+      if (D && D.log) { D.log = D.log.filter(l => l.log_id !== d.log_id); lsSet(dataKey(), JSON.stringify(D)); if (tab !== 'add' && tab !== 'set') render(); }
+      toast('ไม่บันทึกซ้ำ: ' + (d.name || 'เมนูนี้') + ' (เพิ่งจดไปภายใน 2 นาที)');
+      pumpSync(); return;
+    }
     // ใช้ข้อมูลจากชีตเมื่อไม่มีอะไรค้างส่ง (กันจอกระพริบย้อนกลับ)
     if (!syncQ.length && d && d.log && !pending) { const sc = document.getElementById('app').scrollTop; D = Object.assign(d, { tip: d.tip || (D && D.tip) }); lsSet(dataKey(), JSON.stringify(D)); if (tab !== 'add' && tab !== 'set') { render(); document.getElementById('app').scrollTop = sc; } }
     pumpSync();

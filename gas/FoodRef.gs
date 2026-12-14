@@ -82,8 +82,27 @@ function refPromptLines_(list) {
   // ย่อเหลือแคล/100ก. (สารอาหารระบบคิดเองใน applyRef_) → prompt สั้นลง ตอบเร็วขึ้น
   return list.map(r => `${r.code} | ${r.th} | ${Math.round(num_(r.kcal))} แคล/100ก.`);
 }
+const DEFAULT_UNITS_ = [
+  { unit: '1 ลูก (ขนมจีบ/หอยจ๊อ)', grams: 25, applies: 'ขนมจีบ 4 ลูก ≈ 100 ก. · หอยจ๊อ 4 ลูก ≈ 100–120 ก.' },
+  { unit: '1 ลูก (ลูกชิ้น)', grams: 15, applies: 'ลูกชิ้นหมู/เนื้อ/ปลา ทั่วไป' },
+  { unit: '1 ถ้วยเล็ก (กับข้าว/ผัด)', grams: 130, applies: 'กับข้าว/ผัด/ต้ม 1 ถ้วยเล็ก (ข้าว 1 ถ้วยเล็ก ≈ 100 ก.)' }
+];
 function unitPromptLines_() {
-  return foodUnits_().map(u => `${u.unit} ≈ ${num_(u.grams)} ก.` + (u.applies ? ` (${u.applies})` : ''));
+  const rows = foodUnits_().map(u => {
+    const nm = String(u.unit || '');
+    let g = num_(u.grams);
+    if (/ขนมจีบ|หอยจ๊อ/.test(nm) && g < 25) g = 25;
+    else if (/ลูกชิ้น/.test(nm) && g < 12) g = 15;
+    else if (/ถ้วยเล็ก/.test(nm) && !/ข้าว/.test(nm) && g < 120) g = 130;
+    return { unit: nm, grams: g, applies: u.applies };
+  });
+  const text = rows.map(u => u.unit + ' ' + (u.applies || '')).join(' ');
+  DEFAULT_UNITS_.forEach(d => {
+    const m = d.unit.match(/\(([^)]+)\)/);
+    const re = m ? new RegExp(m[1].split('/')[0]) : new RegExp(d.unit);
+    if (!re.test(text)) rows.push(d);
+  });
+  return rows.map(u => `${u.unit} ≈ ${u.grams} ก.` + (u.applies ? ` (${u.applies})` : ''));
 }
 
 // คิดสารอาหารจากตาราง: e.ref + e.grams → เขียนทับ kcal/protein/carb/fat · คืนข้อความบอกที่มา
