@@ -112,6 +112,7 @@ function sumHtml() {
           <div class="gbar"><i style="width:${pct * 100}%"></i><em style="left:${pct * 100}%"></em></div>
           <div class="gl"><span>เหลือ ${lw ? Math.max(0, r1(lw.weight - g)) : '-'} กก.</span><span>${tg.days ? 'ถึงเป้าราว ' + thDate(addDays(td, tg.days)) : ''}</span></div>
           ${tg.days ? `<p class="note" style="margin:6px 0 0">วันถึงเป้าเป็นค่าประมาณแบบเส้นตรง ช่วงหลังอาจลดช้าลงเพราะร่างกายปรับการเผาผลาญตามน้ำหนักที่ลด (Hall 2011)</p>` : ''}</div></div></div>
+      <button class="btn full" style="margin-top:12px" onclick="openGuide()">📘 คู่มือ 50 สัปดาห์ ›</button>
       ${quoteTodayCard(tg)}
       <div class="ccard c-w"><div class="ch"><div class="mi">⚖️</div><b>น้ำหนัก</b><span>เส้น = เฉลี่ย 7 วัน</span></div>
         <div class="chart">${lineChart('cw', dwr, 'w', 'var(--c-w)', '#9cc0ea', g)}<div class="ctip" id="cw_tip">แตะกราฟเพื่อดูค่า</div></div></div>
@@ -501,6 +502,7 @@ function bOk() {
 function saveSet() {
   document.querySelectorAll('#app input').forEach(el => el.blur());
   const o = Object.assign({}, SS);
+  delete o.guide_chk;   // สำเนาในหน้าตั้งค่าอาจเก่า ห้ามทับค่าติ๊กคู่มือ
   ['goal_weight', 'height', 'age', 'water_goal', 'step_goal', 'move_goal', 'kcal', 'protein', 'carb', 'fat'].forEach(k => o[k] = o[k] === '' ? '' : num(o[k]));
   o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.cal_cycling = isTrue(o.cal_cycling); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff'); o.push_meals = pushFlag(o, 'push_meals'); o.push_water = pushFlag(o, 'push_water'); o.push_move = pushFlag(o, 'push_move');
   if (isBpMode()) {

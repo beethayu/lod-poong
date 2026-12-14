@@ -37,7 +37,8 @@ const makeData = () => ({
 });
 
 // เปิดแอปพร้อมข้อมูลจำลอง คืนรายการปัญหาที่เจอ (ว่าง = ผ่าน)
-async function openApp(page, { noFonts = false } = {}) {
+// saves = อาร์เรย์เก็บค่าที่ส่ง saveSettings (ใส่เฉพาะเทสต์ที่อนุญาตให้บันทึก)
+async function openApp(page, { noFonts = false, saves = null } = {}) {
   const problems = [];
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') problems.push('console.error: ' + m.text()); });
@@ -52,7 +53,8 @@ async function openApp(page, { noFonts = false } = {}) {
       return route.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || 'application/octet-stream' });
     }
     if (url.hostname === 'script.google.com') {
-      const { fn } = JSON.parse(route.request().postData() || '{}');
+      const { fn, args } = JSON.parse(route.request().postData() || '{}');
+      if (fn === 'saveSettings' && saves) { saves.push(args[0]); return route.fulfill({ json: { ok: true, result: { ok: true } }, headers: { 'access-control-allow-origin': '*' } }); }
       // อนุญาตเฉพาะคำขออ่าน · คำขอบันทึก/อื่น ๆ = ไม่ผ่าน
       const reads = { getAll: data, pushInfo: { on: false }, tgInfo: { on: false } };
       if (!(fn in reads)) problems.push('unexpected API call: ' + fn);
@@ -146,6 +148,37 @@ test.describe('หน้าจอ iPhone 390x844', () => {
     }));
     expect(r.marginTop).toBeGreaterThanOrEqual(0);
     expect(r.gap).toBeGreaterThanOrEqual(-0.5);
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('คู่มือ 50 สัปดาห์', () => {
+  test('หน้าแรกไม่โหลด guides.js · เปิดคู่มือได้ครบ 4 หมวด · ติ๊กแล้วบันทึก guide_chk', async ({ page }) => {
+    const loadedFiles = [], saves = [];
+    page.on('request', r => loadedFiles.push(new URL(r.url()).pathname));
+    const problems = await openApp(page, { saves });
+    expect(loadedFiles.filter(p => /guides\.js/.test(p))).toEqual([]);
+    await tab(page, 'sum');
+    await page.getByRole('button', { name: /คู่มือ 50 สัปดาห์/ }).click();
+    await expect(page.locator('#app .g-tab')).toHaveCount(4);
+    await expect(page.locator('.bnav button.on')).toHaveAttribute('data-t', 'sum');
+    expect(loadedFiles).toEqual(expect.arrayContaining(['/js/guides.js', '/guides.json']));
+    await expect(page.getByRole('link', { name: /Google Doc/ })).toHaveAttribute('href', /docs\.google\.com\/document\//);   // ลิงก์แผนเต็มค่าเริ่มต้น
+    for (const id of ['eat', 'clock', 'lift', 'run']) {
+      await page.locator(`.g-tab[data-sec="${id}"]`).click();
+      expect(await page.locator('#app .g-chk').count(), id).toBeGreaterThan(0);
+      await checkScreen(page, 'guide ' + id);
+      expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; }), 'ล้นจอด้านข้าง ' + id).toBeLessThanOrEqual(0);
+    }
+    await expect(page.locator('#app')).toContainText('เฉลี่ย 14 วัน 99 กก.');   // ด่านวิ่ง: ยังไม่ผ่านเกณฑ์ 95
+    await expect(page.locator('#app')).toContainText('อีก 4 กก.');
+    const item = page.locator('.g-chk[data-id="run_5k"]');
+    await item.click();
+    await expect(item).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => saves).toEqual([{ guide_chk: { run_5k: true } }]);
+    await expect(page.locator('.g-tab[data-sec="run"] text')).toHaveText('13%');   // 1 จาก 8 ข้อ
+    await page.evaluate(() => { D.settings.guide_doc_url = 'https://docs.google.com/document/d/test'; render(); });
+    await expect(page.getByRole('link', { name: /Google Doc/ })).toBeVisible();
     expect(problems).toEqual([]);
   });
 });

@@ -603,9 +603,19 @@ function calcTarget(s, lw) {
 }
 
 // ===== หน้าจอ =====
-const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'sum', bprep: 'today' };
+const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'sum', guide: 'sum', bprep: 'today' };
 const parentOf = t => t === 'quotes' ? (curProfile() === 'p2' ? 'today' : 'sum') : (PARENT[t] || t);
 function go(t) { tab = t; openRow = ''; lsSet(UI_STORE, JSON.stringify({ tab: parentOf(t), at: Date.now() })); render(); document.getElementById('app').scrollTop = 0; if (t === 'coach') scrollChat(); }
+// คู่มือ 50 สัปดาห์: โหลด js/guides.js ครั้งแรกตอนเปิดหน้า (ไม่ถ่วงหน้าแรก)
+function openGuide() {
+  if (!document.getElementById('guidejs')) {
+    const s = document.createElement('script'); s.id = 'guidejs'; s.src = 'js/guides.js?v=' + encodeURIComponent(APP_BUILD);
+    s.onerror = () => { s.remove(); toast('โหลดคู่มือไม่สำเร็จ ลองใหม่'); if (tab === 'guide') go('sum'); };
+    document.body.appendChild(s);
+  }
+  go('guide');
+}
+const guideWait = () => '<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go(\'sum\')">‹</button><div class="hd-title">📘 คู่มือ 50 สัปดาห์</div></div></div></div><div class="wrap"><div class="empty">กำลังโหลด…</div></div>';
 function render() {
   const app = document.getElementById('app');
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.t === parentOf(tab)));
@@ -622,7 +632,7 @@ function render() {
   }
   if (D.needsSetup) { app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="wrap"><div class="empty">ตั้งค่าครั้งแรกก่อนใช้</div><button class="btn pri full" onclick="showSetup()">เริ่มตั้งค่า</button></div>'; return; }
   const net = netErr ? `<div class="netbar"><span>⚠️ ${esc(netErr)} (ข้อมูลล่าสุดที่จำไว้)</span><button class="lnk" onclick="load(true)">ลองใหม่</button></div>` : '';
-  const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml, bprep: bprepHtml }[tab] || todayHtml;
+  const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml, bprep: bprepHtml, guide: typeof guideHtml === 'function' ? guideHtml : guideWait }[tab] || todayHtml;
   try { app.innerHTML = net + f(); }
   catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
   if (tab === 'today' || tab === 'coach') maybeTip();
