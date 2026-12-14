@@ -17,6 +17,12 @@
 โครงเดียวกับแอปเก็บตังค์ (beethayu/kep-tang อ่าน PROJECT.md ที่นั่นประกอบ — ทั้งโครงสร้าง, API, Deploy, กฎ iOS 26, สิ่งที่ผู้ใช้ชอบ)
 
 
+== ทดสอบก่อน push ==
+- ครั้งแรกในเครื่อง: `npm.cmd i --no-save --no-package-lock @playwright/test@1.66.0` แล้ว `npx.cmd playwright install chromium`
+- ทุกครั้ง: `npx.cmd playwright test tests/smoke.spec.js` (ข้อมูลจำลอง ไม่แตะชีตจริง · ต้องต่อเน็ตเพื่อโหลดฟอนต์ · ลบ test-results/ ก่อน commit)
+- ครอบคลุม: 5 แท็บ + ตั้งค่าไม่มี error, .compose ติด .bnav, .qcard, ขนาดปุ่มหลัก, calcTarget / trainZone2 / bikeHrMet / stallCheck · แก้สูตรแล้วต้องแก้เลขในเทสต์ด้วย
+
+
 == แผนที่ไฟล์ (แก้เรื่องไหนเปิดไฟล์นั้น · grep -n ก่อนอ่าน) ==
 - index.html: โครง HTML, APP_BUILD (ห้ามย้าย: static.yml แทนค่า + checkUpdate อ่าน), ลำดับ <script>, init()
 - js/core.js: API/คิว sync, โปรไฟล์/PIN, state, ตัวช่วยวันที่-เลข, ตัวคำนวณกลาง, เฟสฝึก/calcTarget, Router, sheet/toast, load, อัปเดตเวอร์ชัน, openLink

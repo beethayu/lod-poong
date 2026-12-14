@@ -1,0 +1,203 @@
+// Smoke test ก่อน push · วิธีรัน: PROJECT.md หัวข้อ "ทดสอบก่อน push"
+// ไม่ต้องมีเซิร์ฟเวอร์ และไม่แตะชีตจริง: ไฟล์เสิร์ฟจากโฟลเดอร์ repo, API จำลอง
+// ออกเน็ตจริงเฉพาะ Google Fonts (ความสูง .bnav ขึ้นกับฟอนต์) คำขออื่นถูกดักทั้งหมด
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const ORIGIN = 'https://lodpoong.test';
+const TODAY = '2026-12-15';
+const MIN_TAP = 40;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+
+test.use({
+  viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
+  timezoneId: 'Asia/Bangkok', locale: 'th-TH', serviceWorkers: 'block'
+});
+
+const dayBack = n => new Date(Date.parse(TODAY + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+const SETTINGS = { height: 177, sex: 'male', birth: '1986-01-01', activity: 1.2, rate: 2, macro_auto: true, macro_split: 'bal', goal_weight: 90 };
+
+// น้ำหนัก: 3 ครั้งช่วงต้น (20–18 วันก่อน) + 3 ครั้งล่าสุด · อาหาร: 2 มื้อ x 1,000 แคล ย้อนหลัง 12 วัน
+function makeLog(lateWeight = 99, foodDays = 12) {
+  const log = [];
+  const weigh = (ago, w) => log.push({ log_id: 'W' + ago, date: dayBack(ago), time: '07:00', kind: 'weight', weight: w, fat_pct: 30 });
+  [20, 19, 18].forEach(a => weigh(a, 100));
+  [2, 1, 0].forEach(a => weigh(a, lateWeight));
+  for (let i = 1; i <= foodDays; i++) {
+    [['breakfast', '08:00'], ['dinner', '18:00']].forEach(([meal, time]) => log.push({ log_id: meal + i, date: dayBack(i), time, kind: 'food', meal, name: 'ข้าว', kcal: 1000, protein: 60, carb: 100, fat: 30 }));
+  }
+  return log;
+}
+const makeData = () => ({
+  today: TODAY, settings: { ...SETTINGS }, log: makeLog(),
+  daily: [{ date: dayBack(1), steps: 8000, sleep_min: 420 }],
+  chat: [{ role: 'user', at: TODAY + ' 09:00', text: 'สวัสดี' }, { role: 'model', at: TODAY + ' 09:00', text: 'สวัสดีครับ' }]
+});
+
+// เปิดแอปพร้อมข้อมูลจำลอง คืนรายการปัญหาที่เจอ (ว่าง = ผ่าน)
+async function openApp(page) {
+  const problems = [];
+  page.on('pageerror', e => problems.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') problems.push('console.error: ' + m.text()); });
+  page.on('dialog', d => { problems.push('dialog: ' + d.message()); d.dismiss(); });
+  const data = makeData();
+
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin === ORIGIN) {
+      const file = path.join(ROOT, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
+      if (!fs.existsSync(file)) { problems.push('missing file: ' + url.pathname); return route.fulfill({ status: 404, body: '' }); }
+      return route.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || 'application/octet-stream' });
+    }
+    if (url.hostname === 'script.google.com') {
+      const { fn } = JSON.parse(route.request().postData() || '{}');
+      // อนุญาตเฉพาะคำขออ่าน · คำขอบันทึก/อื่น ๆ = ไม่ผ่าน
+      const reads = { getAll: data, pushInfo: { on: false }, tgInfo: { on: false } };
+      if (!(fn in reads)) problems.push('unexpected API call: ' + fn);
+      return route.fulfill({ json: { ok: true, result: reads[fn] || {} }, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+      const res = await route.fetch().catch(() => null);
+      if (res) return route.fulfill({ response: res });
+    }
+    return route.fulfill({ body: '', contentType: 'text/css' });
+  });
+  await page.clock.setFixedTime(new Date(TODAY + 'T12:00:00+07:00'));
+  await page.addInitScript(d => {
+    localStorage.setItem('lp_key', 'test-key-000000');
+    localStorage.setItem('lp_profile', 'p1');
+    localStorage.setItem('lp_data', JSON.stringify(d));
+  }, data);
+
+  const loaded = page.waitForResponse(r => r.url().includes('script.google.com'));
+  await page.goto(ORIGIN + '/');
+  await loaded;
+  await page.waitForFunction(() => apiLive === 0 && QUOTES && D);
+  return problems;
+}
+
+const tab = (page, t) => page.locator(`.bnav button[data-t="${t}"]`).click();
+
+// ปุ่มหลักที่มองเห็นต้องแตะได้ไม่ต่ำกว่า MIN_TAP
+const smallButtons = page => page.$$eval('.bnav button, .compose .cbtn, .btn:not(.sm), .qcard-ft .qibtn', (els, min) => els
+  .map(el => ({ el, r: el.getBoundingClientRect() }))
+  .filter(({ r }) => r.width > 0 && r.height > 0)
+  .filter(({ r }) => r.width < min - 0.5 || r.height < min - 0.5)
+  .map(({ el, r }) => `${el.className || el.tagName} "${el.textContent.trim().slice(0, 20)}" ${Math.round(r.width)}x${Math.round(r.height)}`), MIN_TAP);
+
+async function checkScreen(page, name) {
+  await expect(page.locator('#app .hd').first(), name).toBeVisible();
+  await expect(page.locator('#app'), name).not.toContainText('แสดงหน้านี้ไม่สำเร็จ');   // render() กลืน error ไว้เป็นข้อความนี้
+  expect(await smallButtons(page), 'ปุ่มเล็กเกินในหน้า ' + name).toEqual([]);
+}
+
+test.describe('หน้าจอ iPhone 390x844', () => {
+  test('โหลดและสลับครบ 5 แท็บ + ตั้งค่า โดยไม่มี error', async ({ page }) => {
+    const problems = await openApp(page);
+    await checkScreen(page, 'today (ตอนโหลด)');
+    for (const t of ['diary', 'coach', 'train', 'sum', 'today']) {
+      await tab(page, t);
+      await expect(page.locator('.bnav button.on')).toHaveAttribute('data-t', t);
+      await checkScreen(page, t);
+    }
+    await page.locator(`#app [onclick="go('set')"]`).first().click();
+    expect(await page.evaluate(() => tab)).toBe('set');
+    await checkScreen(page, 'set');
+    expect(problems).toEqual([]);
+  });
+
+  test('แท็บโค้ช: ช่องพิมพ์ .compose ติดแถบ .bnav', async ({ page }) => {
+    const problems = await openApp(page);
+    await tab(page, 'coach');
+    await expect(page.locator('#compose')).toBeVisible();
+    await expect.poll(() => page.evaluate(async () => (await document.fonts.load('12px "IBM Plex Sans Thai"', 'โค้ช')).length),
+      { message: 'โหลดฟอนต์ IBM Plex Sans Thai ไม่ได้ (เทสต์นี้ต้องต่อเน็ต)' }).toBeGreaterThan(0);
+    const compose = await page.locator('#compose').boundingBox();
+    const nav = await page.locator('#bnav').boundingBox();
+    const gap = nav.y - (compose.y + compose.height);   // บวก = ช่องโหว่ · ลบ = ทับกัน
+    expect(gap, 'ช่องว่าง compose→bnav (px)').toBeLessThanOrEqual(1);
+    expect(gap, 'compose ทับ bnav (px)').toBeGreaterThanOrEqual(-2);
+    expect(problems).toEqual([]);
+  });
+
+  test('หน้าสรุป: .qcard ไม่มี margin-top ติดลบ และไม่ทับการ์ดข้างบน', async ({ page }) => {
+    const problems = await openApp(page);
+    await tab(page, 'sum');
+    const card = page.locator('#app .qcard');
+    await expect(card).toBeVisible();
+    await expect(card.locator('.qth')).not.toHaveText('คำคมวันนี้');   // โหลด quotes.json แล้วจริง
+    const r = await card.evaluate(el => ({
+      marginTop: parseFloat(getComputedStyle(el).marginTop),
+      gap: el.getBoundingClientRect().top - el.previousElementSibling.getBoundingClientRect().bottom
+    }));
+    expect(r.marginTop).toBeGreaterThanOrEqual(0);
+    expect(r.gap).toBeGreaterThanOrEqual(-0.5);
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe('สูตรคำนวณ', () => {
+  let problems = [];
+  test.beforeEach(async ({ page }) => { problems = await openApp(page); });
+  test.afterEach(() => expect(problems).toEqual([]));
+
+  // ตั้ง D ใหม่แล้วเรียก calcTarget ด้วยน้ำหนัก 100 กก. ไขมัน 30% (มวลไร้ไขมัน 70 · BMR 1,882)
+  const target = (page, settings = {}, steps = 8000, profile = 'p1') => page.evaluate(([s, daily, p]) => {
+    localStorage.setItem('lp_profile', p);
+    D.settings = s; D.daily = daily;
+    return calcTarget(D.settings, { weight: 100, fat_pct: 30 });
+  }, [{ ...SETTINGS, ...settings }, [{ date: dayBack(1), steps }], profile]);
+
+  test('calcTarget: ปิด Calorie Cycling + tdee_adj', async ({ page }) => {
+    expect(await target(page)).toMatchObject({ bmr: 1882, tdee: 2258, kcal: 1750, protein: 140, fat: 58, carb: 167, floor: 1690, low: false, deficit: 508, days: 151, cycling: null });
+    expect(await target(page, { tdee_adj: -200 })).toMatchObject({ tdee: 2058, kcal: 1550, protein: 140, fat: 52, carb: 131, floor: 1540 });
+    expect(await target(page, { tdee_adj: 150 })).toMatchObject({ tdee: 2408, kcal: 1900 });
+    expect(await target(page, { rate: 4 })).toMatchObject({ kcal: 1690, low: true });
+    expect(await target(page, { macro_auto: false, kcal: 1900, protein: 150, carb: 180, fat: 60 })).toMatchObject({ kcal: 1900, protein: 150, carb: 180, fat: 60, base: 1750 });
+  });
+
+  test('calcTarget: เปิด Calorie Cycling + tdee_adj', async ({ page }) => {
+    const on = { cal_cycling: true };
+    expect(await target(page, on, 6999)).toMatchObject({ kcal: 1750, cycling: { key: 'light' } });
+    expect(await target(page, on, 7000)).toMatchObject({ kcal: 1950, cycling: { key: 'mod' } });
+    expect(await target(page, on, 12000)).toMatchObject({ kcal: 1950, cycling: { key: 'mod' } });
+    expect(await target(page, on, 12001)).toMatchObject({ kcal: 2150, base: 1750, protein: 140, fat: 72, carb: 236, cycling: { key: 'heavy' } });
+    expect(await target(page, { ...on, tdee_adj: -200 }, 8000)).toMatchObject({ kcal: 1750, base: 1550, protein: 140 });
+    expect(await target(page, { ...on, cyc_ovr: { date: TODAY, level: 'heavy' } }, 1000)).toMatchObject({ kcal: 2150, cycling: { manual: true, auto: 'light' } });
+    expect(await target(page, { ...on, cyc_ovr: { date: dayBack(1), level: 'heavy' } }, 1000)).toMatchObject({ kcal: 1750, cycling: { manual: false } });
+    expect(await target(page, on, 13000, 'p2')).toMatchObject({ kcal: 1750, cycling: null });   // cycling เฉพาะ p1
+  });
+
+  test('trainZone2', async ({ page }) => {
+    const zone = s => page.evaluate(x => { D.settings = x; return trainZone2(); }, s);
+    expect(await zone({ birth: '1986-01-01' })).toEqual({ lo: 108, hi: 135, dyn: true, hrmax: 180 });
+    expect(await zone({ birth: '1986-12-31' })).toEqual({ lo: 108, hi: 136, dyn: true, hrmax: 181 });   // ยังไม่ถึงวันเกิด = 39
+    expect(await zone({ age: 50 })).toEqual({ lo: 104, hi: 130, dyn: true, hrmax: 173 });
+    expect(await zone({})).toEqual({ lo: 111, hi: 134, dyn: false });
+  });
+
+  test('bikeHrMet', async ({ page }) => {
+    const met = (name, hr, s = { birth: '1986-01-01' }) => page.evaluate(([n, h, x]) => { D.settings = x; const r = bikeHrMet(n, h); return r && r.met; }, [name, hr, s]);
+    const bike = 'ปั่นอยู่กับที่';
+    expect(await met(bike, 107)).toBe(4);
+    expect(await met(bike, 108)).toBe(6);    // 60% ของ HRmax 180
+    expect(await met(bike, 135)).toBe(6);    // 75%
+    expect(await met(bike, 136)).toBe(8.5);
+    expect(await met('เดินเร็ว', 120)).toBeNull();
+    expect(await met(bike, 0)).toBeNull();
+    expect(await met(bike, 120, {})).toBeNull();   // ไม่รู้อายุ
+  });
+
+  test('stallCheck', async ({ page }) => {
+    const check = log => page.evaluate(([l, s]) => { D.settings = s; D.log = l; return stallCheck({ tdee: 2258, kcal: 1750 }); }, [log, SETTINGS]);
+    // ลด 1 กก. ใน 18 วัน กินเฉลี่ย 2,000 → เผาจริง 2,000 + 7,700/18 = 2,430
+    expect(await check(makeLog(99))).toMatchObject({ ok: true, span: 18, intake: 2000, loss: 1, real: 2430, diff: 172, stall: false, cover: 12 });
+    expect(await check(makeLog(99.9))).toMatchObject({ ok: true, stall: true });
+    expect(await check(makeLog(99, 9))).toEqual({ ok: false, need: { e: 3, l: 3, k: 9 } });
+    // วันที่จดมื้อเดียวไม่นับ
+    const oneMeal = makeLog(99, 10).filter(l => l.log_id !== 'dinner1');
+    expect(await check(oneMeal)).toEqual({ ok: false, need: { e: 3, l: 3, k: 9 } });
+  });
+});
