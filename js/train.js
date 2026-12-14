@@ -708,11 +708,12 @@ function trainTodayInner() {
     ['ปั่นฟื้นตัว 20 น.', 'ปั่นอยู่กับที่ (เบา)', 20, 'เบา · MET 4 · HR <' + z2.bikeLo + ' · พูดคล่อง'],
     ['ปั่น Zone 2 · 40 น.', 'ปั่นอยู่กับที่ (กลาง)', 40, 'กลาง · MET 6 · HR ' + z2.bikeLo + '–' + z2.bikeHi + ' · ทำได้ 35–55 น. · วอร์ม 5 / โซน 2 30 / คูลดาวน์ 5']
   ];
-  if (hardOk) bikeProg.push(['ปั่นสลับจังหวะ 25 น.', 'ปั่นอยู่กับที่ (หนัก)', 25, 'หนัก · MET 8.5 · เฉพาะวันไฟเขียว · วอร์ม 5 / หนัก 3 สลับเบา 2 × 3 รอบ / คูลดาวน์ 5']);
+  bikeProg.push(['ปั่นสลับจังหวะ 25 น.', 'ปั่นอยู่กับที่ (หนัก)', 25, 'หนัก · MET 8.5 · เฉพาะวันไฟเขียว · วอร์ม 5 / หนัก 3 สลับเบา 2 × 3 รอบ / คูลดาวน์ 5']);
   const bikeCardHtml = `<div class="tcard" style="margin-top:10px"><div class="tch">🚴 โปรแกรมปั่นอยู่กับที่ (เซฟเข่า)</div>
-    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${bikeProg.map(([lbl, nm, min, desc]) =>
-      `<button class="btn full" style="height:auto;padding:9px 12px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px" onclick="openForm('exercise');F.name='${nm}';F.minutes=${min};render()"><b>${lbl}</b><small class="t2" style="white-space:normal">${desc}</small></button>`
-    ).join('')}${hardOk ? '' : '<div class="note bike-lock" style="padding:4px 2px">🔒 ปลดล็อกเฟส 3 · ปั่นสลับจังหวะหนัก</div>'}</div></div>`;
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${bikeProg.map(([lbl, nm, min, desc], i) => {
+      const lock = i === 2 && !hardOk;
+      return `<button class="btn full" style="height:auto;padding:9px 12px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px${lock ? ';opacity:.55' : ''}" ${lock ? 'disabled' : `onclick="openForm('exercise');F.name='${nm}';F.minutes=${min};render()"`}><b>${lbl}${lock ? ' · 🔒 ปลดล็อกเฟส 3' : ''}</b><small class="t2" style="white-space:normal">${desc}</small></button>`;
+    }).join('')}</div></div>`;
   const quickHtml = `<div class="sec"><h3>⚡ คาร์ดิโอ / จดเร็ว</h3></div>
     <div class="exq">${quick.map(([n, ic]) => `<button onclick="openForm('exercise');F.name='${n}';render()"><span>${ic}</span>${n}</button>`).join('')}</div>${bikeCardHtml}`;
   if (!eqReady()) return eqSetupHtml(true) + quickHtml;

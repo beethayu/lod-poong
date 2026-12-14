@@ -264,16 +264,17 @@ test.describe('สูตรคำนวณ', () => {
     await both({ age: 50 }, rhrDays(70));
   });
 
-  test('ปั่นหนัก: ล็อกเฟส 1–2 เห็นเมื่อเฟส 3', async ({ page }) => {
-    const card = ph => page.evaluate(p => { D.settings.train_phase = p; return trainTodayInner(); }, ph);
+  test('ปั่นหนัก: เฟส 1–2 เป็นปุ่มล็อกกดไม่ได้ เฟส 3 กดได้', async ({ page }) => {
+    await tab(page, 'train');
+    const hard = page.locator('#app button', { hasText: 'ปั่นสลับจังหวะ 25 น.' });
     for (const ph of [1, 2]) {
-      const html = await card(ph);
-      expect(html).not.toContain('MET 8.5');
-      expect(html).toContain('ปลดล็อกเฟส 3');
+      await page.evaluate(p => { D.settings.train_phase = p; render(); }, ph);
+      await expect(hard).toBeDisabled();
+      await expect(hard).toContainText('ปลดล็อกเฟส 3');
     }
-    const html = await card(3);
-    expect(html).toContain('MET 8.5');
-    expect(html).not.toContain('ปลดล็อกเฟส 3');
+    await page.evaluate(() => { D.settings.train_phase = 3; render(); });
+    await expect(hard).toBeEnabled();
+    await expect(hard).not.toContainText('ปลดล็อก');
   });
 
   test('bikeHrMet', async ({ page }) => {
