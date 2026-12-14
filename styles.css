@@ -106,7 +106,8 @@
 
     /* แถบล่าง */
     .bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; background: #fff; border-top: 1px solid var(--line);
-      padding: 4px 6px max(6px, calc(env(safe-area-inset-bottom) - 16px)); display: grid;   /* เดิม 6 + เต็ม safe area = ช่องว่างใต้แท็บเยอะ (iPhone) · เหลือพอให้แถบโฮมไม่ทับ */ grid-template-columns: repeat(5, 1fr); }
+      padding: 4px 6px max(6px, calc(env(safe-area-inset-bottom) - 16px)); display: grid;   /* เดิม 6 + เต็ม safe area = ช่องว่างใต้แท็บเยอะ (iPhone) · เหลือพอให้แถบโฮมไม่ทับ */ grid-template-columns: repeat(5, 1fr);
+      grid-auto-rows: 53px; /* ล็อกความสูง: เส้นบน 1 + padding 4 + แถว 53 = 58px ตรงกับ bottom ของ .compose ไม่ว่าฟอนต์จะโหลดหรือไม่ */ }
     .bnav button { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11.5px; color: var(--faint); padding: 4px 0; }
     .bnav button span { font-size: 21px; line-height: 1.2; filter: grayscale(1); opacity: .75; }
     .bnav button.on { color: var(--brand); font-weight: 600; }

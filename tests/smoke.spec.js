@@ -37,7 +37,7 @@ const makeData = () => ({
 });
 
 // เปิดแอปพร้อมข้อมูลจำลอง คืนรายการปัญหาที่เจอ (ว่าง = ผ่าน)
-async function openApp(page) {
+async function openApp(page, { noFonts = false } = {}) {
   const problems = [];
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') problems.push('console.error: ' + m.text()); });
@@ -58,7 +58,7 @@ async function openApp(page) {
       if (!(fn in reads)) problems.push('unexpected API call: ' + fn);
       return route.fulfill({ json: { ok: true, result: reads[fn] || {} }, headers: { 'access-control-allow-origin': '*' } });
     }
-    if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    if (!noFonts && (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com')) {
       const res = await route.fetch().catch(() => null);
       if (res) return route.fulfill({ response: res });
     }
@@ -119,6 +119,18 @@ test.describe('หน้าจอ iPhone 390x844', () => {
     const gap = nav.y - (compose.y + compose.height);   // บวก = ช่องโหว่ · ลบ = ทับกัน
     expect(gap, 'ช่องว่าง compose→bnav (px)').toBeLessThanOrEqual(1);
     expect(gap, 'compose ทับ bnav (px)').toBeGreaterThanOrEqual(-2);
+    expect(problems).toEqual([]);
+  });
+
+  test('แท็บโค้ช: .compose ติด .bnav แม้ฟอนต์โหลดไม่ได้', async ({ page }) => {
+    const problems = await openApp(page, { noFonts: true });
+    await tab(page, 'coach');
+    await expect(page.locator('#compose')).toBeVisible();
+    const compose = await page.locator('#compose').boundingBox();
+    const nav = await page.locator('#bnav').boundingBox();
+    const gap = nav.y - (compose.y + compose.height);
+    expect(gap, 'ช่องว่าง compose→bnav (px) ตอนไม่มีฟอนต์').toBeLessThanOrEqual(1);
+    expect(gap, 'compose ทับ bnav (px) ตอนไม่มีฟอนต์').toBeGreaterThanOrEqual(-2);
     expect(problems).toEqual([]);
   });
 
