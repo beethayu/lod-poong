@@ -419,4 +419,19 @@ test.describe('สูตรคำนวณ', () => {
     expect(html).toContain('เช็กด่านร่างกายในคู่มือ (3/5)');
     expect(html).toContain('สัปดาห์ที่ 3/50');
   });
+
+  test('แก้วันเริ่มแผน: กดแก้ → ย้อน 7 วัน → บันทึก → planWeek เปลี่ยนเป็น 2', async ({ page }) => {
+    const saves = [];
+    const pr = await openApp(page, { saves });
+    await page.evaluate(t => { D.settings.plan_start = t; }, TODAY);
+    await tab(page, 'train');
+    expect(await page.evaluate(() => planWeek())).toBe(1);
+    await page.locator('#app a', { hasText: 'แก้' }).first().click();
+    await page.locator('#psDate').fill(dayBack(7));
+    await page.locator('#app button', { hasText: 'บันทึก' }).first().click();
+    expect(await page.evaluate(() => D.settings.plan_start)).toBe(dayBack(7));
+    expect(await page.evaluate(() => planWeek())).toBe(2);
+    await expect.poll(() => saves).toEqual([{ plan_start: dayBack(7) }]);
+    expect(pr).toEqual([]);
+  });
 });

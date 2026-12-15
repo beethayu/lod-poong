@@ -171,10 +171,14 @@ function planWeek(td) {
   if (!st || !/^\d{4}-\d{2}-\d{2}$/.test(String(st))) return null;
   return Math.max(1, Math.min(50, Math.floor(dayDiff(st, td || todayIso()) / 7) + 1));
 }
+let planStartEdit = false;
 function setPlanStart(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) || isNaN(new Date(iso + 'T12:00:00')) || iso > todayIso()) { toast('วันที่ไม่ถูกต้อง'); return; }
   sync('saveSettings', [{ plan_start: iso }], () => { D.settings.plan_start = iso; });
-  toast('เริ่มนับสัปดาห์ที่ 1/50 แล้ว'); render();
+  D.settings.plan_start = iso; planStartEdit = false;
+  toast('ตั้งวันเริ่มแผนแล้ว (สัปดาห์ที่ ' + planWeek() + '/50)'); keepScroll();
 }
+function savePlanStartEdit() { const el = document.getElementById('psDate'); setPlanStart(el && el.value); }
 function thDate(iso, withDay) {
   if (!iso) return '';
   const d = new Date(iso + 'T12:00:00');
@@ -573,6 +577,7 @@ function trainPhaseCard() {
   return `<div class="tcard" style="margin-bottom:10px"><div class="tch">🏃 เฟส ${ph}/4${pw ? ' · สัปดาห์ที่ ' + pw + '/50' : ''} · ${esc(TRAIN_PHASES[ph][0])}</div>
     <p class="note" style="margin:4px 0 6px">${esc(TRAIN_PHASES[ph][1])}</p>
     <p class="note" style="margin:0 0 6px">❤️ HR Zone 2: <b>${z.lo}–${z.hi} bpm</b>${` (Karvonen 40–59% HRR · RHR ${z.rhr})`}${z.dyn ? '' : ' · ใส่วันเกิดในตั้งค่าเพื่อคำนวณจากอายุ'}<br>🚴 ปั่น: <b>${z.bikeLo}–${z.bikeHi} bpm</b></p>
+    ${pw ? `<p class="note" style="margin:0 0 6px">🗓️ เริ่มแผน: <b>${esc(thDate(S().plan_start))}</b> · <a href="#" style="display:inline-block;min-height:44px;line-height:44px" onclick="planStartEdit=!planStartEdit;keepScroll();return false">แก้</a></p>${planStartEdit ? `<div class="note2" style="margin:6px 0"><input type="date" id="psDate" value="${esc(S().plan_start)}" max="${todayIso()}" style="min-height:44px"><div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri full" style="flex:1;min-height:44px" onclick="savePlanStartEdit()">บันทึก</button><button class="btn full" style="flex:1;min-height:44px" onclick="planStartEdit=false;keepScroll()">ยกเลิก</button></div></div>` : ''}` : ''}
     ${gateLine}
     ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 14 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div>${ph === 1 && sg.gateDone < sg.gateTotal ? `<div class="note2" style="margin:6px 0">⚠️ ด่านร่างกายยังไม่ครบ (${sg.gateDone}/${sg.gateTotal} ข้อ) · เช็กในคู่มือก่อนเริ่มวิ่ง</div>` : ''}<button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
     ${pw ? '' : `<button class="btn full" style="min-height:44px;margin-top:8px" onclick="setPlanStart(todayIso())">🗓️ เริ่มนับสัปดาห์ที่ 1/50 วันนี้</button>`}
