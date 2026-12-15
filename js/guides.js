@@ -3,15 +3,17 @@
 const GUIDE_DOC_URL = 'https://docs.google.com/document/d/1CKnZUpAgIPARABd90IiRzUfxoTRs0wLVgGywuiPRLsg/edit?usp=drivesdk';   // แผนเต็มที่ผู้ใช้ส่งมา 15 ธ.ค. · Settings.guide_doc_url ทับได้
 const RUN_GATE_KG = 100;   // ด่านน้ำหนักก่อนเริ่มวิ่ง (กก. ค่าเฉลี่ย 14 วัน)
 let GUIDE = null, guideSec = 'eat', guideErr = false;
+// พับ/กางการ์ด: guideOpen = ที่ผู้ใช้กดเอง · guideAuto = ค่าเริ่มต้นที่ตรึงไว้จนสลับแท็บ (ติ๊กครบแล้วจอไม่กระโดด) · ไม่บันทึกลงเครื่อง
+let guideOpen = {}, guideAuto = {}, guideShown = '', guideKey = '';
 
 (function () {
   const st = document.createElement('style');
   st.textContent = `
     .g-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
-    .g-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; min-height: 92px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+    .g-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; min-height: 72px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
     .g-tab.on { border: 2px solid var(--brand); color: var(--brand); font-weight: 600; }
-    .g-tab svg { width: 52px; height: 52px; }
-    .g-tab text { font-size: 14px; font-weight: 700; fill: var(--ink); }
+    .g-tab svg { width: 38px; height: 38px; }
+    .g-tab text { font-size: 15px; font-weight: 700; fill: var(--ink); }
     .g-bd { padding: 4px 12px 12px; font-size: 14px; }
     .g-bd ul { margin: 0; }
     .g-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
@@ -81,7 +83,14 @@ let GUIDE = null, guideSec = 'eat', guideErr = false;
     .g-tbl td:first-child { font-weight: 600; }
     .g-bd ul { list-style: none; padding: 0; }
     .g-bd li { position: relative; padding-left: 18px; margin: 8px 0; }
-    .g-bd li::before { content: ''; position: absolute; left: 2px; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: var(--g1); }`;
+    .g-bd li::before { content: ''; position: absolute; left: 2px; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: var(--g1); }
+    .ccard .ch.g-tog { width: 100%; min-height: 54px; text-align: left; }
+    .ccard .ch .g-done { border-radius: 99px; padding: 3px 9px; background: var(--ok); color: #fff; white-space: nowrap; }
+    .g-all { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    .g-all button { min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: 13px; color: var(--muted); }
+    .g-scard { padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.5; }
+    .g-st { font-weight: 700; color: var(--g); font-size: 14.5px; margin-bottom: 2px; }
+    .g-sk { color: var(--muted); }`;
   document.head.appendChild(st);
 })();
 
@@ -114,7 +123,34 @@ function guideTick(id) {
   app.scrollTop = sc;
 }
 
-const guideCard = (sec, icon, title, body, side) => `<div class="ccard ${sec.cls}"><div class="ch"><div class="mi">${icon}</div><b>${esc(title)}</b>${side ? `<span>${esc(side)}</span>` : ''}</div>${body}</div>`;
+// การ์ดพับได้ทุกใบ: guideBlock ตั้ง guideKey ก่อนเรียก
+function guideCard(sec, icon, title, body, side, done) {
+  const open = guideKey in guideOpen ? guideOpen[guideKey] : guideAuto[guideKey];
+  return `<div class="ccard ${sec.cls}"><button class="ch g-tog" aria-expanded="${open}" onclick="guideToggle('${esc(guideKey)}',${!open})"><span class="mi">${icon}</span><b>${esc(title)}</b>${done ? '<span class="g-done">✓ ครบแล้ว</span>' : side ? `<span>${esc(side)}</span>` : ''}<span aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? body : ''}</div>`;
+}
+
+function guideDefault(b, sec) {
+  if (b.type === 'table' || b.type === 'list') return false;
+  if (b.type !== 'check') return true;
+  const c = S().guide_chk || {}, todo = x => x.items.some(i => !c[i.id]);
+  // แท็บตามเวลา: กางเฉพาะใบแรกที่ยังไม่ครบ (สัปดาห์ปัจจุบัน)
+  return sec.id === 'clock' ? b === sec.blocks.find(x => x.type === 'check' && todo(x)) : todo(b);
+}
+
+function guideToggle(key, open) { guideOpen[key] = open; keepScroll(); }
+
+function guideAll(open) {
+  const sec = GUIDE.sections.find(x => x.id === guideSec) || GUIDE.sections[0];
+  sec.blocks.forEach((b, i) => { if (b.type !== 'h' && b.type !== 'p') guideOpen[sec.id + ':' + i] = open; });
+  keepScroll();
+}
+
+function guideTable(b) {
+  if (b.head.length >= 3 && b.rows.some(r => r.some(x => String(x).length > 18))) {
+    return b.rows.map(r => `<div class="g-scard"><div class="g-st">${esc(r[0])}</div>${r.slice(1).map((x, i) => `<div><span class='g-sk'>${esc(b.head[i + 1])}:</span> ${esc(x)}</div>`).join('')}</div>`).join('');
+  }
+  return `<table class="g-tbl"><tr>${b.head.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${b.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`;
+}
 const guideLegend = items => `<div class="g-key">${items.map(([c, t]) => `<span><i style="${c}"></i>${esc(t)}</span>`).join('')}</div>`;
 
 // ค่าเฉลี่ยต่อวันของวันที่จดครบ ใน 14 วันก่อนวันนี้ (อ่านอย่างเดียว ไม่เปลี่ยนสูตร)
@@ -184,14 +220,14 @@ function guideGate(sec) {
 function guideBlock(b, sec) {
   if (b.type === 'h') return `<div class="sec"><h3>${esc(b.text)}</h3></div>`;
   if (b.type === 'p') return `<p class="note" style="margin:12px 2px 0">${esc(b.text)}</p>`;
-  if (b.type === 'list') return guideCard(sec, '💡', b.title, `<div class="g-bd"><ul>${b.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
-  if (b.type === 'table') return guideCard(sec, '📋', b.title, `<div class="g-bd"><table class="g-tbl"><tr>${b.head.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${b.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`);
+  if (b.type === 'list') return guideCard(sec, '💡', b.title, `<div class="g-bd"><ul>${b.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`, `${b.items.length} ข้อ`);
+  if (b.type === 'table') return guideCard(sec, '📋', b.title, `<div class="g-bd">${guideTable(b)}</div>`, `${b.rows.length} แถว`);
   if (b.type === 'gate') return guideGate(sec);
   if (b.type === 'kcalchart') return guideKcal(sec);
   if (b.type === 'protein') return guideProtein(b, sec);
   if (b.type === 'steps') return guideSteps(b, sec);
-  const c = S().guide_chk || {};
-  return guideCard(sec, '✅', b.title, b.items.map(x => `<button class="g-chk ${c[x.id] ? 'on' : ''}" data-id="${esc(x.id)}" aria-pressed="${!!c[x.id]}" onclick="guideTick('${esc(x.id)}')"><i>${c[x.id] ? '✓' : ''}</i><span>${esc(x.t)}</span></button>`).join(''), `${b.items.filter(x => c[x.id]).length}/${b.items.length}`);
+  const c = S().guide_chk || {}, n = b.items.filter(x => c[x.id]).length;
+  return guideCard(sec, '✅', b.title, b.items.map(x => `<button class="g-chk ${c[x.id] ? 'on' : ''}" data-id="${esc(x.id)}" aria-pressed="${!!c[x.id]}" onclick="guideTick('${esc(x.id)}')"><i>${c[x.id] ? '✓' : ''}</i><span>${esc(x.t)}</span></button>`).join(''), `${n}/${b.items.length}`, n === b.items.length);
 }
 
 // การ์ดหัวสีของหมวด + ตัวเลขเด่น ({kcal}/{protein} = เป้าในแอป · {gate} = ด่านน้ำหนัก)
@@ -206,10 +242,18 @@ function guideHtml() {
   if (!GUIDE) return head + `<div class="wrap">${guideErr ? '<div class="empty">โหลดคู่มือไม่สำเร็จ</div><button class="btn pri full" onclick="loadGuide();render()">ลองใหม่</button>' : '<div class="empty">กำลังโหลด…</div>'}</div>`;
   const sec = GUIDE.sections.find(x => x.id === guideSec) || GUIDE.sections[0];
   const url = String(S().guide_doc_url || GUIDE_DOC_URL).trim();
+  // เปลี่ยนแท็บ หรือเพิ่งเข้าหน้าคู่มือ = คิดค่าเริ่มต้นใหม่
+  if (guideShown !== sec.id || !document.querySelector('#app .g-tabs')) { guideShown = sec.id; guideAuto = {}; }
+  const blocks = sec.blocks.map((b, i) => {
+    guideKey = sec.id + ':' + i;
+    if (!(guideKey in guideAuto)) guideAuto[guideKey] = guideDefault(b, sec);
+    return guideBlock(b, sec);
+  }).join('');
   return head + `<div class="wrap">
     <div class="g-tabs">${GUIDE.sections.map(x => `<button class="g-tab ${x === sec ? 'on' : ''}" data-sec="${x.id}" onclick="guideSec='${x.id}';render();document.getElementById('app').scrollTop=0">${guideRing(guidePct(x))}<span>${esc(x.short)}</span></button>`).join('')}</div>
     ${guideHero(sec)}
-    ${sec.blocks.map(b => guideBlock(b, sec)).join('')}
+    <div class="g-all"><button onclick="guideAll(true)">กางทั้งหมด</button><button onclick="guideAll(false)">พับทั้งหมด</button></div>
+    ${blocks}
     ${/^https:\/\//.test(url) ? `<a class="btn pri full" style="margin-top:14px;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">เปิดคู่มือฉบับเต็ม (Google Doc)</a>` : ''}
   </div>`;
 }

@@ -185,6 +185,49 @@ test.describe('คู่มือ 50 สัปดาห์', () => {
   });
 });
 
+test.describe('คู่มือ: พับ/กางการ์ด', () => {
+  test('ค่าเริ่มต้น · กดกาง · ติ๊กครบไม่พับทันที · สลับแท็บแล้วพับ · กาง/พับทั้งหมด', async ({ page }) => {
+    const saves = [];
+    const problems = await openApp(page, { saves });
+    await tab(page, 'sum');
+    await page.getByRole('button', { name: /คู่มือ 50 สัปดาห์/ }).click();
+    const heads = page.locator('#app .g-tog');
+    const openHeads = page.locator('#app .g-tog[aria-expanded="true"]');
+    const go = id => page.locator(`.g-tab[data-sec="${id}"]`).click();
+
+    await expect(page.locator('#app .g-tab')).toHaveCount(4);
+    // ตาราง/รายการพับไว้ · กดแล้วกาง · ตารางข้อความยาวเป็นการ์ดแถว
+    await expect(page.locator('#app .g-tbl, #app .g-scard')).toHaveCount(0);
+    for (const h of await heads.filter({ hasText: 'แถว' }).all()) await h.click();
+    expect(await page.locator('#app .g-scard').count()).toBeGreaterThan(0);
+    for (const h of await heads.all()) expect((await h.boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+    // แท็บตามเวลา: เช็กลิสต์กางใบเดียว
+    await go('clock');
+    await expect(page.locator('#app .g-chk')).toHaveCount(3);
+
+    // ติ๊กครบทั้งใบ: ยังกางอยู่จนกว่าจะสลับแท็บ แล้วใบถัดไปกางแทน
+    const first = await page.locator('#app .g-chk').evaluateAll(els => els.map(e => e.dataset.id));
+    for (const id of first) await page.locator(`.g-chk[data-id="${id}"]`).click();
+    await expect(page.locator('#app .g-done')).toHaveCount(1);
+    await expect(page.locator(`.g-chk[data-id="${first[0]}"]`)).toBeVisible();
+    await expect.poll(() => saves.length).toBe(first.length);
+    await go('eat');
+    await go('clock');
+    await expect(page.locator(`.g-chk[data-id="${first[0]}"]`)).toHaveCount(0);
+    await expect(page.locator('#app .g-chk')).toHaveCount(3);
+    await heads.filter({ hasText: 'ครบแล้ว' }).click();
+    await expect(page.locator(`.g-chk[data-id="${first[0]}"]`)).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'กางทั้งหมด' }).click();
+    await expect(openHeads).toHaveCount(await heads.count());
+    expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; })).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'พับทั้งหมด' }).click();
+    await expect(openHeads).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+});
+
 test.describe('สูตรคำนวณ', () => {
   let problems = [];
   test.beforeEach(async ({ page }) => { problems = await openApp(page); });
