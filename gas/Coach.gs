@@ -987,11 +987,16 @@ function aiPlan(lib, daysPerWeek, note) {
   const tg = calcTarget_(s, rows_(SH_.LOG));
   const n = Math.max(2, Math.min(5, Math.round(num_(daysPerWeek)) || 3));
   const prompt = `จัดแผนฝึกกล้ามเนื้อสำหรับ${whoTh_(s)} น้ำหนัก ${tg.weight} กก.${tg.fat_pct ? ' ไขมัน ' + tg.fat_pct + '%' : ''} เป้าหมายลดไขมันหน้าท้อง เก็บกล้าม มือใหม่-กลาง
-ฝึก ${n} วัน/สัปดาห์ วันละ 35–50 นาที · ต้องไม่กระแทกเข่า (ไม่กระโดด) · ${s.focus || ''} ${note || ''}
+ฝึก ${n} วัน/สัปดาห์ · ต้องไม่กระแทกเข่า (Hip-Biased เน้นสะโพก/ก้น เซฟเข่า) (ไม่กระโดด) · ${s.focus || ''} ${note || ''}
 เลือกท่าจากรายการนี้เท่านั้น (ใช้ id ตรงตัว):
 ${(lib || []).map(x => `${x.id} | ${x.n} | ${x.g}`).join('\n')}
 ตอบ JSON อย่างเดียว: {"days":[{"name":"ชื่อวันสั้น ๆ เช่น A · ทั้งตัว","items":[{"id":"...","sets":3,"lo":8,"hi":12}]}]}
-- ${n} วัน แต่ละวัน 5–7 ท่า ครอบคลุม ดัน/ดึง/ขา(สะโพก)/หน้าท้อง · ท่าจับเวลา (แพลงก์ ห้อยบาร์ นั่งพิงผนัง แบก/ถือเดิน) lo/hi เป็นวินาที · ถ้ามีแซนด์แบ็ก ผู้ใช้ชอบแบกเดิน/ลันจ์ ใส่ท่าแบกเดินในแผนด้วย`;
+${n <= 3
+  ? `- จัดเป็นแผน 2 วันสลับ Day A / Day B (ตอบ days 2 วัน) วันละ 5 ท่าหลัก ใช้เวลา 25–30 นาที
+- Day A: ดัน + สะโพก + แกนกลาง (เช่น Box Squat/Sandbag Box Squat, Bench/Floor Press, RDL, One-Arm Row, Calf Raise/Dead Hang)
+- Day B: ดึง + ก้น + ทรงตัวขาเดียว (เช่น Reverse Lunge, Overhead Press, Hip Thrust/Glute Bridge, Pull-Up Progression, Suitcase Carry/Sandbag Carry)`
+  : `- จัดแบบ บน/ล่าง สลับกัน ${n} วัน วันละ 4–5 ท่า ใช้เวลา 30–40 นาที (วันบน: ดัน/ดึง/แกนกลาง · วันล่าง: สะโพก/ก้น/ขาเดียว ไม่กระแทกเข่า)`}
+- ท่าจับเวลา (แพลงก์ ห้อยบาร์ นั่งพิงผนัง แบก/ถือเดิน) lo/hi เป็นวินาที · เลือกเฉพาะ id ในรายการที่ให้ · ถ้ามีแซนด์แบ็ก ผู้ใช้ชอบแบกเดิน/ลันจ์ ใส่ท่าแบกเดินในแผนด้วย`;
   const d = aiJson_(geminiCall_([{ text: prompt }], true));
   const ids = (lib || []).map(x => x.id);
   return { days: (d.days || []).slice(0, 5).map((day, i) => ({

@@ -166,6 +166,15 @@ function todayIso() { const dev = bkkToday(); return D && D.today && D.today > d
 function isoOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function addDays(iso, k) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return isoOf(d); }
 function dayDiff(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); }
+function planWeek(td) {
+  const st = S().plan_start;
+  if (!st || !/^\d{4}-\d{2}-\d{2}$/.test(String(st))) return null;
+  return Math.max(1, Math.min(50, Math.floor(dayDiff(st, td || todayIso()) / 7) + 1));
+}
+function setPlanStart(iso) {
+  sync('saveSettings', [{ plan_start: iso }], () => { D.settings.plan_start = iso; });
+  toast('เริ่มนับสัปดาห์ที่ 1/50 แล้ว'); render();
+}
 function thDate(iso, withDay) {
   if (!iso) return '';
   const d = new Date(iso + 'T12:00:00');
@@ -558,15 +567,16 @@ function setPhase(n) {
   toast('ตั้งเป็นเฟส ' + n + ' แล้ว'); render();
 }
 function trainPhaseCard() {
-  const ph = trainPhase(), z = trainZone2(), sg = phaseSuggest();
+  const ph = trainPhase(), z = trainZone2(), sg = phaseSuggest(), pw = planWeek();
   const ba = bodyAvg(weights()), gc = S().guide_chk || {}, gd = RUN_GATE_IDS.filter(id => gc[id]).length;
   const gateLine = ph === 1 ? `<p class="note" style="margin:0 0 6px">🚦 ก่อนวิ่ง: น้ำหนักเฉลี่ย 14 วัน ${ba ? '<b>' + r1(ba.weight) + ' กก.</b>' : '—'} (เกณฑ์ ≤100 กก.) · ด่านร่างกาย <b>${gd}/${RUN_GATE_IDS.length}</b> ข้อ</p>` : '';
-  return `<div class="tcard" style="margin-bottom:10px"><div class="tch">🏃 เฟสการฝึก ${ph}/4 · ${esc(TRAIN_PHASES[ph][0])}</div>
+  return `<div class="tcard" style="margin-bottom:10px"><div class="tch">🏃 เฟส ${ph}/4${pw ? ' · สัปดาห์ที่ ' + pw + '/50' : ''} · ${esc(TRAIN_PHASES[ph][0])}</div>
     <p class="note" style="margin:4px 0 6px">${esc(TRAIN_PHASES[ph][1])}</p>
     <p class="note" style="margin:0 0 6px">❤️ HR Zone 2: <b>${z.lo}–${z.hi} bpm</b>${` (Karvonen 40–59% HRR · RHR ${z.rhr})`}${z.dyn ? '' : ' · ใส่วันเกิดในตั้งค่าเพื่อคำนวณจากอายุ'}<br>🚴 ปั่น: <b>${z.bikeLo}–${z.bikeHi} bpm</b></p>
     ${gateLine}
-    ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 14 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div>${ph === 1 && sg.gateDone < sg.gateTotal ? `<div class="note2" style="margin:6px 0">⚠️ ด่านร่างกายยังไม่ครบ (${sg.gateDone}/${sg.gateTotal} ข้อ) · เช็กในคู่มือก่อนเริ่มวิ่ง</div><button class="btn full" style="min-height:44px" onclick="openGuide('run')">📘 เปิดด่านวิ่งในคู่มือ ›</button>` : ''}<button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
-    <button class="btn full" style="min-height:44px;margin-top:8px" onclick="openGuide('run')">📘 คู่มือ 50 สัปดาห์ ›</button>
+    ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 14 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div>${ph === 1 && sg.gateDone < sg.gateTotal ? `<div class="note2" style="margin:6px 0">⚠️ ด่านร่างกายยังไม่ครบ (${sg.gateDone}/${sg.gateTotal} ข้อ) · เช็กในคู่มือก่อนเริ่มวิ่ง</div>` : ''}<button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
+    ${pw ? '' : `<button class="btn full" style="min-height:44px;margin-top:8px" onclick="setPlanStart(todayIso())">🗓️ เริ่มนับสัปดาห์ที่ 1/50 วันนี้</button>`}
+    <button class="btn full" style="min-height:44px;margin-top:8px" onclick="openGuide('run')">${ph === 1 && sg && sg.gateDone < sg.gateTotal ? `📘 เช็กด่านร่างกายในคู่มือ (${sg.gateDone}/${sg.gateTotal}) ›` : '📘 คู่มือ 50 สัปดาห์ ›'}</button>
     <div style="display:flex;gap:8px;margin-top:8px">${ph === 3 ? `<button class="btn full" style="flex:1" onclick="setPhase(4)">🏁 ปลดเฟส 4 ซ้อมฮาล์ฟมาราธอน</button>` : ''}${ph > 1 ? `<button class="btn full" style="flex:1" onclick="setPhase(${ph - 1})">↩ ย้อนไปเฟส ${ph - 1}</button>` : ''}</div></div>`;
 }
 function p1WeekPlan(td, rec) {

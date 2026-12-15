@@ -373,7 +373,7 @@ test.describe('สูตรคำนวณ', () => {
 
   test('ปุ่มคู่มือจากแท็บฝึก เปิดแท็บ run และ ‹ กลับแท็บฝึก', async ({ page }) => {
     await tab(page, 'train');
-    await page.locator('#app button', { hasText: 'คู่มือ 50 สัปดาห์' }).first().click();
+    await page.locator('#app button[onclick*="openGuide(\'run\')"]').first().click();
     await expect(page.locator('.g-tab.on')).toHaveAttribute('data-sec', 'run');
     await page.locator('button[aria-label="กลับ"]').click();
     expect(await page.evaluate(() => tab)).toBe('train');
@@ -400,5 +400,23 @@ test.describe('สูตรคำนวณ', () => {
     // วันที่จดมื้อเดียวไม่นับ
     const oneMeal = makeLog(99, 10).filter(l => l.log_id !== 'dinner1');
     expect(await check(oneMeal)).toEqual({ ok: false, need: { e: 3, l: 3, k: 9 } });
+  });
+
+  test('planWeek: ไม่ตั้งคืน null · ย้อน 14 วัน = 3 · ย้อน 400 วัน cap 50', async ({ page }) => {
+    const wk = ps => page.evaluate(v => { D.settings = v ? { plan_start: v } : {}; return planWeek(); }, ps);
+    expect(await wk('')).toBeNull();
+    expect(await wk(dayBack(14))).toBe(3);
+    expect(await wk(dayBack(400))).toBe(50);
+  });
+
+  test('trainPhaseCard: เฟส 1 ถึงเกณฑ์ ≤100 + ด่าน 3/5 → ปุ่ม openGuide(run) เดียว', async ({ page }) => {
+    const html = await page.evaluate(ps => {
+      D.settings = { train_phase: 1, plan_start: ps, guide_chk: { gate_walk: true, gate_calf: true, gate_box: true } };
+      D.log = Array.from({ length: 14 }, (_, i) => ({ kind: 'weight', date: addDays(todayIso(), -i), time: '07:00', weight: 99 }));
+      return trainPhaseCard();
+    }, dayBack(14));
+    expect((html.match(/openGuide\('run'\)/g) || []).length).toBe(1);
+    expect(html).toContain('เช็กด่านร่างกายในคู่มือ (3/5)');
+    expect(html).toContain('สัปดาห์ที่ 3/50');
   });
 });

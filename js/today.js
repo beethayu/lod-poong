@@ -562,7 +562,7 @@ function p1WeekCard(td) {
   const dow = new Date(td + 'T12:00:00').getDay();
   const ph = trainPhase(), labels = [[1,'จ'],[2,'อ'],[3,'พ'],[4,'พฤ'],[5,'ศ'],[6,'ส'],[0,'อา']].map(([d, nm]) => [d, nm, p1PhaseDay(ph, d).short]);
   const recPill = rec ? `<span class="foldpill ${rec.level === 'red' ? 'red' : rec.level === 'yellow' ? 'warn' : 'ok'}">${rec.icon} ${esc(rec.title)} · RHR ${rec.rhr} (ฐาน ${rec.base})</span>` : '';
-  return `<div class="wk-card" role="button" tabindex="0" style="cursor:pointer" onclick="tSeg='today';go('train')"><div class="wk-hd"><b>📅 ตารางวันนี้: ${esc(plan.title)}</b>${recPill}</div>
+  return `<div class="wk-card" role="button" tabindex="0" style="cursor:pointer" onclick="tSeg='today';go('train')"><div class="wk-hd"><b>📅 ${planWeek(td) ? 'ส.' + planWeek(td) + '/50 · ' : ''}ตารางวันนี้: ${esc(plan.title)}</b>${recPill}</div>
     <div class="wk-sub">${esc(plan.sub)}${rec && rec.level !== 'green' ? ' · ' + esc(rec.advice) : ''}</div>
     <div class="wk-strip">${labels.map(([d, nm, sh]) => `<div class="wk-d ${d === dow ? 'on' : ''}${plan.isRest && d === dow ? ' rest' : ''}"><div>${nm}</div><div>${plan.isRest && d === dow ? 'พัก' : sh}</div></div>`).join('')}</div></div>`;
 }
