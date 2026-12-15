@@ -2,7 +2,7 @@
 // ติ๊ก: Settings.guide_chk = { id: true } · ลิงก์เอกสารเต็ม: Settings.guide_doc_url (ว่าง = ไม่มีปุ่ม)
 const GUIDE_DOC_URL = 'https://docs.google.com/document/d/1CKnZUpAgIPARABd90IiRzUfxoTRs0wLVgGywuiPRLsg/edit?usp=drivesdk';   // แผนเต็มที่ผู้ใช้ส่งมา 15 ธ.ค. · Settings.guide_doc_url ทับได้
 const RUN_GATE_KG = 100;   // ด่านน้ำหนักก่อนเริ่มวิ่ง (กก. ค่าเฉลี่ย 14 วัน)
-let GUIDE = null, guideSec = 'eat', guideErr = false;
+let GUIDE = null, guideSec = guidePendSec || 'eat', guideErr = false;
 // พับ/กางการ์ด: guideOpen = ที่ผู้ใช้กดเอง · guideAuto = ค่าเริ่มต้นที่ตรึงไว้จนสลับแท็บ (ติ๊กครบแล้วจอไม่กระโดด) · ไม่บันทึกลงเครื่อง
 let guideOpen = {}, guideAuto = {}, guideShown = '', guideKey = '';
 
@@ -238,7 +238,7 @@ function guideHero(sec) {
 }
 
 function guideHtml() {
-  const head = `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" aria-label="กลับ" onclick="go('sum')">‹</button><div class="hd-title">📘 คู่มือ 50 สัปดาห์</div></div></div></div>`;
+  const head = `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" aria-label="กลับ" onclick="go(guideBack || 'sum')">‹</button><div class="hd-title">📘 คู่มือ 50 สัปดาห์</div></div></div></div>`;
   if (!GUIDE) return head + `<div class="wrap">${guideErr ? '<div class="empty">โหลดคู่มือไม่สำเร็จ</div><button class="btn pri full" onclick="loadGuide();render()">ลองใหม่</button>' : '<div class="empty">กำลังโหลด…</div>'}</div>`;
   const sec = GUIDE.sections.find(x => x.id === guideSec) || GUIDE.sections[0];
   const url = String(S().guide_doc_url || GUIDE_DOC_URL).trim();

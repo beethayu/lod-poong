@@ -501,7 +501,14 @@ function recoveryToday(td) {
   td = td || todayIso();
   const x = dailyOf(td);
   if (!x) return null;
-  return recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'), rhrMedian(td));
+  const t = recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'), rhrMedian(td));
+  const r = typeof readiness === 'function' ? readiness(td) : null;
+  if (!t || !r) return t;
+  // ยึดระดับที่เข้มกว่าระหว่างชีพจรพัก/เครียด กับความพร้อมฝึก (BB + นอน) · rest→red, light→yellow, ok→green
+  const rank = { green: 0, yellow: 1, red: 2 }, rl = { ok: 'green', light: 'yellow', rest: 'red' }[r.lv] || 'green';
+  if (rank[rl] <= rank[t.level]) return t;
+  const meta = { yellow: { icon: '🟡', title: 'ฟื้นตัวปานกลาง' }, red: { icon: '🔴', title: 'ล้าสะสม' } }[rl];
+  return Object.assign({}, t, meta, { level: rl, title: r.head || meta.title, advice: r.cause || r.act || t.advice });
 }
 // ===== เฟสการฝึก (Settings.train_phase 1–4 · ค่าเริ่ม 1) · บทความใน gas/Coach.gs trainRule_ ต้องตรงกัน =====
 const TRAIN_PHASES = [
@@ -536,12 +543,13 @@ function p1PhaseDay(ph, dow) {
     : { title: 'พัก / ปั่นฟื้นตัว 20–30 นาที', sub: 'วันพักก่อน Long Run · ปั่นเบา ๆ หรือยืดเหยียด', short: 'พัก/ปั่น' };
 }
 // เสนอเลื่อนเฟสเมื่อน้ำหนักเฉลี่ย 7 วัน ≤100 (→เฟส 2) / ≤95 (→เฟส 3) · ผู้ใช้กดยืนยันเอง ไม่เปลี่ยนให้อัตโนมัติ
+const RUN_GATE_IDS = ['gate_walk', 'gate_calf', 'gate_box', 'gate_stair', 'gate_24h'];
 function phaseSuggest() {
-  const td = todayIso(), ws = dailyWeights().filter(w => w.date > addDays(td, -7) && w.date <= td && w.w > 0);
-  if (!ws.length) return null;
-  const avg = ws.reduce((a, w) => a + w.w, 0) / ws.length, ph = trainPhase();
+  const a = bodyAvg(weights());
+  if (!a) return null;
+  const avg = a.weight, ph = trainPhase(), c = S().guide_chk || {};
   const to = ph === 1 && avg <= 100 ? 2 : ph === 2 && avg <= 95 ? 3 : 0;
-  return to ? { to, avg: r1(avg) } : null;
+  return to ? { to, avg: r1(avg), gateDone: RUN_GATE_IDS.filter(id => c[id]).length, gateTotal: RUN_GATE_IDS.length } : null;
 }
 function setPhase(n) {
   if (!(n >= 1 && n <= 4)) return;
@@ -551,10 +559,14 @@ function setPhase(n) {
 }
 function trainPhaseCard() {
   const ph = trainPhase(), z = trainZone2(), sg = phaseSuggest();
+  const ba = bodyAvg(weights()), gc = S().guide_chk || {}, gd = RUN_GATE_IDS.filter(id => gc[id]).length;
+  const gateLine = ph === 1 ? `<p class="note" style="margin:0 0 6px">🚦 ก่อนวิ่ง: น้ำหนักเฉลี่ย 14 วัน ${ba ? '<b>' + r1(ba.weight) + ' กก.</b>' : '—'} (เกณฑ์ ≤100 กก.) · ด่านร่างกาย <b>${gd}/${RUN_GATE_IDS.length}</b> ข้อ</p>` : '';
   return `<div class="tcard" style="margin-bottom:10px"><div class="tch">🏃 เฟสการฝึก ${ph}/4 · ${esc(TRAIN_PHASES[ph][0])}</div>
     <p class="note" style="margin:4px 0 6px">${esc(TRAIN_PHASES[ph][1])}</p>
     <p class="note" style="margin:0 0 6px">❤️ HR Zone 2: <b>${z.lo}–${z.hi} bpm</b>${` (Karvonen 40–59% HRR · RHR ${z.rhr})`}${z.dyn ? '' : ' · ใส่วันเกิดในตั้งค่าเพื่อคำนวณจากอายุ'}<br>🚴 ปั่น: <b>${z.bikeLo}–${z.bikeHi} bpm</b></p>
-    ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 7 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div><button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
+    ${gateLine}
+    ${sg ? `<div class="note2" style="margin:6px 0">🎉 น้ำหนักเฉลี่ย 14 วัน ${sg.avg} กก. ถึงเกณฑ์เฟส ${sg.to} แล้ว · ให้เข่าพร้อมก่อนค่อยเลื่อน</div>${ph === 1 && sg.gateDone < sg.gateTotal ? `<div class="note2" style="margin:6px 0">⚠️ ด่านร่างกายยังไม่ครบ (${sg.gateDone}/${sg.gateTotal} ข้อ) · เช็กในคู่มือก่อนเริ่มวิ่ง</div><button class="btn full" style="min-height:44px" onclick="openGuide('run')">📘 เปิดด่านวิ่งในคู่มือ ›</button>` : ''}<button class="btn pri full" onclick="setPhase(${sg.to})">เลื่อนเป็นเฟส ${sg.to}: ${esc(TRAIN_PHASES[sg.to][0])}</button>` : ''}
+    <button class="btn full" style="min-height:44px;margin-top:8px" onclick="openGuide('run')">📘 คู่มือ 50 สัปดาห์ ›</button>
     <div style="display:flex;gap:8px;margin-top:8px">${ph === 3 ? `<button class="btn full" style="flex:1" onclick="setPhase(4)">🏁 ปลดเฟส 4 ซ้อมฮาล์ฟมาราธอน</button>` : ''}${ph > 1 ? `<button class="btn full" style="flex:1" onclick="setPhase(${ph - 1})">↩ ย้อนไปเฟส ${ph - 1}</button>` : ''}</div></div>`;
 }
 function p1WeekPlan(td, rec) {
@@ -562,6 +574,10 @@ function p1WeekPlan(td, rec) {
   if (rec && rec.level === 'red') return { title: 'พัก', sub: 'วันนี้พัก · เดินเบา 15–20 นาที (ไฟแดงฟื้นตัว)', isRest: true };
   const ph = trainPhase(), pd = p1PhaseDay(ph, dow);
   if (!pd.lift) return { title: pd.title, sub: pd.sub, isRest: false };
+  if (typeof plan === 'function' && plan() && typeof nextDayIdx === 'function') {
+    const pl = plan(), day = pl.days[nextDayIdx()] || pl.days[0];
+    if (day) return { title: 'เวท: ' + day.name, sub: (day.items || []).map(exName).join(', '), isRest: false };
+  }
   // จ(1)/พ(3)/ศ(5) สลับเวท A/B 25 นาที
   const ms = new Date(td + 'T12:00:00').getTime() - new Date('2026-01-05T12:00:00').getTime();
   const days = Math.floor(ms / 86400000);
@@ -609,7 +625,10 @@ const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 
 const parentOf = t => t === 'quotes' ? (curProfile() === 'p2' ? 'today' : 'sum') : (PARENT[t] || t);
 function go(t) { tab = t; openRow = ''; lsSet(UI_STORE, JSON.stringify({ tab: parentOf(t), at: Date.now() })); render(); document.getElementById('app').scrollTop = 0; if (t === 'coach') scrollChat(); }
 // คู่มือ 50 สัปดาห์: โหลด js/guides.js ครั้งแรกตอนเปิดหน้า (ไม่ถ่วงหน้าแรก)
-function openGuide() {
+let guideBack = 'sum', guidePendSec = '';
+function openGuide(sec) {
+  guideBack = (tab && tab !== 'guide') ? tab : 'sum';
+  if (sec) { if (typeof GUIDE !== 'undefined') guideSec = sec; else guidePendSec = sec; }
   if (!document.getElementById('guidejs')) {
     const s = document.createElement('script'); s.id = 'guidejs'; s.src = 'js/guides.js?v=' + encodeURIComponent(APP_BUILD);
     s.onerror = () => { s.remove(); toast('โหลดคู่มือไม่สำเร็จ ลองใหม่'); if (tab === 'guide') go('sum'); };
@@ -617,7 +636,7 @@ function openGuide() {
   }
   go('guide');
 }
-const guideWait = () => '<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go(\'sum\')">‹</button><div class="hd-title">📘 คู่มือ 50 สัปดาห์</div></div></div></div><div class="wrap"><div class="empty">กำลังโหลด…</div></div>';
+const guideWait = () => '<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go(guideBack || \'sum\')">‹</button><div class="hd-title">📘 คู่มือ 50 สัปดาห์</div></div></div></div><div class="wrap"><div class="empty">กำลังโหลด…</div></div>';
 function render() {
   const app = document.getElementById('app');
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.t === parentOf(tab)));

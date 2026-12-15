@@ -340,6 +340,45 @@ test.describe('สูตรคำนวณ', () => {
     expect(r.pics).toBe(true);
   });
 
+  test('p1WeekPlan: วันเวทตรงกับ nextDayIdx() ของแผนจริง', async ({ page }) => {
+    const r = await page.evaluate(() => {
+      D.settings.train_phase = 1;
+      D.settings.plan = { days: [{ name: 'Day A', items: [{ id: 'a1', name: 'ท่า1' }, { id: 'a2', name: 'ท่า2' }] }, { name: 'Day B', items: [{ id: 'b1', name: 'ท่า3' }] }] };
+      D.sets = [{ day_idx: 0, created_at: '2026-12-10 08:00' }];
+      return { idx: nextDayIdx(), mon: p1WeekPlan('2026-12-14', null) };
+    });
+    expect(r.idx).toBe(1);
+    expect(r.mon).toMatchObject({ title: 'เวท: Day B', sub: 'ท่า3' });
+  });
+
+  test('recoveryToday: นอนน้อย/แบตต่ำแต่ RHR ปกติ ไม่เป็น green', async ({ page }) => {
+    const r = await page.evaluate(([td]) => {
+      D.daily = Array.from({ length: 10 }, (_, i) => ({ date: addDays(td, -i - 1), rhr: 60, sleep_min: 420 }))
+        .concat([{ date: td, rhr: 60, sleep_min: 300, garmin_at: td + ' 07:00', bb_wake: 20 }]);
+      return { rec: recoveryToday(td), rd: readiness(td) };
+    }, [TODAY]);
+    expect(r.rd).not.toBeNull();
+    expect(r.rec.level).not.toBe('green');
+  });
+
+  test('phaseSuggest: เฉลี่ย 14 วัน ≤100 + ติ๊ก 3/5 = to 2, gateDone 3', async ({ page }) => {
+    const sg = await page.evaluate(() => {
+      D.settings.train_phase = 1;
+      D.settings.guide_chk = { gate_walk: true, gate_calf: true, gate_box: true };
+      D.log = [{ kind: 'weight', date: addDays(todayIso(), -1), time: '07:00', weight: 99 }, { kind: 'weight', date: todayIso(), time: '07:00', weight: 99 }];
+      return phaseSuggest();
+    });
+    expect(sg).toMatchObject({ to: 2, gateDone: 3, gateTotal: 5 });
+  });
+
+  test('ปุ่มคู่มือจากแท็บฝึก เปิดแท็บ run และ ‹ กลับแท็บฝึก', async ({ page }) => {
+    await tab(page, 'train');
+    await page.locator('#app button', { hasText: 'คู่มือ 50 สัปดาห์' }).first().click();
+    await expect(page.locator('.g-tab.on')).toHaveAttribute('data-sec', 'run');
+    await page.locator('button[aria-label="กลับ"]').click();
+    expect(await page.evaluate(() => tab)).toBe('train');
+  });
+
   test('bikeHrMet', async ({ page }) => {
     const met = (name, hr, s = { birth: '1986-01-01' }) => page.evaluate(([n, h, x]) => { D.settings = x; const r = bikeHrMet(n, h); return r && r.met; }, [name, hr, s]);
     const bike = 'ปั่นอยู่กับที่';
