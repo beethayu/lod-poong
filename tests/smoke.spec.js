@@ -320,6 +320,26 @@ test.describe('สูตรคำนวณ', () => {
     await expect(hard).not.toContainText('ปลดล็อก');
   });
 
+  test('templatePlan: <= 3 วัน = A/B Hip-Biased วันละ 5 ท่า', async ({ page }) => {
+    const r = await page.evaluate(() => {
+      Object.assign(D.settings, { equip: ['db', 'bench', 'bar', 'sand'], train_days: [1, 3, 5], base: {} });
+      const ids = () => templatePlan().days.map(d => d.items.map(i => i.id));
+      const normal = ids(), carry = itemOf('suitcase');
+      D.settings.base = { knee: 1 };
+      const sore = ids();
+      D.settings.train_days = [1, 2, 4, 5];
+      return { normal, sore, carry, four: ids().length, eq: myEq(), pics: ['sand_box_squat', 'suitcase'].every(id => !!FLAT[id]) };
+    });
+    expect(r.eq).toEqual(expect.arrayContaining(['db', 'bench', 'bar', 'sand']));
+    expect(r.normal.map(d => d.length)).toEqual([5, 5]);
+    expect(r.normal[0]).toContain('sand_box_squat');
+    expect(r.normal[1]).toContain('suitcase');
+    expect(r.sore[1][0]).toBe('box_squat');   // เข่าเจ็บ: ไม่ลันจ์
+    expect(r.carry).toMatchObject({ lo: 30, hi: 45 });
+    expect(r.four).toBe(4);
+    expect(r.pics).toBe(true);
+  });
+
   test('bikeHrMet', async ({ page }) => {
     const met = (name, hr, s = { birth: '1986-01-01' }) => page.evaluate(([n, h, x]) => { D.settings = x; const r = bikeHrMet(n, h); return r && r.met; }, [name, hr, s]);
     const bike = 'ปั่นอยู่กับที่';
