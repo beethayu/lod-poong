@@ -106,7 +106,7 @@ function sumHtml() {
   }
   return `<div class="hd tall"><div class="hd-in"><div class="hd-top"><div class="hd-title">📊 สรุป</div></div>
       <div class="seg-dk">${[[30, '30 วัน'], [90, '90 วัน'], [0, 'ทั้งหมด']].map(([v, n]) => `<button class="${sumRange === v ? 'on' : ''}" onclick="sumRange=${v};render()">${n}</button>`).join('')}</div></div></div>
-    <div class="wrap">
+    <div class="wrap">${curProfile() === 'p1' && (num(s.wp_w0) || WP) ? '<div style="margin-top:12px">' + wpBarHtml(td) + '</div>' : ''}
       <div class="float"><div class="big2"><b>−${lost > 0 ? lost : 0} กก.</b><span>ลดไปแล้ว ตั้งแต่ ${first ? thDate(first.date) : '-'}</span></div>
         <div class="coach" style="margin:0;box-shadow:none;border-radius:0;background:none"><div class="goal" style="background:none;border:0"><div class="gl"><span>เริ่ม ${first ? first.w : '-'}</span><b>ล่าสุด ${lw ? lw.weight : '-'} · ${Math.round(pct * 100)}%</b><span>เป้า ${g}</span></div>
           <div class="gbar"><i style="width:${pct * 100}%"></i><em style="left:${pct * 100}%"></em></div>

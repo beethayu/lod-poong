@@ -582,6 +582,71 @@ function profChipHtml() {
   const ico = p.sex === 'female' ? '👩' : p.sex === 'male' ? '👨' : '👤';
   return `<button class="profchip" onclick="openProfiles()" aria-label="สลับโปรไฟล์">${ico} ${esc(p.name || p.id)} ▾</button>`;
 }
+// ===== หน้าแรกแบบ C "รายการบรรทัดเดียว" (โปรไฟล์ p1) =====
+// หัว: วงแคลเหลือ + หลอดกินแล้ว/โปรตีน · การ์ดเตือนขึ้นเหนือรายการเมื่อเข้าเงื่อนไข
+// รายการ: แถวเดียวต่อเรื่อง แตะแล้วกางการ์ดเดิมในที่ (จำสถานะใน lp_fold) · ตัวเลขสีส้ม/แดงเมื่อต้องระวัง
+function tdlRow(k, open, ico, label, val, lv, act, body, nav) {
+  const tap = nav ? nav : `tdlFold('${k}')`;
+  return `<div class="tdl-it${open ? ' open' : ''}"><div class="tdl-row" role="button" tabindex="0" onclick="${tap}">
+    <span class="tdl-ico">${ico}</span><span class="tdl-l">${esc(label)}</span><span class="tdl-v${lv ? ' ' + lv : ''}">${esc(val)}</span>
+    ${act || ''}<span class="tdl-chev">${nav ? '›' : open ? '▴' : '▾'}</span></div>${open && body ? `<div class="tdl-body">${body()}</div>` : ''}</div>`;
+}
+// แถว IF/คาเฟอีนที่กางเองจากลิงก์แจ้งเตือน (ifMode/caffMode): แตะ = ปิดโหมดแล้วพับ
+function tdlFold(k) {
+  const m = k === 'if' ? ifMode : k === 'caff' ? caffMode : '';
+  if (k === 'if') ifMode = ''; if (k === 'caff') caffMode = '';
+  if (m && !foldGet()[k]) { keepScroll(); return; }
+  foldToggle(k);
+}
+function tdlIfStart() { const f = foldGet(); f.if = 1; lsSet('lp_fold', JSON.stringify(f)); ifSel = selNow(); ifMode = 'start'; keepScroll(); }
+function todayListP1(s, tg, td, t, budget, exAdd, fold) {
+  const wg = num(s.water_goal) || 2500;
+  // IF
+  let ifVal = 'ยังไม่เริ่ม', ifLv = '', ifAct = `<button class="tdl-act pri" onclick="event.stopPropagation();tdlIfStart()">เริ่ม</button>`;
+  if (s.if_on) {
+    const min = Math.max(0, (Date.now() - ifStartMs(s.if_on)) / 60000), full = min >= ifGoal() * 60;
+    ifVal = full ? 'ครบ ' + ifGoal() + ' ชม. แล้ว' : 'กำลังอด ' + hm(min) + ' ชม.'; ifLv = full ? 'ok' : ''; ifAct = '';
+  } else if (ifDue()) { ifVal = 'ถึงเวลาเริ่ม'; ifLv = 'warn'; }
+  // คาร์บ · ไขมัน (โปรตีนอยู่บนหัวแล้ว)
+  const capLv = (v, g) => g && v > g * 1.1 ? 'red' : '';
+  const macLv = capLv(t.carb, tg.carb) || capLv(t.fat, tg.fat);
+  // ฝึก
+  const rec = recoveryToday(td), pl = p1WeekPlan(td, rec);
+  const trLv = rec && rec.level === 'red' ? 'red' : rec && rec.level === 'yellow' ? 'warn' : '';
+  const trVal = String(pl.title).split(' / ')[0] + (rec && rec.level === 'yellow' ? ' · เบาลง' : '');
+  // ก้าว
+  const goal = num(s.step_goal) || 8000, si = stepInfo(td), nd = hasGarmin() ? neatDrop(td) : null;
+  const stVal = si ? fmt(si.steps) + ' / ' + fmt(goal) : 'ยังไม่มีก้าววันนี้';
+  // แบต · การนอน
+  const gm = hasGarmin(), x = dailyOf(td), nw = gm ? bbNow(td) : null, bb = nw ? nw.v : (gm ? bbWake(td) : null);
+  const sl = gv(x, 'sleep_min'), ss = sleepStats(td), rd = gm ? readiness(td) : null, ra = gm ? rhrAlert(td) : null;
+  const bdParts = []; if (bb != null) bdParts.push('แบต ' + bb); if (sl) bdParts.push('นอน ' + sleepTxt(sl));
+  const bdLv = ra || (rd && rd.lv === 'rest') ? 'red' : (ss && ss.isDebt) || (sl && sl < 360) || (bb != null && bb < 30) ? 'warn' : '';
+  // คาเฟอีน
+  const cut = caffCutOf(td), cutMin = hmToMin(cut) || 840;
+  const late = dayLogs(td).some(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')));
+  const cfDone = dayLogs(td).some(l => l.kind === 'caff' && !/หลุด/.test(String(l.note || '')));
+  const cfVal = late ? 'มีหลังจุดตัด ' + cut : cfDone ? 'คุมได้ ✓' : 'จุดตัด ' + cut;
+  // ตามแผนไหม
+  const ev = planEval(tg, t, td, budget);
+  const pnVal = !ev ? 'ยังไม่ได้จด' : ev.barLv === 'red' ? (ev.left < 0 ? 'เกิน ' + fmt(-ev.left) + ' แคล' : 'เกินแผน') : ev.barLv === 'warn' ? 'ยังไม่ตามแผน ' + ev.G.warn.length + ' อย่าง' : ev.barLv === 'wait' ? 'ระหว่างวัน · อีก ' + ev.G.wait.length + ' เป้า' : 'ครบทุกเป้า ✓';
+  const pnLv = ev ? (ev.barLv === 'red' ? 'red' : ev.barLv === 'warn' ? 'warn' : ev.barLv === 'ok' ? 'ok' : '') : '';
+  // รูปหุ่น · รอบเอว
+  const w = waists(), lw = w.length ? w[w.length - 1] : null, photos = D.photos || [], due = photos.length && nextPhotoDate() <= td;
+  const phVal = due ? 'ถึงรอบถ่ายรูป' : lw ? 'เอว ' + num(lw.waist) + ' ซม.' : 'ยังไม่ได้วัด';
+  const grLink = id => `<a class="lnk tdl-lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('${id}');if(e)e.scrollIntoView()},50)">กราฟ ›</a>`;
+  return `<div class="sec"><h3>วันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div><div class="tdl">
+    ${tdlRow('water', !!fold.water, '💧', 'น้ำ', fmt(t.water) + ' / ' + fmt(wg), t.water >= wg ? 'ok' : '', `<button class="tdl-act" onclick="event.stopPropagation();water(250)">+250</button>`, () => waterCard(td, t))}
+    ${tdlRow('if', !!(fold.if || ifMode), '⏱️', 'IF ' + ifGoal() + ':' + (24 - ifGoal()), ifVal, ifLv, ifAct, () => ifCard())}
+    ${tdlRow('mac', !!fold.mac, '🥗', 'คาร์บ · ไขมัน', fmt(t.carb) + '/' + fmt(tg.carb) + ' · ' + fmt(t.fat) + '/' + fmt(tg.fat), macLv, '', () => `<div class="tdl-sub"><span>แตะการ์ดเพื่อสลับ กินแล้ว ⇄ เหลือ</span></div>${macroBars(t, tg)}${cyclingBarHtml(td, tg)}`)}
+    ${tdlRow('train', !!fold.train, '🏃', 'ฝึก', trVal, trLv, '', () => p1WeekCard(td))}
+    ${tdlRow('steps', !!fold.steps, '👣', 'ก้าว', stVal, nd ? 'warn' : si && si.steps >= goal ? 'ok' : '', '', () => `${(D.daily || []).length ? `<div class="tdl-sub">${grLink('c_steps')}</div>` : ''}${stepCard(td)}`)}
+    ${tdlRow('body', !!fold.body, '⌚', 'แบต · การนอน', bdParts.join(' · ') || (gm ? 'รอข้อมูล' : 'ดูเพิ่ม'), bdLv, '', () => `<div class="tdl-sub">${gm ? gmBtn() : ''}${gm || (D.daily || []).length ? grLink('c_rhr') : ''}</div>${gm ? bodyCardToday(td) : ''}${hungerCard(td)}${gm ? rhrCalmCard(td) : ''}`)}
+    ${tdlRow('caff', !!(fold.caff || caffMode), '☕', 'คาเฟอีน', cfVal, late ? 'warn' : cfDone ? 'ok' : '', '', () => caffCard())}
+    ${tdlRow('plan', !!fold.plan, '📋', 'ตามแผนไหม', pnVal, pnLv, '', () => ev ? planCardHtml(ev, true) : '<div class="card pad"><div class="t2" style="white-space:normal">ยังไม่ได้จดอาหารหรือน้ำวันนี้ จดมื้อแรกแล้วการ์ดนี้จะบอกว่าตามแผนไหม</div></div>')}
+    ${tdlRow('photo', false, '📸', 'รูปหุ่น · รอบเอว', phVal, due ? 'warn' : '', '', null, "go('body')")}
+  </div>`;
+}
 function todayHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso(), t = dayT(td);
   const eb = exEatback(s), exAdd = exAll(t) * eb, budget = tg.kcal + exAdd, left = Math.round(budget - t.kcal), over = left < 0;
@@ -592,10 +657,12 @@ function todayHtml() {
       <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
         <div style="display:flex;align-items:center;gap:6px">${profChipHtml()}<button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div></div>
       <div class="ringbox"><div class="ring">${ringSvg(t.kcal, budget, over)}<div class="c"><b>${fmt(Math.abs(left))}</b><small>${over ? 'เกินเป้า' : 'เหลือกินได้'}<br>แคล</small></div></div>
-        <div class="eq"><div><span>เป้า</span><b>${fmt(tg.kcal)}</b></div><div><span>กินแล้ว</span><b>− ${fmt(t.kcal)}</b></div>
-          <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
+        ${isP2 ? `<div class="eq"><div><span>เป้า</span><b>${fmt(tg.kcal)}</b></div><div><span>กินแล้ว</span><b>− ${fmt(t.kcal)}</b></div>
+          <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div>` : `<div class="hdbars"><div class="hb"><span>กินแล้ว <b>${fmt(t.kcal)}</b> จาก ${fmt(budget)}</span><div class="hbar"><i style="width:${Math.min(100, budget ? t.kcal / budget * 100 : 0).toFixed(1)}%;background:${over ? '#ffb4a8' : '#9fe0c4'}"></i></div></div>
+          <div class="hb"><span>โปรตีน <b>${fmt(t.protein)}</b> / ${fmt(tg.protein)} ก.</span><div class="hbar"><i style="width:${Math.min(100, tg.protein ? t.protein / tg.protein * 100 : 0).toFixed(1)}%;background:#8ec5ff"></i></div></div>
+          ${exAdd > 0 ? `<div class="hbx">รวมแคลออกกำลัง +${fmt(exAdd)}</div>` : ''}</div>`}</div>
     </div></div>
-    <div class="wrap">
+    <div class="wrap">${isP2 ? `
       ${isP2 ? `${medBarHtml(td)}${weightBounce(tg, td, true)}${wpBarHtml(td)}${supCardHtml(td)}${ttcChkHtml()}${p2RepeatMealsCard(td)}${bpCardHtml(td)}${pcosCardHtml(td)}${quoteTodayCard(tg)}` : `${medBarHtml(td)}${bpCardHtml(td)}${pcosCardHtml(td)}`}
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
@@ -621,6 +688,16 @@ function todayHtml() {
       <div class="card excard" style="margin-top:8px">${trainStripToday(td)}${ex.map(l => logRow(l, true)).join('')}</div>` : ''}
       ${sumStripCard(td)}
       ${bodyNavStripCard(td)}
+` : `
+      ${medBarHtml(td)}${bpCardHtml(td)}${pcosCardHtml(td)}
+      ${garminSyncBar(td)}
+      ${hasGarmin() ? rhrAlertCard(td) : ''}
+      ${alertsHtml(tg)}
+      ${tripNow() ? tripCard() : weightBounce(tg, td, true)}
+      ${isTtcMode() ? wpBarHtml(td) : ''}${supCardHtml(td)}${ttcChkHtml()}
+      ${hasGarmin() ? neatCard(td) : ''}
+      ${bedtimeCard(td)}
+      ${todayListP1(s, tg, td, t, budget, exAdd, fold)}`}
     </div>`;
 }
 

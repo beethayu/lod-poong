@@ -56,6 +56,7 @@
   - `bpLevel()` (เกณฑ์ความดันโลหิต) · `wpProgress()` (หลอดเป้าน้ำหนักทุกโปรไฟล์) · `isTtcMode()`
 
 ### `js/today.js` — การ์ดหน้าวันนี้ & สุขภาพประจำวัน
+- **หน้าแรก p1 (รายการบรรทัดเดียว):** `todayListP1()` แถว `tdlRow()` (CSS `.tdl-*`, หัว `.hdbars`) · กาง/พับ `tdlFold()` จำใน `lp_fold` · ปุ่มเริ่ม IF `tdlIfStart()` · p2 ยังใช้ชุดการ์ดเดิมใน `todayHtml()`
 - **ภาพรวม & แผนวันนี้:** `planEval()`, `planFoldCard()`, `p1WeekCard()` (ตัวนับสัปดาห์ + ตารางสัปดาห์), `cyclingBarHtml()`, `macroBars()`, `ringSvg()`
 - **Garmin & ร่างกาย:** `garminSyncBar()`, `gmSyncNow()`, `bbPanel()`, `bbChart()`, `bodyFoldCard()`, `bodyCardToday()`, `rhrAlertCard()`, `rhrCalmCard()`, `bedtimeCard()`, `stepsFoldCard()`, `stepCard()`, `neatCard()`
 - **โหมดเดินทาง & เป้าสัปดาห์:** `tripPicker()`, `tripCard()`, `wkCard()` (`wkToggle`, `wkSave`, `wkReset`)

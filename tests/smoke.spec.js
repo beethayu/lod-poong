@@ -188,6 +188,20 @@ test.describe('คู่มือ 50 สัปดาห์', () => {
   });
 });
 
+test('หน้าแรก p1 แบบรายการบรรทัดเดียว: 9 แถว · ไม่มีตารางเลขซ้ำใต้วง · แตะแล้วกางในที่', async ({ page }) => {
+  const problems = await openApp(page);
+  await expect(page.locator('#app .tdl-row')).toHaveCount(9);
+  await expect(page.locator('#app .eq')).toHaveCount(0);
+  await expect(page.locator('#app .tdl-body')).toHaveCount(0);
+  for (const r of await page.locator('#app .tdl-row').all()) expect((await r.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await page.locator('#app .tdl-row', { hasText: 'ก้าว' }).click();
+  await expect(page.locator('#app .tdl-body')).toHaveCount(1);
+  await page.locator('#app .tdl-row', { hasText: 'IF' }).locator('.tdl-act').click();
+  await expect(page.locator('#app #ifcard')).toContainText('ยืนยันเวลาเริ่มอด');
+  expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; })).toBeLessThanOrEqual(0);
+  expect(problems).toEqual([]);
+});
+
 test.describe('คู่มือ: พับ/กางการ์ด', () => {
   test('ค่าเริ่มต้น · กดกาง · ติ๊กครบไม่พับทันที · สลับแท็บแล้วพับ · กาง/พับทั้งหมด', async ({ page }) => {
     const saves = [];
@@ -1059,7 +1073,9 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
 
   test('หลอดเป้าน้ำหนัก: โปรไฟล์อื่นใช้ goal_weight เมื่อต่ำกว่าตั้งต้น · ถึงเป้า = ข้อความต่างกันระหว่าง ttc กับอื่น ๆ · ไม่มีน้ำหนัก 7 วัน = ชวนชั่ง', async ({ page }) => {
     await setup(page, { sex: 'male', settings: { goal_weight: 90 } });
-    await page.locator('#wpcard button', { hasText: 'ตั้งเป้าน้ำหนัก' }).click();
+    // p1 ไม่อยู่โหมด ttc: หน้าแรกเป็นรายการบรรทัดเดียว ไม่มีหลอดเป้า · หลอดอยู่แท็บสรุปเมื่อตั้งแล้ว/กำลังแก้
+    await expect(page.locator('#wpcard')).toHaveCount(0);
+    await page.evaluate(() => { tab = 'sum'; wpOpen(); });
     expect(await page.locator('#wpcard input').evaluateAll(els => els.map(e => e.value))).toEqual(['99', '90']);
     await page.evaluate(() => { WP = null; D.settings.wp_w0 = 104; D.settings.wp_goal = 99; render(); });
     await expect(page.locator('#wpcard')).toContainText('ถึงเป้าแล้ว 🎉 ตั้งเป้าถัดไปได้');
