@@ -87,7 +87,8 @@ const DEFAULT_UNITS_ = [
   { unit: '1 ลูก (ลูกชิ้น)', grams: 15, applies: 'ลูกชิ้นหมู/เนื้อ/ปลา ทั่วไป' },
   { unit: '1 ถ้วยเล็ก (กับข้าว/ผัด)', grams: 130, applies: 'กับข้าว/ผัด/ต้ม 1 ถ้วยเล็ก (ข้าว 1 ถ้วยเล็ก ≈ 100 ก.)' }
 ];
-function unitPromptLines_() {
+// หน่วยตวงไทยที่ปรับค่าแล้ว (ใช้ร่วมกันทั้ง prompt และแคชหน้าเว็บ)
+function foodUnitsResolved_() {
   const rows = foodUnits_().map(u => {
     const nm = String(u.unit || '');
     let g = num_(u.grams);
@@ -102,7 +103,10 @@ function unitPromptLines_() {
     const re = m ? new RegExp(m[1].split('/')[0]) : new RegExp(d.unit);
     if (!re.test(text)) rows.push(d);
   });
-  return rows.map(u => `${u.unit} ≈ ${u.grams} ก.` + (u.applies ? ` (${u.applies})` : ''));
+  return rows;
+}
+function unitPromptLines_() {
+  return foodUnitsResolved_().map(u => `${u.unit} ≈ ${u.grams} ก.` + (u.applies ? ` (${u.applies})` : ''));
 }
 
 // คิดสารอาหารจากตาราง: e.ref + e.grams → เขียนทับ kcal/protein/carb/fat · คืนข้อความบอกที่มา
@@ -270,4 +274,24 @@ function srcLabel_(note) {
   let m = note.match(/เมนูประจำบ้าน (\S+)/); if (m) return 'เมนูประจำบ้าน ' + m[1];
   m = note.match(/Thai FCD (\S+)/); if (m) return 'ตาราง ' + m[1];
   return 'AI ประมาณ';
+}
+
+// น้ำหนักทั้งจานของสูตรเมนูประจำบ้าน (รวม N ก. หรือผลรวมวัตถุดิบ) · 0 = ไม่รู้
+function houseGrams_(h) {
+  const items = String(h.recipe || '').match(/[A-Z]+\d+:\d+(\.\d+)?/g) || [];
+  const sum = items.reduce((a, t) => a + Number(t.split(':')[1]), 0);
+  const m = String(h.recipe || '').match(/รวม\s*(\d+(\.\d+)?)\s*ก/);
+  const tot = Math.max(sum, m ? Number(m[1]) : 0);
+  return tot > 0 ? Math.round(tot * 10) / 10 : 0;
+}
+
+// แคชฐานอาหารย่อสำหรับหน้า pick (ไม่พ่วงใน getAll) · อ่านอย่างเดียว · ตัด en/fibre/sugar/sodium/source
+function getFoodCatalog() {
+  const n = v => num_(v);
+  const refs = foodRef_().list.map(r => [String(r.code), String(r.group || ''), String(r.th || ''), String(r.alias || ''),
+    n(r.kcal), n(r.protein), n(r.carb), n(r.fat), r.group === 'HOME' ? houseGrams_(r) : 0]);
+  const prods = products_().list.map(p => [String(p.code), String(p.name || ''), String(p.brand || ''), String(p.barcode || ''),
+    p.per === '100g' ? '100g' : 'serving', n(p.serving_g), n(p.kcal), n(p.protein), n(p.carb), n(p.fat)]);
+  const units = foodUnitsResolved_().map(u => [String(u.unit), n(u.grams), String(u.applies || '')]);
+  return { refs: refs, prods: prods, units: units, at: nowStr_() };
 }

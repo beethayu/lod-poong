@@ -44,6 +44,7 @@
 ## 3. แผนที่ฟีเจอร์ย่อยตามไฟล์
 
 ### `js/core.js` — แกนกลาง, API/Sync, คำนวณสูตร, โปรไฟล์
+- **แคชฐานอาหาร:** `loadFoodCatalog(force)` (`FOOD_CAT`, localStorage `lp_food_cat` อายุ 7 วัน ≤300,000 ตัวอักษร), `lsSet()` (เต็ม → ทิ้งแคชนี้แล้วเขียนซ้ำ)
 - **API & Offline Sync:** `api()`, `api1()`, `run()`, `sync()`, `pumpSync()` (retry เน็ตหลุด 4 รอบ), `load()`, `checkUpdate()`, `updGo()`
 - **โปรไฟล์ & รหัสผ่าน:** `showKeyBox()`, `showSetup()`, `openChangeKey()`, `openGemini()`, `openProfiles()`, `selectProfile()`, `doVerifyPin()`, `openNewProfile()`
 - **สูตรคำนวณกลาง:**
@@ -65,7 +66,9 @@
 ### `js/diary-food.js` — ไดอารี่, ฟอร์มอาหาร/แยกส่วนประกอบ, ออกกำลังกาย
 - **ไดอารี่:** `diaryHtml()`, `weekStrip()`, `statFloat()`, `logRow()`, `toggleRow()`, `shiftDay()`
 - **ฟอร์มจด/แก้:** `addHtml()`, `openForm()`, `editLog()`, `saveForm()`, `delLog()`, `aiEstimate()` (`#aiBtn`, `#saveBtn`)
-- **อาหารแยกส่วนประกอบ (Parts) & ปรับสัดส่วน:** `initParts()`, `scaleFood()`, `openAddPart()`, `aiEstimatePart()`, `partsEditHtml()`, `editPartGram()`, `editPartKcal()`, `syncPartsTotals()` (`#partsBox`, `#addPartBox`)
+- **อาหารแยกส่วนประกอบ (Parts) & ปรับสัดส่วน:** `initParts()`, `stepFood()`, `unitFood()`, `sizeFood()`, `stepPart()`, `unitPart()`, `sizePart()`, `parseQty()`, `mkU()`, `uStepperHtml()`, `openAddPart()`, `aiEstimatePart()`, `partsEditHtml()`, `editPartGram()`, `editPartKcal()`, `syncPartsTotals()` (`#partsBox`, `#addPartBox`)
+- **หน้าเลือกอาหารเร็ว (`pick`):** `pickListHtml()`, `quickAdd()` (กด ＋ ครั้งแรก), `pickStep()` (`.pstep` ปรับ/ลบ `log_id` เดิม), `pickScaleParts()`
+- **ค้นฐานอาหารในหน้า `pick`:** `catSectionsHtml()`, `catSearch()`, `catBase()`, `catAdd()` (＋ เฉพาะของซองแบบ serving / เมนูบ้านที่มีกรัม), `catOpen()` (FoodRef และของซอง 100g เปิดฟอร์ม 100 ก.), `calcRefNutr()` / `calcProdNutr()` (ปัดเศษเหมือน `applyRef_` / `applyProduct_`), `refreshCat()` (`#pcat`)
 - **สูตรแคลออกกำลัง:** `bikeHrMet()`, `exMet()`, `exKcal()`, `exPrev()` (`#bikeExtra`, `#exPrev`)
 
 ### `js/coach-quotes.js` — แชตโค้ช AI, คำคม, รูปหุ่น & รอบเอว
@@ -93,7 +96,7 @@
 **Endpoint Allowance (`API_ALLOW_` ใน `gas/Api.gs`):**
 - **Core (`Code.gs`):** `initSetup`, `getAll`, `saveSettings`, `saveLog`, `deleteLog`, `saveBp`, `deleteBp`, `saveMed`, `saveCycle`, `deleteCycle`, `saveSym`, `saveWorkout`, `setGeminiKey`, `changeApiKey`, `listProfiles`, `verifyPin`, `saveProfile`
 - **AI & Photo (`Coach.gs`):** `coachSend`, `coachUndo`, `clearChat`, `getTip`, `getPhoto`, `estimateFood`, `savePhoto`, `deletePhoto`, `aiPlan`, `comparePhotos`
-- **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`
+- **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`, `getFoodCatalog` (ฐานอาหารย่อ refs/prods/units ให้หน้า pick ค้นในเครื่อง)
 - **Health & Garmin (`Health.gs`, `Garmin.gs`):** `importHealth`, `garminTokens`, `importGarmin`, `garminSyncNow`, `setGhToken`
 - **Push & Telegram (`Push.gs`, `Telegram.gs`):** `savePushSub`, `pushInfo`, `pushStatus`, `pushStatusAll`, `pushMark`, `pushGone`, `tgInfo`, `saveTgConfig`, `tgTest`
 

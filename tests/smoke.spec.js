@@ -38,7 +38,7 @@ const makeData = () => ({
 
 // เปิดแอปพร้อมข้อมูลจำลอง คืนรายการปัญหาที่เจอ (ว่าง = ผ่าน)
 // saves = อาร์เรย์เก็บค่าที่ส่ง saveSettings (ใส่เฉพาะเทสต์ที่อนุญาตให้บันทึก)
-async function openApp(page, { noFonts = false, saves = null } = {}) {
+async function openApp(page, { noFonts = false, saves = null, calls = null, catalog = null, catalogFail = false } = {}) {
   const problems = [];
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') problems.push('console.error: ' + m.text()); });
@@ -55,8 +55,10 @@ async function openApp(page, { noFonts = false, saves = null } = {}) {
     if (url.hostname === 'script.google.com') {
       const { fn, args } = JSON.parse(route.request().postData() || '{}');
       if (fn === 'saveSettings' && saves) { saves.push(args[0]); return route.fulfill({ json: { ok: true, result: { ok: true } }, headers: { 'access-control-allow-origin': '*' } }); }
+      if (calls && (fn === 'saveLog' || fn === 'deleteLog')) { calls.push({ fn, args }); return route.fulfill({ json: { ok: true, result: {} }, headers: { 'access-control-allow-origin': '*' } }); }
       // อนุญาตเฉพาะคำขออ่าน · คำขอบันทึก/อื่น ๆ = ไม่ผ่าน
-      const reads = { getAll: data, pushInfo: { on: false }, tgInfo: { on: false } };
+      if (fn === 'getFoodCatalog' && catalogFail) return route.fulfill({ json: { ok: false, error: 'ฐานอาหารล่ม' }, headers: { 'access-control-allow-origin': '*' } });
+      const reads = { getAll: data, pushInfo: { on: false }, tgInfo: { on: false }, getFoodCatalog: catalog || { refs: [], prods: [], units: [] } };
       if (!(fn in reads)) problems.push('unexpected API call: ' + fn);
       return route.fulfill({ json: { ok: true, result: reads[fn] || {} }, headers: { 'access-control-allow-origin': '*' } });
     }
@@ -433,5 +435,204 @@ test.describe('สูตรคำนวณ', () => {
     expect(await page.evaluate(() => planWeek())).toBe(2);
     await expect.poll(() => saves).toEqual([{ plan_start: dayBack(7) }]);
     expect(pr).toEqual([]);
+  });
+
+  test('หน่วยจริงในฟอร์มอาหาร: - / + คำนวณจากค่าฐาน · qty และกรัมใน note ตาม · ไม่โชว์กรัมที่ไม่รู้ · ฟิลด์ _ ถูกลบก่อนบันทึก', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls });
+    await page.evaluate(() => {
+      F = null; openForm('food', 'lunch');
+      Object.assign(F, { name: 'เมนูสมมติ', qty: '2 ฟอง', kcal: 150, protein: 12, carb: 1, fat: 10.4, note: 'ไข่สมมติ 100 ก.' });
+      initParts(); render();
+    });
+    const bar = page.locator('#fScaleBar');
+    await expect(bar).toContainText('2 ฟอง');
+    await expect(bar).toContainText('≈ 100 ก.');
+    await bar.getByLabel('เพิ่มจำนวน').click();
+    const snap = () => page.evaluate(() => ({ qty: F.qty, kcal: F.kcal, protein: F.protein, carb: F.carb, fat: F.fat, note: F.note }));
+    expect(await snap()).toEqual({ qty: '3 ฟอง', kcal: 225, protein: 18, carb: 1.5, fat: 15.6, note: 'ไข่สมมติ 150 ก.' });
+    for (let i = 0; i < 4; i++) await bar.getByLabel('เพิ่มจำนวน').click();
+    for (let i = 0; i < 5; i++) await bar.getByLabel('ลดจำนวน').click();
+    expect(await snap()).toEqual({ qty: '2 ฟอง', kcal: 150, protein: 12, carb: 1, fat: 10.4, note: 'ไข่สมมติ 100 ก.' });
+    await bar.getByRole('button', { name: 'ดูเป็น ก.' }).click();
+    await expect(bar).toContainText('100 ก.');
+    expect(await page.evaluate(() => F.qty)).toBe('100 ก.');
+    await page.evaluate(() => { F = null; openForm('food', 'lunch'); Object.assign(F, { name: 'เมนูสมมติ', qty: '', kcal: 200, protein: 10, carb: 20, fat: 8, note: '' }); initParts(); render(); });
+    await expect(bar).toContainText('1 ที่');
+    expect(await bar.textContent()).not.toMatch(/≈|ก\./);
+    await bar.getByLabel('เพิ่มจำนวน').click();
+    expect(await page.evaluate(() => [F.qty, F.kcal, F.note])).toEqual(['1.5 ที่', 300, '']);
+    await page.locator('#saveBtn').click();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(Object.keys(calls[0].args[0]).filter(k => k.startsWith('_'))).toEqual([]);
+    expect(pr).toEqual([]);
+  });
+
+  test('หน่วยจริงในอาหารแยกส่วนประกอบ: ปรับรายส่วน · s คงรูป "N ก." · บันทึกแล้วไม่มีฟิลด์ _', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls });
+    await page.evaluate(() => {
+      F = null; openForm('food', 'lunch');
+      Object.assign(F, { name: 'จานสมมติ', qty: '1 จาน', kcal: 150, protein: 6, carb: 18, fat: 4, note: '',
+        parts: JSON.stringify([{ n: 'ส่วนหนึ่ง', q: '2 ชิ้น', k: 100, p: 5, c: 10, f: 3, s: '60 ก.' }, { n: 'ส่วนสอง', q: '', k: 50, p: 1, c: 8, f: 1, s: '' }]) });
+      initParts(); render();
+    });
+    const p0 = page.locator('#pq_0'), p1 = page.locator('#pq_1');
+    await expect(p0).toContainText('≈ 60 ก.');
+    await expect(p1).toContainText('1 ที่');
+    expect(await p1.textContent()).not.toMatch(/≈/);
+    await p0.getByLabel('เพิ่มจำนวน').click();
+    await p1.getByLabel('เพิ่มจำนวน').click();
+    const r = await page.evaluate(() => ({ ps: F._parts.map(p => ({ q: p.q, k: p.k, p: p.p, c: p.c, f: p.f, s: p.s })), total: F.kcal }));
+    expect(r.ps[0]).toEqual({ q: '3 ชิ้น', k: 150, p: 7.5, c: 15, f: 4.5, s: '90 ก.' });
+    expect(r.ps[1]).toEqual({ q: '1.5 ที่', k: 75, p: 1.5, c: 12, f: 1.5, s: '' });
+    expect(r.total).toBe(225);
+    await p0.getByLabel('ลดจำนวน').click();
+    expect(await page.evaluate(() => F._parts[0])).toEqual({ n: 'ส่วนหนึ่ง', q: '2 ชิ้น', k: 100, p: 5, c: 10, f: 3, s: '60 ก.' });
+    await page.locator('#saveBtn').click();
+    await expect.poll(() => calls.length).toBe(1);
+    const o = calls[0].args[0];
+    expect(Object.keys(o).filter(k => k.startsWith('_'))).toEqual([]);
+    expect(JSON.parse(o.parts).map(p => Object.keys(p).join(''))).toEqual(['nqkpcfs', 'nqkpcfs']);
+    expect(pr).toEqual([]);
+  });
+
+  test('หน้า pick: กด + → - 1 + → กด + แก้ log_id เดิม → กด - ถึง 0 = deleteLog', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls });
+    await page.evaluate(() => {
+      D.log.push({ log_id: 'HX1', date: addDays(todayIso(), -1), time: '12:00', kind: 'food', meal: 'lunch', name: 'เมนูสมมติ', qty: '1 ฟอง', kcal: 80, protein: 6, carb: 1, fat: 5.5, parts: '' });
+      openPick('lunch'); P.seg = 'hist'; render();
+    });
+    await page.locator('#pq').fill('เมนูสมมติ');
+    const row = page.locator('.prow').first();
+    await row.locator('.plus').click();
+    await expect(row.locator('.ps-v')).toHaveText('1');
+    await expect.poll(() => calls.length).toBe(1);
+    const id = calls[0].args[0].log_id;
+    expect(calls[0].fn).toBe('saveLog');
+    await row.getByLabel('เพิ่มจำนวน').click();
+    await expect(row.locator('.ps-v')).toHaveText('2');
+    await expect.poll(() => calls.length).toBe(2);
+    expect(calls[1].fn).toBe('saveLog');
+    expect(calls[1].args[0]).toMatchObject({ log_id: id, qty: '2 ฟอง', kcal: 160, protein: 12, carb: 2, fat: 11 });
+    expect(await page.evaluate(() => D.log.filter(l => l.name === 'เมนูสมมติ').length)).toBe(2);
+    await row.getByLabel('ลดจำนวน').click();
+    await expect.poll(() => calls.length).toBe(3);
+    expect(calls[2].args[0]).toMatchObject({ log_id: id, qty: '1 ฟอง', kcal: 80, protein: 6, fat: 5.5 });
+    await row.getByLabel('ลดจำนวน').click();
+    await expect.poll(() => calls.length).toBe(4);
+    expect(calls[3]).toEqual({ fn: 'deleteLog', args: [id] });
+    expect(await page.evaluate(() => D.log.filter(l => l.name === 'เมนูสมมติ').map(l => l.log_id))).toEqual(['HX1']);
+    await expect(row.locator('.plus')).toBeVisible();
+    expect(pr).toEqual([]);
+  });
+
+  // ข้อมูลสมมติล้วน (ไม่ใช่ค่า Thai FCD จริง)
+  const FAKE_CAT = {
+    refs: [['Z01', 'T', 'ของทดสอบ ก', 'ทดสอบเอ', 123.4, 7.7, 20.5, 3.3, 0],
+      ['Z02', 'HOME', 'เมนูบ้านสมมติ', '', 210, 9.5, 30.1, 6.6, 250],
+      ['Z03', 'HOME', 'เมนูบ้านไม่มีกรัม', '', 90, 4, 10, 2, 0]],
+    prods: [['PZ1', 'ขนมซองสมมติ', 'ยี่ห้อทดสอบ', '0000000000001', 'serving', 30, 150, 2.5, 18, 7.5],
+      ['PZ2', 'ผงสมมติ', 'ยี่ห้อทดสอบ', '0000000000002', '100g', 40, 380, 11, 70, 6]],
+    units: [['ฟองสมมติ', 55, 'ไข่ทดสอบ']],
+  };
+
+  test('calcRefNutr / calcProdNutr: ปัดเศษเท่ากับ applyRef_ / applyProduct_ ของ GAS', async ({ page }) => {
+    const rd = f => fs.readFileSync(path.join(ROOT, 'gas', f), 'utf8');
+    const src = { 'Code.gs': rd('Code.gs'), 'FoodRef.gs': rd('FoodRef.gs'), 'Products.gs': rd('Products.gs') };
+    const fnSrc = (file, name) => { const gs = src[file], i = gs.indexOf('function ' + name + '('); let j = gs.indexOf('{', i), d = 0;
+      for (let k = j; k < gs.length; k++) { if (gs[k] === '{') d++; else if (gs[k] === '}' && --d === 0) return gs.slice(i, k + 1); } };
+    const body = [['Code.gs', 'numStr_'], ['Code.gs', 'num_'], ['FoodRef.gs', 'refName_'], ['FoodRef.gs', 'applyRef_'], ['Products.gs', 'applyProduct_']].map(a => fnSrc(...a)).join('\n');
+    const gas = new Function('byCode', body + '\nconst foodRef_ = () => ({ byCode });\nreturn { applyRef_, applyProduct_ };')(
+      { Z01: { code: 'Z01', group: 'T', th: 'ของทดสอบ ก', kcal: 123.4, protein: 7.7, carb: 20.5, fat: 3.3 }, Z09: { code: 'Z09', group: 'T', th: 'ของทดสอบ ข', kcal: 77.7, protein: 0.5, carb: 13.4, fat: 1.1 } });
+    await openApp(page);
+    for (const [code, g] of [['Z01', 100], ['Z01', 37.5], ['Z01', 1], ['Z09', 63], ['Z09', 250.5], ['Z09', 3000]]) {
+      const e = { ref: code, grams: g, name: 'ทดสอบ' }; gas.applyRef_(e);
+      const mine = await page.evaluate(([c, gg]) => calcRefNutr(c === 'Z01' ? { kcal: 123.4, protein: 7.7, carb: 20.5, fat: 3.3 } : { kcal: 77.7, protein: 0.5, carb: 13.4, fat: 1.1 }, gg), [code, g]);
+      expect(mine, code + ' ' + g).toEqual({ kcal: e.kcal, protein: e.protein, carb: e.carb, fat: e.fat });
+    }
+    const P1 = { per: 'serving', sg: 30, kcal: 150, protein: 2.5, carb: 18, fat: 7.5 }, P2 = { per: '100g', sg: 40, kcal: 380, protein: 11, carb: 70, fat: 6 };
+    for (const [pr, sv, g] of [[P1, 1, 0], [P1, 1.5, 0], [P1, 3, 0], [P2, 1, 0], [P2, 2, 0], [P2, 1, 55], [P2, 1, 123.5]]) {
+      const e = { servings: sv, grams: g };
+      gas.applyProduct_(e, { per: pr.per, serving_g: pr.sg, kcal: pr.kcal, protein: pr.protein, carb: pr.carb, fat: pr.fat });
+      const mine = await page.evaluate(([a, b, c]) => calcProdNutr(a, b, c), [pr, sv, g]);
+      expect(mine, JSON.stringify([pr.per, sv, g])).toEqual({ kcal: e.kcal, protein: e.protein, carb: e.carb, fat: e.fat });
+    }
+  });
+
+  test('pick ค้นฐานอาหาร: ประวัติ · ของซอง + · เมนูบ้านมีกรัม + · FoodRef ไม่มี + เปิดฟอร์ม 100 ก.', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls, catalog: FAKE_CAT });
+    await page.evaluate(() => {
+      D.log.push({ log_id: 'HX9', date: addDays(todayIso(), -1), time: '12:00', kind: 'food', meal: 'lunch', name: 'ทดสอบประวัติ', qty: '1 ที่', kcal: 100, protein: 5, carb: 10, fat: 2, parts: '' });
+      openPick('lunch'); P.seg = 'hist'; render();
+    });
+    await page.waitForFunction(() => FOOD_CAT);
+    await page.locator('#pq').fill('ทดสอบ');
+    await expect(page.locator('.prow', { hasText: 'ทดสอบประวัติ' }).locator('.plus')).toBeVisible();
+    const prod = page.locator('.prow', { hasText: 'ขนมซองสมมติ' });
+    await expect(prod.locator('.plus')).toBeVisible();
+    await prod.locator('.plus').click();
+    await expect(prod.locator('.ps-v')).toHaveText('1');
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0].args[0]).toMatchObject({ name: 'ขนมซองสมมติ (ยี่ห้อทดสอบ)', qty: '1 ที่', kcal: 150, protein: 2.5, carb: 18, fat: 7.5, note: '30 ก.' });
+    await prod.getByLabel('เพิ่มจำนวน').click();
+    await expect.poll(() => calls.length).toBe(2);
+    expect(calls[1].args[0]).toMatchObject({ log_id: calls[0].args[0].log_id, qty: '1.5 ที่', kcal: 225, note: '45 ก.' });
+    await page.locator('#pq').fill('เมนูบ้าน');
+    const home = page.locator('.prow', { hasText: 'เมนูบ้านสมมติ' });
+    await expect(home.locator('.plus')).toBeVisible();
+    await expect(page.locator('.prow', { hasText: 'เมนูบ้านไม่มีกรัม' }).locator('.plus')).toHaveCount(0);
+    await page.locator('#pq').fill('ของทดสอบ');
+    const ref = page.locator('.prow', { hasText: 'ของทดสอบ ก' });
+    await expect(ref).toBeVisible();
+    await expect(ref.locator('.plus')).toHaveCount(0);
+    await ref.locator('.pb').click();
+    await expect(page.locator('#f_qty')).toHaveValue('100 ก.');
+    await expect(page.locator('#f_kcal')).toHaveValue('123');
+    expect(calls.length).toBe(2);
+    expect(pr).toEqual([]);
+  });
+
+  test('getFoodCatalog ล้มเหลว: หน้า pick ยังค้นจากประวัติและเพิ่มได้', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls, catalogFail: true });
+    await page.evaluate(() => {
+      D.log.push({ log_id: 'HX8', date: addDays(todayIso(), -1), time: '12:00', kind: 'food', meal: 'lunch', name: 'เมนูสมมติ', qty: '1 ฟอง', kcal: 80, protein: 6, carb: 1, fat: 5.5, parts: '' });
+      openPick('lunch'); P.seg = 'hist'; render();
+    });
+    await expect(page.locator('#pcat')).toContainText('โหลดฐานอาหารไม่ได้');
+    await page.locator('#pq').fill('เมนูสมมติ');
+    await page.locator('.prow').first().locator('.plus').click();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(await page.evaluate(() => FOOD_CAT)).toBeNull();
+    expect(pr.filter(x => !/getFoodCatalog|ฐานอาหารล่ม/.test(x))).toEqual([]);
+  });
+
+  test('lsSet: พื้นที่เต็ม → ทิ้ง lp_food_cat แล้วเขียน lp_q ได้ · แคชเกิน 300,000 ตัวอักษรอยู่ในหน่วยความจำอย่างเดียว', async ({ page }) => {
+    await openApp(page, { catalog: FAKE_CAT });
+    const r = await page.evaluate(async () => {
+      await loadFoodCatalog(true);
+      const stored = localStorage.getItem('lp_food_cat') !== null;
+      const orig = Storage.prototype.setItem; let thrown = 0;
+      Storage.prototype.setItem = function (k, v) { if (k !== 'lp_food_cat' && localStorage.getItem('lp_food_cat') !== null) { thrown++; throw new Error('QuotaExceededError'); } return orig.call(this, k, v); };
+      lsSet('lp_q', '[{"x":1}]');
+      Storage.prototype.setItem = orig;
+      const afterFull = { cat: localStorage.getItem('lp_food_cat'), q: localStorage.getItem('lp_q'), thrown };
+      // แคชใหญ่เกินเพดาน
+      FOOD_CAT = null;
+      const big = { refs: Array.from({ length: 4000 }, (_, i) => ['B' + i, 'T', 'ของสมมติยาว ' + 'ก'.repeat(60) + i, 'alias' + i, 1, 1, 1, 1, 0]), prods: [], units: [] };
+      const f0 = window.fetch;
+      window.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ ok: true, result: big }), json: async () => ({ ok: true, result: big }) });
+      await loadFoodCatalog(true);
+      window.fetch = f0;
+      return { stored, afterFull, bigLen: JSON.stringify(FOOD_CAT).length, mem: !!FOOD_CAT, ls: localStorage.getItem('lp_food_cat') };
+    });
+    expect(r.stored).toBe(true);
+    expect(r.afterFull).toEqual({ cat: null, q: '[{"x":1}]', thrown: 1 });
+    expect(r.bigLen).toBeGreaterThan(300000);
+    expect(r.mem).toBe(true);
+    expect(r.ls).toBeNull();
   });
 });

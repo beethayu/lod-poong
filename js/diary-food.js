@@ -39,7 +39,60 @@ function editLog(id) {
   initParts();
   go('add');
 }
-const PART_SCALES = [0.5, 0.75, 1, 1.5];
+// ---------- หน่วยนับจริง: แกะ "2 ฟอง" / "1.5 ทัพพี" / "150 ก." จาก qty แล้วปรับด้วย - / + (คำนวณจากค่าฐานเสมอ) ----------
+const UNITS_COUNT = ['ฟอง', 'ชิ้น', 'น่อง', 'ซอง', 'ขวด', 'กระป๋อง', 'ลูก', 'ใบ', 'ตัว', 'ผล', 'อัน', 'แผ่น', 'ห่อ', 'กล่อง', 'ถุง', 'ไม้', 'คำ', 'แท่ง', 'เม็ด', 'หัว', 'ก้อน', 'ปีก'];
+const UNITS_MEASURE = ['ทัพพี', 'ช้อนโต๊ะ', 'ช้อนชา', 'ช้อน', 'จาน', 'ถ้วย', 'ชาม', 'แก้ว', 'ที่', 'ชุด', 'ถาด', 'มล.'];
+const QTY_NUM = '(\\d+\\s*/\\s*\\d+|\\d+(?:\\.\\d+)?|ครึ่ง|½)';
+const QTY_GRAM_RE = new RegExp('^\\s*' + QTY_NUM + '\\s*(?:ก\\.|กรัม|[gG](?![A-Za-z]))');
+const QTY_UNIT_RE = new RegExp('^\\s*' + QTY_NUM + '\\s*(' + UNITS_COUNT.concat(UNITS_MEASURE).sort((a, b) => b.length - a.length).join('|').replace(/\./g, '\\.') + ')');
+function qtyNum(s) {
+  s = String(s).replace(/\s+/g, '');
+  if (s === 'ครึ่ง' || s === '½') return 0.5;
+  const m = s.match(/^(\d+)\/(\d+)$/);
+  return m ? (Number(m[2]) > 0 ? Number(m[1]) / Number(m[2]) : 0) : Number(s);
+}
+const roundAmt = a => Math.round(a * 100) / 100;
+const fmtAmt = a => String(roundAmt(a));
+function parseQty(qty) {
+  const q = String(qty || ''), g = q.match(QTY_GRAM_RE);
+  if (g && qtyNum(g[1]) > 0) return { amt: qtyNum(g[1]), unit: 'ก.', rest: q.slice(g[0].length), known: true, gram: true, count: false };
+  const m = q.match(QTY_UNIT_RE);
+  if (m && qtyNum(m[1]) > 0) return { amt: qtyNum(m[1]), unit: m[2], rest: q.slice(m[0].length), known: true, gram: false, count: UNITS_COUNT.indexOf(m[2]) >= 0 };
+  return { amt: 1, unit: 'ที่', rest: '', known: false, gram: false, count: false };
+}
+function uDefaultStep(u) { return u.gm ? (u.baseG >= 100 ? 25 : 10) : (u.count ? 1 : 0.5); }
+// u = สถานะหน่วยของรายการเดียว: baseAmt/baseG = จำนวน/กรัมตอนเริ่ม (ฐาน) · amt = จำนวนตอนนี้ · gm = โหมดกรัม
+function mkU(qty, noteG) {
+  const q = parseQty(qty), ng = noteG > 0 ? noteG : 0;
+  const u = { unit: q.unit, rest: q.rest, known: q.known, count: q.count, gramBase: q.gram, gm: q.gram, baseAmt: q.amt, amt: q.amt,
+    baseG: q.gram ? q.amt : ng, noteG: ng, touched: false };
+  u.step = uDefaultStep(u);
+  return u;
+}
+const uRatio = u => u.gm ? u.amt / u.baseG : u.amt / u.baseAmt;
+function uQty(u) { return u.gm && !u.gramBase ? `${fmtAmt(u.amt)} ก.` : `${fmtAmt(u.amt)} ${u.unit}${u.rest}`; }
+function uStep(u, dir) { u.touched = true; u.amt = Math.max(u.gm ? 5 : 0.5, roundAmt(u.amt + dir * u.step)); }
+function uToggleUnit(u) {
+  if (!(u.baseG > 0) || u.gramBase) return;
+  const r = uRatio(u); u.touched = true; u.gm = !u.gm;
+  u.amt = u.gm ? r1(u.baseG * r) : roundAmt(u.baseAmt * r);
+  u.step = uDefaultStep(u);
+}
+function uToggleStep(u) { u.step = u.gm ? (u.step === 10 ? 25 : 10) : (u.step === 0.5 ? 1 : 0.5); }
+function uFromRatio(u, r) { u.amt = u.gm ? r1(u.baseG * r) : roundAmt(u.baseAmt * r); }
+function scaleGrams(text, r) { return String(text || '').replace(/(\d+(?:\.\d+)?)\s*ก\./g, (m, n) => r1(Math.max(0, Number(n) * r)) + ' ก.'); }
+function scaleQtyStr(q, r) {
+  const p = parseQty(q); if (!p.known) return q;
+  return `${fmtAmt(p.amt * r)} ${p.unit}${p.rest}`;
+}
+function uStepperHtml(u, dec, inc, unitFn, stepFn) {
+  const g = !u.gm && u.baseG > 0 ? ` <small>≈ ${fmt(Math.round(u.baseG * uRatio(u)))} ก.</small>` : '';
+  const toggle = u.baseG > 0 && !u.gramBase ? `<button type="button" class="us-chip" onclick="${unitFn}">${u.gm ? 'ดูเป็น ' + esc(u.unit) : 'ดูเป็น ก.'}</button>` : '';
+  return `<div class="us-row"><button type="button" class="us-b" onclick="${dec}" aria-label="ลดจำนวน">−</button>
+    <div class="us-v"><b>${fmtAmt(u.amt)}</b> ${esc(u.gm ? 'ก.' : u.unit)}${g}</div>
+    <button type="button" class="us-b" onclick="${inc}" aria-label="เพิ่มจำนวน">+</button></div>
+    <div class="us-opts">${toggle}<button type="button" class="us-chip" onclick="${stepFn}">ก้าวละ ${u.step}${u.gm ? ' ก.' : ''}</button></div>`;
+}
 const RICE_PART_RE = /^ข้าว(\s*(สวย|เหนียว|กล้อง|ไรซ์เบอ(ร์)?รี่|หอมมะลิ|ขาว|เจ้า))?(\s*(หุง)?สุก|\s*นึ่ง)?$/;
 function partGrams(s) {
   const m = String(s || '').match(/(\d+(?:\.\d+)?)\s*ก\./);
@@ -49,10 +102,14 @@ function setPartGrams(s, g) {
   return String(s || '').replace(/(\d+(?:\.\d+)?)\s*ก\./, r1(Math.max(0, g)) + ' ก.');
 }
 function initSingleBase() {
-  if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) { delete F._sbase; delete F._sscale; return; }
+  if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) { if (F) { delete F._sbase; delete F._su; } return; }
   F._sbase = { k: Math.max(0, Math.round(num(F.kcal))), p: Math.max(0, r1(num(F.protein))),
-    c: Math.max(0, r1(num(F.carb))), f: Math.max(0, r1(num(F.fat))) };
-  F._sscale = 1;
+    c: Math.max(0, r1(num(F.carb))), f: Math.max(0, r1(num(F.fat))), note: String(F.note || '') };
+  F._su = mkU(F.qty, partGrams(F.note));
+}
+function renderFoodStep() {
+  const el = document.getElementById('fScaleBar');
+  if (el && F && F._su) el.innerHTML = uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'sizeFood()');
 }
 function initParts() {
   if (!F) return;
@@ -61,10 +118,10 @@ function initParts() {
     F._parts = ps.map(p => ({ n: String(p.n || '').trim(), q: String(p.q || '').trim(),
       k: Math.max(0, Math.round(num(p.k))), p: Math.max(0, r1(num(p.p))), c: Math.max(0, r1(num(p.c))), f: Math.max(0, r1(num(p.f))), s: String(p.s || '').trim() }));
     F._pbase = F._parts.map(p => { const g = partGrams(p.s); return { k: p.k, p: p.p, c: p.c, f: p.f, g: g > 0 ? g : null, s: p.s }; });
-    F._pscale = F._parts.map(() => 1);
-    delete F._sbase; delete F._sscale;
+    F._pu = F._parts.map((p, i) => mkU(p.q, F._pbase[i].g));
+    delete F._sbase; delete F._su;
   } else {
-    delete F._parts; delete F._pbase; delete F._pscale;
+    delete F._parts; delete F._pbase; delete F._pu;
     initSingleBase();
   }
 }
@@ -79,27 +136,36 @@ function onFoodNumEdit(field, val) {
   F[field] = val;
   if (!F._parts || F._parts.length < 2) {
     initSingleBase();
-    const st = document.getElementById('fScaleTag'); if (st) st.textContent = '';
-    const bar = document.getElementById('fScaleBar');
-    if (bar) bar.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('on', PART_SCALES[idx] === 1));
+    renderFoodStep();
   }
   updateSaveBtn();
 }
-function scaleFood(mult) {
-  if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) return;
-  if (!F._sbase) initSingleBase();
-  const b = F._sbase;
-  if (!(b.k > 0 || b.p > 0 || b.c > 0 || b.f > 0)) return toast('ใส่แคลอรี่ก่อนปรับตัวคูณ');
-  setField('kcal', Math.max(0, Math.round(b.k * mult)));
-  setField('protein', Math.max(0, r1(b.p * mult)));
-  setField('carb', Math.max(0, r1(b.c * mult)));
-  setField('fat', Math.max(0, r1(b.f * mult)));
-  F._sscale = mult;
-  const st = document.getElementById('fScaleTag'); if (st) st.textContent = mult === 1 ? '' : ` (×${mult})`;
-  const bar = document.getElementById('fScaleBar');
-  if (bar) bar.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('on', PART_SCALES[idx] === mult));
+function onQtyEdit(val) {
+  if (!F || F.kind !== 'food') return;
+  F.qty = val;
+  if (!F._parts || F._parts.length < 2) { initSingleBase(); renderFoodStep(); }
+}
+function applyFoodU() {
+  const u = F._su, b = F._sbase, r = uRatio(u);
+  setField('kcal', Math.max(0, Math.round(b.k * r)));
+  setField('protein', Math.max(0, r1(b.p * r)));
+  setField('carb', Math.max(0, r1(b.c * r)));
+  setField('fat', Math.max(0, r1(b.f * r)));
+  setField('qty', uQty(u));
+  if (u.noteG > 0) setField('note', scaleGrams(b.note, r));
+  renderFoodStep();
   updateSaveBtn();
 }
+function foodStepReady() {
+  if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) return false;
+  if (!F._sbase) initSingleBase();
+  const b = F._sbase;
+  if (!(b.k > 0 || b.p > 0 || b.c > 0 || b.f > 0)) { toast('ใส่แคลอรี่ก่อนปรับจำนวน'); return false; }
+  return true;
+}
+function stepFood(dir) { if (foodStepReady()) { uStep(F._su, dir); applyFoodU(); } }
+function unitFood() { if (foodStepReady()) { uToggleUnit(F._su); applyFoodU(); } }
+function sizeFood() { if (foodStepReady()) { uToggleStep(F._su); renderFoodStep(); } }
 function openAddPart() {
   if (!F || F.kind !== 'food') return;
   readForm();
@@ -184,13 +250,13 @@ function confirmAddPart() {
       s: String(F.note || '').trim().slice(0, 200) };
     F._parts = [p1, np];
     F._pbase = F._parts.map(x => { const g = partGrams(x.s); return { k: x.k, p: x.p, c: x.c, f: x.f, g: g > 0 ? g : null, s: x.s }; });
-    F._pscale = [1, 1];
-    delete F._sbase; delete F._sscale;
+    F._pu = F._parts.map((x, i) => mkU(x.q, F._pbase[i].g));
+    delete F._sbase; delete F._su;
   } else {
     F._parts.push(np);
     const g = partGrams(np.s);
     F._pbase.push({ k: np.k, p: np.p, c: np.c, f: np.f, g: g > 0 ? g : null, s: np.s });
-    F._pscale.push(1);
+    F._pu.push(mkU(np.q, g));
   }
   delete F._addPart;
   syncPartsTotals();
@@ -198,48 +264,52 @@ function confirmAddPart() {
   toast('เพิ่ม "' + np.n + '" ลงจานแล้ว');
 }
 function partMacroTxt(p) { return `โปรตีน ${r1(num(p.p))} · คาร์บ ${r1(num(p.c))} · ไขมัน ${r1(num(p.f))} ก.`; }
-function partScaleTag(p, b) {
-  if (!b || !(b.k > 0)) return '';
-  const r = Math.round((num(p.k) / b.k) * 100) / 100;
-  return r === 1 ? '' : ` (×${r})`;
-}
+function partStepHtml(i) { return uStepperHtml(F._pu[i], `stepPart(${i},-1)`, `stepPart(${i},1)`, `unitPart(${i})`, `sizePart(${i})`); }
 function partsEditHtml() {
   if (!F || F.kind !== 'food' || !F._parts || F._parts.length < 2) return '';
   const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
   return `<div id="partsBox"><div class="flbl" id="partsSum">ส่วนประกอบในจาน (${F._parts.length} อย่าง · รวม ${fmt(totK)} แคล)</div><div class="card">${F._parts.map((p, i) => {
     const b = F._pbase[i] || {}, curG = partGrams(p.s), hasG = b.g != null;
-    return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}<small id="pt_${i}" style="color:var(--brand);font-weight:600">${partScaleTag(p, b)}</small></div>
+    return `<div class="pitem"><div class="phead"><div class="grow"><div class="t1" style="white-space:normal">${esc(p.n)}<span id="pqh_${i}">${p.q ? ' <small>· ' + esc(p.q) + '</small>' : ''}</span></div>
         ${p.s ? `<div class="psrc" id="ps_${i}">${esc(p.s)}</div>` : ''}
         <div class="pmac" id="pm_${i}">${partMacroTxt(p)}</div></div>
       <div class="pkval" id="pkv_${i}">${fmt(num(p.k))} <small>แคล</small></div>
       <button type="button" class="pdel" onclick="delPart(${i})" aria-label="ลบ ${esc(p.n)}">✕</button></div>
-      <div class="pscale" id="pq_${i}">${PART_SCALES.map(m => `<button type="button" class="${F._pscale[i] === m ? 'on' : ''}" onclick="scalePart(${i},${m})">${m}×</button>`).join('')}</div>
+      <div class="ustep" id="pq_${i}">${partStepHtml(i)}</div>
       <div class="pinps${hasG ? '' : ' one'}">${hasG ? `<label class="pinp"><span>กรัม</span><input id="pg_${i}" type="text" inputmode="decimal" value="${curG != null ? curG : ''}" oninput="editPartGram(${i},this.value)"><span>ก.</span></label>` : ''}
         <label class="pinp"><span>แคล</span><input id="pk_${i}" type="text" inputmode="decimal" value="${p.k}" oninput="editPartKcal(${i},this.value)"><span>แคล</span></label></div></div>`;
   }).join('')}${F._addPart ? addPartFormHtml(false) : `<button type="button" class="paddbtn" onclick="openAddPart()">＋ เพิ่มส่วนประกอบ</button>`}</div></div>`;
 }
 function updatePartUi(i, setGramInp, setKcalInp) {
   const p = F._parts[i]; if (!p) return;
-  const pt = document.getElementById('pt_' + i); if (pt) pt.textContent = partScaleTag(p, F._pbase && F._pbase[i]);
+  const pqh = document.getElementById('pqh_' + i); if (pqh) pqh.innerHTML = p.q ? ' <small>· ' + esc(p.q) + '</small>' : '';
   const ps = document.getElementById('ps_' + i); if (ps) ps.textContent = p.s;
   const pm = document.getElementById('pm_' + i); if (pm) pm.textContent = partMacroTxt(p);
   const pkv = document.getElementById('pkv_' + i); if (pkv) pkv.innerHTML = `${fmt(num(p.k))} <small>แคล</small>`;
   if (setGramInp) { const ge = document.getElementById('pg_' + i); if (ge) { const g = partGrams(p.s); ge.value = g != null ? g : ''; } }
   if (setKcalInp) { const ke = document.getElementById('pk_' + i); if (ke) ke.value = p.k; }
   const pq = document.getElementById('pq_' + i);
-  if (pq) pq.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('on', F._pscale[i] === PART_SCALES[idx]));
+  if (pq && F._pu && F._pu[i]) pq.innerHTML = partStepHtml(i);
 }
-function scalePart(i, mult) {
-  if (!F || !F._parts || !F._parts[i] || !F._pbase || !F._pbase[i]) return;
-  const p = F._parts[i], b = F._pbase[i];
-  p.k = Math.max(0, Math.round(b.k * mult));
-  p.p = Math.max(0, r1(b.p * mult));
-  p.c = Math.max(0, r1(b.c * mult));
-  p.f = Math.max(0, r1(b.f * mult));
-  if (b.g != null) p.s = setPartGrams(b.s, b.g * mult);
-  F._pscale[i] = mult;
+function partOk(i) { return !!(F && F._parts && F._parts[i] && F._pbase && F._pbase[i] && F._pu && F._pu[i]); }
+function applyPartU(i) {
+  const p = F._parts[i], b = F._pbase[i], u = F._pu[i], r = uRatio(u);
+  p.k = Math.max(0, Math.round(b.k * r));
+  p.p = Math.max(0, r1(b.p * r));
+  p.c = Math.max(0, r1(b.c * r));
+  p.f = Math.max(0, r1(b.f * r));
+  if (b.g != null) p.s = scaleGrams(b.s, r);
+  if (u.known || u.touched) p.q = uQty(u);
   updatePartUi(i, true, true);
   syncPartsTotals();
+}
+function stepPart(i, dir) { if (partOk(i)) { uStep(F._pu[i], dir); applyPartU(i); } }
+function unitPart(i) { if (partOk(i)) { uToggleUnit(F._pu[i]); applyPartU(i); } }
+function sizePart(i) { if (partOk(i)) { uToggleStep(F._pu[i]); updatePartUi(i, false, false); } }
+function partSyncQty(i, r) {
+  const u = F._pu && F._pu[i]; if (!u || !(r > 0)) return;
+  uFromRatio(u, r);
+  if (u.known || u.touched) F._parts[i].q = uQty(u);
 }
 function editPartGram(i, val) {
   if (!F || !F._parts || !F._parts[i] || !F._pbase || !F._pbase[i]) return;
@@ -251,7 +321,7 @@ function editPartGram(i, val) {
   p.c = Math.max(0, r1(b.c * ratio));
   p.f = Math.max(0, r1(b.f * ratio));
   p.s = setPartGrams(b.s, ng);
-  F._pscale[i] = null;
+  partSyncQty(i, ratio);
   updatePartUi(i, false, true);
   syncPartsTotals();
 }
@@ -266,8 +336,8 @@ function editPartKcal(i, val) {
     p.c = Math.max(0, r1(b.c * ratio));
     p.f = Math.max(0, r1(b.f * ratio));
     if (b.g != null) p.s = setPartGrams(b.s, b.g * ratio);
+    partSyncQty(i, ratio);
   }
-  F._pscale[i] = null;
   updatePartUi(i, b.k > 0 && b.g != null, false);
   syncPartsTotals();
 }
@@ -297,7 +367,7 @@ function delPart(i) {
   if (!confirm('ลบ "' + (F._parts[i].n || 'รายการนี้') + '" ออกจากจานนี้?')) return;
   readForm();
   const sc = document.getElementById('app').scrollTop;
-  F._parts.splice(i, 1); F._pbase.splice(i, 1); F._pscale.splice(i, 1);
+  F._parts.splice(i, 1); F._pbase.splice(i, 1); F._pu.splice(i, 1);
   if (F._parts.length === 1) {
     const last = F._parts[0];
     F.name = last.n || F.name;
@@ -309,7 +379,7 @@ function delPart(i) {
     F.parts = '';
     const cleanedNote = String(F.note || '').replace(/รวม\s*\d+\s*รายการ\s*(?:·\s*)?/, '').trim();
     F.note = cleanedNote || last.s || '';
-    delete F._parts; delete F._pbase; delete F._pscale; delete F._addPart;
+    delete F._parts; delete F._pbase; delete F._pu; delete F._addPart;
     initSingleBase();
     render(); document.getElementById('app').scrollTop = sc;
     toast('เหลือ 1 รายการ — เปลี่ยนเป็นอาหารเดี่ยวแล้ว');
@@ -331,21 +401,20 @@ function addHtml() {
     if (!F._parts && partsOf(F).length >= 2) initParts();
     hasP = !!(F._parts && F._parts.length >= 2);
     if (!hasP && !F._sbase) initSingleBase();
-    const sTag = !hasP && F._sscale && F._sscale !== 1 ? ` (×${F._sscale})` : '';
     const totK = Math.max(0, Math.round(num(F.kcal)));
     const sumCard = `<div class="card fsum">
-      <label class="fsum-k"><span class="lbl">🔥 แคลอรี่รวม<small id="fScaleTag">${sTag}</small></span>
+      <label class="fsum-k"><span class="lbl">🔥 แคลอรี่รวม</span>
         <span class="val"><input id="f_kcal" type="text" inputmode="decimal" placeholder="0" value="${v('kcal')}" oninput="onFoodNumEdit('kcal',this.value)"><span class="unit">แคล</span></span></label>
       <div class="fsum-m">
         <label class="fm pro"><span>โปรตีน</span><div class="fmi"><input id="f_protein" type="text" inputmode="decimal" placeholder="0" value="${v('protein')}" oninput="onFoodNumEdit('protein',this.value)"><small>ก.</small></div></label>
         <label class="fm carb"><span>คาร์บ</span><div class="fmi"><input id="f_carb" type="text" inputmode="decimal" placeholder="0" value="${v('carb')}" oninput="onFoodNumEdit('carb',this.value)"><small>ก.</small></div></label>
         <label class="fm fat"><span>ไขมัน</span><div class="fmi"><input id="f_fat" type="text" inputmode="decimal" placeholder="0" value="${v('fat')}" oninput="onFoodNumEdit('fat',this.value)"><small>ก.</small></div></label>
       </div>
-      ${hasP ? '' : `<div class="pscale" id="fScaleBar" style="margin-top:10px">${PART_SCALES.map(m => `<button type="button" class="${(F._sscale || 1) === m ? 'on' : ''}" onclick="scaleFood(${m})">${m}×</button>`).join('')}</div>`}
+      ${hasP ? '' : `<div class="ustep" id="fScaleBar" style="margin-top:10px">${uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'sizeFood()')}</div>`}
     </div><div class="note" id="aiNote" style="margin:6px 2px 0"></div>`;
     rows = `${sumCard}
       <div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
-      <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน"')}</div>
+      <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน" oninput="onQtyEdit(this.value)"')}</div>
       ${hasP ? partsEditHtml() : (F._addPart ? addPartFormHtml(true) : `<button type="button" class="paddbtn solo" onclick="openAddPart()">＋ เพิ่มส่วนประกอบ</button>`)}
       <div class="flbl">เคยกิน (แตะเพื่อใช้ค่าเดิม)</div><div class="sugg" id="sugg">${suggHtml(F.name)}</div>`;
     foot = `<div class="fstick"><div class="in">${hasP ? '' : `<button type="button" class="btn" id="aiBtn" style="flex:1" onclick="aiEstimate()">✨ ประมาณ</button>`}<button type="button" class="btn pri" id="saveBtn" style="flex:1.6" onclick="saveForm()">${totK > 0 ? `บันทึก (${fmt(totK)} แคล)` : 'บันทึก'}</button></div></div>`;
@@ -380,8 +449,9 @@ function addHtml() {
 let P = null;
 function openPick(meal) {
   const date = tab === 'diary' ? dDate : todayIso();
-  P = { meal: meal || (date === todayIso() ? mealOf(nowHM()) : 'lunch'), date, q: '', seg: favs().length ? 'fav' : 'hist', added: {} };
+  P = { meal: meal || (date === todayIso() ? mealOf(nowHM()) : 'lunch'), date, q: '', seg: favs().length ? 'fav' : 'hist', added: {}, items: {} };
   go('pick');
+  loadFoodCatalog().then(() => { if (P) { pickCatStatus(); pickList(); } });
 }
 const favs = () => (S().favs || []).map(x => String(x).toLowerCase());
 const foodKey = n => String(n || '').trim().toLowerCase();
@@ -394,11 +464,23 @@ function pickHtml() {
       <div class="seg-dk">${[['hist', 'ประวัติ'], ['fav', '⭐ รายการโปรด']].map(([v, n]) => `<button class="${P.seg === v ? 'on' : ''}" onclick="P.seg='${v}';render()">${n}</button>`).join('')}</div>
     </div></div>
     <div class="wrap">
-      <label class="srch">🔍<input id="pq" placeholder="ค้นหาอาหารที่เคยกิน" value="${esc(P.q)}" oninput="P.q=this.value;pickList()" autocomplete="off"></label>
+      <label class="srch">🔍<input id="pq" placeholder="ค้นหาอาหาร / ยี่ห้อ" value="${esc(P.q)}" oninput="P.q=this.value;pickList()" autocomplete="off"></label>
+      <div class="pcat" id="pcat">${pickCatStatusHtml()}</div>
       <div id="plist">${pickListHtml()}</div>
     </div>`;
 }
-function pickList() { const el = document.getElementById('plist'); if (el) el.innerHTML = pickListHtml(); }
+function pickList() { const el = document.getElementById('plist'); if (el && P) el.innerHTML = pickListHtml(); }
+function pickCatStatusHtml() {
+  const n = FOOD_CAT ? FOOD_CAT.d.refs.length + FOOD_CAT.d.prods.length : 0;
+  const t = FOOD_CAT_BUSY ? 'กำลังโหลดฐานอาหาร…' : FOOD_CAT ? `ฐานอาหาร ${fmt(n)} รายการ` : FOOD_CAT_ERR ? 'โหลดฐานอาหารไม่ได้ (ยังค้นจากประวัติได้)' : 'ฐานอาหาร: ยังไม่โหลด';
+  return `<span>${t}</span><button type="button" class="pcat-b" onclick="refreshCat()" aria-label="รีเฟรชฐานอาหาร">↻</button>`;
+}
+function pickCatStatus() { const el = document.getElementById('pcat'); if (el) el.innerHTML = pickCatStatusHtml(); }
+function refreshCat() {
+  const pr = loadFoodCatalog(true);
+  pickCatStatus();
+  pr.then(() => { pickCatStatus(); pickList(); });
+}
 function pickListHtml() {
   const q = foodKey(P.q), fv = favs();
   let list = pastFoods();
@@ -406,14 +488,16 @@ function pickListHtml() {
   if (q) list = list.filter(o => foodKey(o.l.name).indexOf(q) >= 0);
   else list = list.slice(0, 60);
   const rows = list.map(o => {
-    const l = o.l, k = foodKey(l.name), on = fv.indexOf(k) >= 0, n = P.added[k] || 0;
+    const l = o.l, k = foodKey(l.name), on = fv.indexOf(k) >= 0, n = P.added[k] || 0, it = P.items[pickKey(l)];
+    const act = it ? `<div class="pstep"><button type="button" class="ps-b" onclick="pickStep('${l.log_id}',-1)" aria-label="ลดจำนวน">−</button><span class="ps-v">${fmtAmt(it.u.amt)}</span><button type="button" class="ps-b" onclick="pickStep('${l.log_id}',1)" aria-label="เพิ่มจำนวน">+</button></div>`
+      : `<button class="plus ${n ? 'done' : ''}" onclick="quickAdd('${l.log_id}')" aria-label="เพิ่ม"><span>${n ? (n > 1 ? n : '✓') : '+'}</span></button>`;
     return `<div class="prow"><button class="pb" onclick="pickEdit('${l.log_id}')"><div class="t1">${esc(l.name)}</div>
         <div class="t2"><b style="color:var(--ink)">${fmt(num(l.kcal))} แคล</b>${l.qty ? ' · ' + esc(l.qty) : ''}${o.n > 1 ? ' · กิน ' + o.n + ' ครั้ง' : ''}</div><div class="mac">${macroTxt(l)}</div></button>
-      <button class="star ${on ? 'on' : ''}" onclick="toggleFav('${l.log_id}')" aria-label="รายการโปรด">${on ? '★' : '☆'}</button>
-      <button class="plus ${n ? 'done' : ''}" onclick="quickAdd('${l.log_id}')" aria-label="เพิ่ม"><span>${n ? (n > 1 ? n : '✓') : '+'}</span></button></div>`;
+      <button class="star ${on ? 'on' : ''}" onclick="toggleFav('${l.log_id}')" aria-label="รายการโปรด">${on ? '★' : '☆'}</button>${act}</div>`;
   }).join('');
   const empty = !list.length ? `<div class="empty">${q ? 'ยังไม่เคยจด "' + esc(P.q) + '"' : P.seg === 'fav' ? 'ยังไม่มีรายการโปรด — ไปที่ ประวัติ แล้วแตะ ☆ อาหารที่กินประจำ' : 'ยังไม่มีประวัติ จดไปเรื่อย ๆ แล้วจะขึ้นตรงนี้'}</div>` : '';
   return `${list.length ? `<div class="card">${rows}</div><p class="note" style="margin:6px 2px">แตะ ＋ = จดเลย (ค่าเดิม) · แตะชื่อ = แก้ปริมาณก่อนจด · ☆ = รายการโปรด</p>` : empty}
+    ${catSectionsHtml(P.q, list)}
     <div class="sec"><h3>${q ? 'ไม่ใช่อันนี้?' : 'เมนูใหม่'}</h3></div>
     <div class="card"><button class="row" onclick="pickNew(true)"><div class="ico">✨</div><div class="grow"><div class="t1">ให้ AI ประมาณ${q ? ' "' + esc(P.q) + '"' : ''}</div><div class="t2">พิมพ์ชื่อ + ปริมาณ แล้ว AI เติมแคลให้</div></div><span>›</span></button>
       <button class="row" onclick="pickNew(false)"><div class="ico">✏️</div><div class="grow"><div class="t1">กรอกเอง</div><div class="t2">รู้ค่าจากฉลาก/แอปอื่น</div></div><span>›</span></button>
@@ -422,12 +506,139 @@ function pickListHtml() {
 function pickTime() { return P.date === todayIso() ? nowHM() : { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[P.meal]; }
 function quickAdd(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
+  pickAddBase(l, false);
+}
+// เพิ่มรายการทันที: l = ค่าฐาน (จากประวัติ หรือจากฐานอาหารย่อ) · กด - / + ต่อจากนี้แก้ log_id เดิมโดยคำนวณจากฐานนี้
+function pickAddBase(l, withNote) {
+  const key = pickKey(l);
+  if (P.items[key]) return;
   const o = { log_id: newLogId(), date: P.date, time: pickTime(), kind: 'food', meal: P.meal, name: l.name, qty: l.qty,
     kcal: num(l.kcal), protein: num(l.protein), carb: num(l.carb), fat: num(l.fat), source: 'manual', parts: l.parts || '' };
-  const k = foodKey(l.name);
-  P.added[k] = (P.added[k] || 0) + 1;
-  sync('saveLog', [o], () => D.log.push(o));
+  if (withNote && l.note) o.note = l.note;
+  P.items[key] = { id: o.log_id, base: Object.assign({}, l), u: mkU(l.qty, withNote ? partGrams(l.note) : 0), o };
+  sync('saveLog', [Object.assign({}, o)], () => D.log.push(o));
   toast(`เพิ่ม ${l.name} ${fmt(o.kcal)} แคล`);
+}
+const pickKey = l => P.meal + '|' + foodKey(l.name);
+function pickStep(id, dir) {
+  const l = /^cat:/.test(id) ? catBase(Number(id.slice(4))) : logs().find(x => x.log_id === id); if (!l) return;
+  const key = pickKey(l), it = P.items[key]; if (!it) return;
+  const u = it.u;
+  if (u.amt + dir * u.step <= 0.0001) {
+    delete P.items[key];
+    sync('deleteLog', [it.id], () => { D.log = D.log.filter(x => x.log_id !== it.id); });
+    toast('ลบ ' + l.name + ' ออกแล้ว');
+    return;
+  }
+  uStep(u, dir);
+  const r = uRatio(u), b = it.base;
+  const upd = Object.assign({}, it.o, { qty: u.touched ? uQty(u) : b.qty, kcal: Math.max(0, Math.round(num(b.kcal) * r)),
+    protein: Math.max(0, r1(num(b.protein) * r)), carb: Math.max(0, r1(num(b.carb) * r)), fat: Math.max(0, r1(num(b.fat) * r)),
+    parts: pickScaleParts(b, r) });
+  if (it.o.note && b.note) upd.note = scaleGrams(b.note, r);
+  it.o = upd;
+  sync('saveLog', [Object.assign({}, upd)], () => {
+    const i = D.log.findIndex(x => x.log_id === it.id);
+    if (i >= 0) D.log[i] = upd; else D.log.push(upd);
+  });
+}
+// ---------- ฐานอาหารย่อ (getFoodCatalog): ค้นทันที 4 ชั้น ประวัติ/โปรด → ของซอง → เมนูประจำบ้าน → ตารางอ้างอิง ----------
+// คำนวณสูตรเดียวกับ GAS applyRef_ / applyProduct_ (ปัดเศษเหมือนกันทุกจุด)
+function calcRefNutr(r, g) {
+  const f = k => Math.round(num(r[k]) * g / 100 * 10) / 10;
+  return { kcal: Math.round(num(r.kcal) * g / 100), protein: f('protein'), carb: f('carb'), fat: f('fat') };
+}
+function calcProdNutr(p, servings, grams) {
+  const sv = servings == null || servings === '' ? 1 : num(servings);
+  if (!(sv > 0) || sv > 20) return null;
+  let f;
+  if (p.per === '100g') {
+    const g = num(grams) || (num(p.sg) * sv);
+    if (!(g > 0) || g > 3000) return null;
+    f = g / 100;
+  } else f = sv;
+  const q = x => Math.round(x * 10) / 10;
+  return { kcal: Math.round(num(p.kcal) * f), protein: q(num(p.protein) * f), carb: q(num(p.carb) * f), fat: q(num(p.fat) * f) };
+}
+let FOOD_IDX = null;
+function catIdx() {
+  if (!FOOD_CAT) return null;
+  if (FOOD_IDX && FOOD_IDX.src === FOOD_CAT) return FOOD_IDX;
+  const d = FOOD_CAT.d, items = [];
+  d.prods.forEach(a => items.push({ t: 'prod', code: a[0], name: String(a[1] || ''), brand: String(a[2] || ''), per: a[4] === '100g' ? '100g' : 'serving',
+    sg: num(a[5]), kcal: num(a[6]), protein: num(a[7]), carb: num(a[8]), fat: num(a[9]),
+    key: [a[1], a[2], a[3], a[0]].join(' ').toLowerCase() }));
+  d.refs.forEach(a => items.push({ t: a[1] === 'HOME' ? 'home' : 'ref', code: a[0], group: a[1], name: String(a[2] || ''), brand: '',
+    kcal: num(a[4]), protein: num(a[5]), carb: num(a[6]), fat: num(a[7]), g: num(a[8]),
+    key: [a[2], a[3], a[0]].join(' ').toLowerCase() }));
+  const units = d.units.map(u => ({ unit: String(u[0] || ''), g: num(u[1]), applies: String(u[2] || '') }));
+  FOOD_IDX = { src: FOOD_CAT, items, units };
+  return FOOD_IDX;
+}
+const catInstant = it => (it.t === 'prod' && it.per === 'serving') || (it.t === 'home' && it.g > 0);
+function catFoodName(it) { return it.brand ? it.name + ' (' + it.brand + ')' : it.name; }
+// หน่วยที่ตรงชัดเจนเพียงอันเดียว (applies มีชื่ออาหาร) → ใช้หน่วยนั้น ไม่งั้นใช้ 100 ก.
+function catUnitFor(it, ix) {
+  const nm = it.name.toLowerCase(), hit = ix.units.filter(u => {
+    if (!(u.g > 0) || !u.applies) return false;
+    const pq = parseQty('1 ' + u.unit);
+    return pq.known && !pq.gram && u.applies.toLowerCase().split(/[,;/|\s]+/).some(a => a && nm.indexOf(a) >= 0);
+  });
+  return hit.length === 1 ? hit[0] : null;
+}
+// ค่าฐานของรายการ → รูปเดียวกับ log ในประวัติ (ใช้ได้ทั้งเพิ่มทันทีและเปิดฟอร์ม)
+function catBase(i) {
+  const ix = catIdx(), it = ix && ix.items[i]; if (!it) return null;
+  const name = catFoodName(it);
+  if (it.t === 'prod') {
+    if (it.per === 'serving') {
+      const n = calcProdNutr(it, 1, 0);
+      return Object.assign({ log_id: 'cat:' + i, name, qty: '1 ที่', note: it.sg > 0 ? it.sg + ' ก.' : '' }, n);
+    }
+    const u = catUnitFor(it, ix), g = u ? u.g : 100, n = calcProdNutr(it, 1, g);
+    return Object.assign({ log_id: 'cat:' + i, name, qty: u ? '1 ' + u.unit : '100 ก.', note: u ? g + ' ก.' : '' }, n);
+  }
+  if (it.t === 'home' && it.g > 0) return Object.assign({ log_id: 'cat:' + i, name, qty: '1 ที่', note: it.g + ' ก.' }, calcRefNutr(it, it.g));
+  const u = catUnitFor(it, ix), g = u ? u.g : 100;
+  return Object.assign({ log_id: 'cat:' + i, name, qty: u ? '1 ' + u.unit : '100 ก.', note: u ? g + ' ก.' : '' }, calcRefNutr(it, g));
+}
+function catAdd(i) { const l = catBase(i); if (l) pickAddBase(l, true); }
+function catOpen(i) {
+  const l = catBase(i); if (!l) return;
+  openForm('food', P.meal);
+  Object.assign(F, { name: l.name, qty: l.qty, kcal: l.kcal, protein: l.protein, carb: l.carb, fat: l.fat, note: l.note || '', date: P.date, time: pickTime(), back: 'pick' });
+  initParts();
+  render();
+}
+function catSearch(q, hist) {
+  const ix = catIdx(), qs = foodKey(q).split(/\s+/).filter(Boolean);
+  if (!ix || !qs.length) return [];
+  const seen = {}; hist.forEach(o => { seen[foodKey(o.l.name)] = 1; });
+  const out = { prod: [], home: [], ref: [] };
+  ix.items.forEach((it, i) => {
+    if (out[it.t].length >= 8 || seen[foodKey(catFoodName(it))]) return;
+    if (qs.every(w => it.key.indexOf(w) >= 0)) out[it.t].push(i);
+  });
+  return [['ของซอง / แบรนด์', out.prod], ['เมนูประจำบ้าน', out.home], ['ตารางอ้างอิง', out.ref]].filter(x => x[1].length);
+}
+function catSectionsHtml(q, hist) {
+  const ix = catIdx(); if (!ix) return '';
+  return catSearch(q, hist).map(([title, ids]) => {
+    const rows = ids.map(i => {
+      const it = ix.items[i], l = catBase(i), key = pickKey(l), on = P.items[key];
+      const act = !catInstant(it) ? '<span class="pgo">›</span>'
+        : on ? `<div class="pstep"><button type="button" class="ps-b" onclick="pickStep('cat:${i}',-1)" aria-label="ลดจำนวน">−</button><span class="ps-v">${fmtAmt(on.u.amt)}</span><button type="button" class="ps-b" onclick="pickStep('cat:${i}',1)" aria-label="เพิ่มจำนวน">+</button></div>`
+        : `<button class="plus" onclick="catAdd(${i})" aria-label="เพิ่ม"><span>+</span></button>`;
+      return `<div class="prow"><button class="pb" onclick="catOpen(${i})"><div class="t1">${esc(l.name)}</div>
+        <div class="t2"><b style="color:var(--ink)">${fmt(l.kcal)} แคล</b> · ${esc(l.qty)}${it.t === 'ref' || it.t === 'home' && !(it.g > 0) ? ' · แตะเพื่อใส่ปริมาณ' : ''}</div><div class="mac">${macroTxt(l)}</div></button>${act}</div>`;
+    }).join('');
+    return `<div class="sec"><h3>${title}</h3></div><div class="card">${rows}</div>`;
+  }).join('');
+}
+function pickScaleParts(b, r) {
+  const ps = partsOf(b); if (ps.length < 2) return b.parts || '';
+  return JSON.stringify(ps.map(p => ({ n: p.n, q: scaleQtyStr(p.q, r), k: Math.max(0, Math.round(num(p.k) * r)),
+    p: Math.max(0, r1(num(p.p) * r)), c: Math.max(0, r1(num(p.c) * r)), f: Math.max(0, r1(num(p.f) * r)), s: scaleGrams(p.s, r) })));
 }
 function toggleFav(id) {
   const l = logs().find(x => x.log_id === id); if (!l) return;
@@ -489,9 +700,7 @@ function aiEstimate() {
     if (tab !== 'add') return;
     ['qty', 'kcal', 'protein', 'carb', 'fat'].forEach(n => setField(n, r[n]));
     initSingleBase();
-    const st = document.getElementById('fScaleTag'); if (st) st.textContent = '';
-    const bar = document.getElementById('fScaleBar');
-    if (bar) bar.querySelectorAll('button').forEach((b, idx) => b.classList.toggle('on', PART_SCALES[idx] === 1));
+    renderFoodStep();
     updateSaveBtn();
     if (btn) { btn.disabled = false; btn.textContent = '✨ ประมาณใหม่'; }
     if (note) note.textContent = '≈ ค่าประมาณ' + (r.note ? ' · ' + r.note : '') + ' — แก้ตัวเลขได้ก่อนบันทึก';
@@ -561,7 +770,7 @@ function saveForm() {
     }
     o.parts = ps.length >= 2 ? JSON.stringify(ps) : '';
   }
-  delete o._parts; delete o._pbase; delete o._pscale; delete o._sbase; delete o._sscale; delete o._addPart;
+  Object.keys(o).forEach(k => { if (k.charAt(0) === '_') delete o[k]; });
   if (o.kind === 'food' && !o.name) return alert('ใส่ชื่ออาหาร');
   if (o.kind === 'weight' && !num(o.weight)) return alert('ใส่น้ำหนัก');
   if (o.kind === 'waist' && !num(o.waist)) return alert('ใส่รอบเอว');

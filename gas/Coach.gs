@@ -32,6 +32,7 @@ function aiJson_(txt) {
 }
 
 var geminiUsed_ = '';
+var geminiTries_ = 0;   // จำนวนครั้งที่ยิงโมเดลในคำขอนี้ (รวมลองซ้ำ/สลับโมเดล)
 // json = true → บังคับตอบ JSON
 function geminiCall_(parts, json) {
   const props = PropertiesService.getScriptProperties();
@@ -43,6 +44,7 @@ function geminiCall_(parts, json) {
   models.forEach((m, k) => { tries.push(m); if (k === 0) tries.push(m); });
   for (let i = 0; i < tries.length; i++) {
     if (i === 1) Utilities.sleep(1500);
+    geminiTries_++;
     const cfg = { temperature: 0.3, thinkingConfig: think(tries[i]) };
     if (json) cfg.responseMimeType = 'application/json';
     const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + tries[i] + ':generateContent', {
@@ -451,6 +453,8 @@ function pcosRule_(s) {
 
 // ส่งข้อความ (+รูป) ให้โค้ช → AI แยกสิ่งที่ต้องจด → จดทันที → คืนคำตอบ
 function coachSend(text, images, mime, quote) {
+  const tStart = Date.now();
+  geminiTries_ = 0;
   text = String(text || '').trim().slice(0, 2000);
   const pages = (Array.isArray(images) ? images : [images]).filter(Boolean).slice(0, 4);
   if (!text && !pages.length) throw new Error('พิมพ์ข้อความหรือแนบรูป');
@@ -570,6 +574,7 @@ reply:
 
   let data;
   const parts = [{ text: prompt }].concat(pages.map(p => ({ inline_data: { mime_type: mime, data: p } })));
+  const tAi0 = Date.now();
   try {
     const txt = geminiCall_(parts, true);
     data = aiJson_(txt);
@@ -580,6 +585,7 @@ reply:
   }
   // ดึง Open Food Facts ก่อนเข้าล็อก (เว็บนอกช้า/503 ได้ ไม่ให้คำขออื่นต้องรอ)
   try { prefetchOff_(data.entries); } catch (e) {}
+  const tWrite0 = Date.now();
 
   return withLock_(() => {
     let replaced = 0;
@@ -754,7 +760,8 @@ reply:
     appendMany_(SH_.CHAT, chatRows);
     return {
       delta: true,
-      sent: { msg_id: msgId, entries: entries.length, model: geminiUsed_, dup: !entries.length && dupFoods.length > 0 },
+      sent: { msg_id: msgId, entries: entries.length, model: geminiUsed_, dup: !entries.length && dupFoods.length > 0,
+        ms: { prep: tAi0 - tStart, ai: tWrite0 - tAi0, write: Date.now() - tWrite0, total: Date.now() - tStart, tries: geminiTries_ } },
       chat: chatRows,
       logAdd: entries,
       logDel: logDel,

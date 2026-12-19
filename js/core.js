@@ -4,7 +4,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzh7rtLdGZsLiAxsb4vaAZr
 const KEY_STORE = 'lp_key', DATA_STORE = 'lp_data', UI_STORE = 'lp_ui', PROF_STORE = 'lp_profile', PT_STORE = 'lp_pt_';
 const KEY_MIN = 12;   // ตรงกับ KEY_MIN_ ใน gas/Api.gs
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const FOOD_CAT_STORE = 'lp_food_cat', FOOD_CAT_TTL = 7 * 864e5, FOOD_CAT_MAX = 300000;   // แคชฐานอาหาร: อายุ 7 วัน · เกิน 300,000 ตัวอักษรเก็บในหน่วยความจำอย่างเดียว
+// พื้นที่เต็ม: ทิ้งแคชฐานอาหาร (สร้างใหม่ได้) แล้วเขียนซ้ำ 1 ครั้ง กันคิว lp_q / ข้อมูลหลักหาย
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {
+  if (k === FOOD_CAT_STORE) return;
+  try { localStorage.removeItem(FOOD_CAT_STORE); localStorage.setItem(k, v); } catch (e2) {}
+} };
 const curProfile = () => lsGet(PROF_STORE) || 'p1';
 const dataKey = () => curProfile() === 'p1' ? DATA_STORE : (DATA_STORE + '_' + curProfile());
 const queueKey = () => curProfile() === 'p1' ? QUEUE_STORE : (QUEUE_STORE + '_' + curProfile());
@@ -24,7 +29,29 @@ const isWatchDev = () => (S().device === 'watch') || (((D && D.profiles || []).f
 })();
 
 // คำขอที่ส่งซ้ำได้ไม่เกิดข้อมูลเบิ้ล → เน็ตหลุดแล้วลองใหม่เองหนึ่งครั้ง
-const API_SAFE = ['getAll', 'getTip', 'aiPlan', 'estimateFood', 'getPhoto'];
+const API_SAFE = ['getAll', 'getTip', 'aiPlan', 'estimateFood', 'getPhoto', 'getFoodCatalog'];
+// ฐานอาหารย่อ (refs/prods/units) สำหรับค้นในหน้า pick · โหลดเมื่อเปิดหน้า pick เท่านั้น · โหลดไม่ได้ = คืน null ไม่โยน error
+let FOOD_CAT = null, FOOD_CAT_BUSY = null, FOOD_CAT_ERR = false;
+function foodCatValid(c) {
+  return !!(c && c.p === curProfile() && c.d && Array.isArray(c.d.refs) && Array.isArray(c.d.prods) && Array.isArray(c.d.units) && Date.now() - c.at < FOOD_CAT_TTL);
+}
+function loadFoodCatalog(force) {
+  if (!force && foodCatValid(FOOD_CAT)) return Promise.resolve(FOOD_CAT);
+  if (!force) {
+    try { const c = JSON.parse(lsGet(FOOD_CAT_STORE) || 'null'); if (foodCatValid(c)) { FOOD_CAT = c; return Promise.resolve(c); } } catch (e) {}
+  }
+  if (FOOD_CAT_BUSY) return FOOD_CAT_BUSY;
+  FOOD_CAT_ERR = false;
+  const p0 = curProfile();
+  FOOD_CAT_BUSY = api('getFoodCatalog', []).then(d => {
+    const c = { p: p0, at: Date.now(), d: { refs: (d && d.refs) || [], prods: (d && d.prods) || [], units: (d && d.units) || [] } };
+    FOOD_CAT = c;
+    const js = JSON.stringify(c);
+    if (js.length <= FOOD_CAT_MAX) lsSet(FOOD_CAT_STORE, js); else { try { localStorage.removeItem(FOOD_CAT_STORE); } catch (e) {} }
+    return c;
+  }).catch(() => { FOOD_CAT_ERR = true; return null; }).finally(() => { FOOD_CAT_BUSY = null; });
+  return FOOD_CAT_BUSY;
+}
 let apiLive = 0;
 function api(fn, args, again, opts) {
   apiLive++;
