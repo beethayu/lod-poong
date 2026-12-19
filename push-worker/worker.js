@@ -16,6 +16,7 @@
 const SLOTS = { '08:00': 'morning', '12:30': 'noon', '17:00': 'evening', '21:00': 'night' };
 const FIRST = '07:00';   // รอบแรกของวันตาม cron
 const MED_REPEAT = 3;   // เตือนซ้ำหลังเวลาตั้งไว้ได้สูงสุดกี่ครั้ง (ทุก 30 นาที)
+const SUP_REPEAT = 1;   // อาหารเสริม: เตือนซ้ำได้กี่ครั้ง (ห่าง 30 นาที)
 const APP = 'https://beethayu.github.io/lod-poong/';
 // ชุดคำเตือนหลายแบบ (หัวข้อ → [[หัวข้อแจ้งเตือน, เนื้อความ]]) · week_* เป็นประโยคท้ายสรุปสัปดาห์
 const WORDS = {
@@ -125,7 +126,36 @@ const WORDS = {
     "เริ่มใหม่พรุ่งนี้ ตั้งเป้าจดมื้อแรกให้ได้ก่อน",
     "😤 ยังน้อยไป สัปดาห์หน้าเอาให้เกิน 5 วัน"
   ],
+  // ชุดโทนอ่อนโยน ใช้แทนหัวข้อเดียวกันเมื่อ st.ttc = true (ดู word())
+  night_none_soft: [
+    ["🌙 วันนี้ยังว่างอยู่", "นึกออกแค่ไหนพิมพ์แค่นั้นก็พอ"],
+    ["🍚 จดคร่าวๆ ก็ได้นะ", "บอกแค่ชื่อเมนู เดี๋ยวโค้ชช่วยแยกให้"],
+    ["🌷 ปิดวันแบบสบายๆ", "วันนี้กินอะไรไปบ้าง พิมพ์สั้นๆ ได้เลย"],
+    ["👋 โค้ชรออยู่ตรงนี้นะ", "วันยุ่งๆ จดแค่มื้อเดียวก็มีประโยชน์แล้ว"]
+  ],
+  night_few_soft: [
+    ["🧩 วันนี้จดมื้อหลักแล้ว {main} มื้อ", "มีมื้ออื่นอีกไหม เติมเท่าที่นึกออกได้เลย"],
+    ["🌷 จดมาแล้ว {main} มื้อ ดีเลย", "ถ้ามีมื้อที่ยังไม่ได้จด พิมพ์บอกโค้ชได้"],
+    ["🍽️ มีมื้อไหนตกหล่นไหม", "ตอนนี้มีมื้อหลัก {main} มื้อ เติมเพิ่มได้ถ้าสะดวก"]
+  ],
+  over_soft: [
+    ["🌷 ขอบคุณที่จดครบวันนี้", "พรุ่งนี้กินตามปกติได้เลย ไม่ต้องอดชดเชย"],
+    ["🌙 ปิดวันได้แล้ว", "ตัวเลขวันเดียวไม่ต้องกังวล เราดูภาพรวมหลายวัน"],
+    ["💚 จดตามจริงแบบนี้ดีแล้ว", "พักผ่อนให้พอ พรุ่งนี้ค่อยไปต่อ"]
+  ],
+  protein_soft: [
+    ["🥚 พรุ่งนี้เพิ่มโปรตีนอีกนิด", "เริ่มจากมื้อเช้าก็ได้ เช่น ไข่ เต้าหู้ หรืออกไก่"],
+    ["🌷 วันนี้จดครบแล้ว", "มื้อหน้าลองเลือกกับข้าวที่มีโปรตีนเพิ่มอีกหน่อย"],
+    ["💚 เก่งมากที่จดครบ", "พรุ่งนี้เติมโปรตีนทีละนิดในแต่ละมื้อก็พอ"]
+  ],
+  week_low_soft: [
+    "🌷 จดเท่าที่สะดวกก็ได้ประโยชน์แล้ว",
+    "วันที่ยุ่ง จดแค่มื้อหลักก็พอ",
+    "สัปดาห์หน้าค่อยๆ ไปต่อด้วยกัน"
+  ],
 };
+// โหมดอ่อนโยน (st.ttc): ใช้ชุด _soft ถ้ามี ไม่มีก็ใช้ชุดปกติ
+const word = (st, key) => st.ttc === true && WORDS[key + '_soft'] ? key + '_soft' : key;
 // เลือกข้อความตามเลขวัน: วันเดียวกันได้ข้อความเดิม วันถัดไปเปลี่ยน · today ผิดรูป = แบบแรก · แทน {ชื่อ} ด้วย vars
 function pick(key, today, vars) {
   const list = WORDS[key] || [], day = /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? Math.floor(Date.parse(today) / 864e5) : 0;
@@ -146,6 +176,7 @@ function thaiSlot(ms) {
 
 // ---------- กติกาว่าจะเตือนอะไร (แก้ตรงนี้ที่เดียว) ----------
 // st มาจาก pushStatus ใน Apps Script: meals, foodCount, foodTimes, weight, trip, target, eaten, left, pLeft, streak, ifs {on, at, goal}, week
+//   ช่องเสริม (ไม่มีก็ทำงานเหมือนเดิม): sup [{at, left}] ทุกโปรไฟล์ · ttc true = โทนอ่อนโยน · bpToday true/false เฉพาะ ttc ที่เปิด bp
 // at = เวลาไทยของรอบ 'HH:MM' · dow = 0 อาทิตย์ … 6 เสาร์ · คืน array ของเรื่องที่ต้องเตือน (ว่าง = ไม่ส่ง)
 function decide(at, dow, st) {
   const out = [], slot = SLOTS[at];
@@ -169,6 +200,19 @@ function decide(at, dow, st) {
     }
   }
 
+  // อาหารเสริม (ทุกโปรไฟล์ที่ตั้งรายการไว้): st.sup = [{at, left}] · หลายเวลาที่ตรงรอบเดียวกันรวมเป็นเรื่องเดียว · ไม่ใส่ชื่อรายการบนจอล็อก
+  let supLeft = 0, supNew = false;
+  for (const x of Array.isArray(st.sup) ? st.sup : []) {
+    const left = x ? Math.floor(Number(x.left)) : 0, t0 = x ? toMin(x.at) : null;
+    if (!(left > 0) || t0 == null) continue;
+    const k = (toMin(at) - ceil30(t0)) / 30;
+    if (k >= 0 && Number.isInteger(k) && k <= SUP_REPEAT) { supLeft += left; if (k === 0) supNew = true; }
+  }
+  if (supLeft) out.push(item(0, supNew ? `🌿 ถึงเวลาแล้ว ${supLeft} รายการ` : `🌿 ยังเหลือ ${supLeft} รายการ`, 'แตะเพื่อเปิดแอป แล้วกดติ๊ก', 'sup=1&p=' + (st.p || 'p1'), 'sup'));
+
+  // โหมดอ่อนโยน: 19:00 ยังไม่ได้บันทึกค่าประจำวัน → เตือนครั้งเดียว (ไม่มีช่อง bpToday = ไม่เตือน)
+  if (st.ttc === true && st.bpToday === false && at === '19:00') out.push(item(1, '📝 เหลือบันทึกของวันนี้ 1 อย่าง', 'แตะเพื่อเปิดแอป', 'bp=1&p=' + (st.p || 'p1'), 'daily'));
+
   // IF: กำลังอด → เตือนรอบแรกที่ครบเป้า · ไม่ได้อด → เตือนก่อนเวลาเริ่มอดตามแผน 30 นาที
   const ifs = st.ifs || {};
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ifs.on || '')) {
@@ -176,7 +220,7 @@ function decide(at, dow, st) {
     const slotMs = Date.parse((st.today || '') + 'T' + at + ':00+07:00');
     const win = at === FIRST ? 510 : 30;   // รอบแรกของวัน (07:00) เก็บตกที่ครบตอนกลางคืนตั้งแต่ 22:30 เมื่อคืน
     if (end <= slotMs && end > slotMs - win * 60e3) { const [t, b] = pick('if_end', st.today, { goal: ifs.goal || 16 }); out.push(item(0, t, b, 'if=end', 'if')); }
-  } else if (ifs.at && toMin(ifs.at) != null) {
+  } else if (st.ttc !== true && ifs.at && toMin(ifs.at) != null) {
     const pre = Math.floor((((toMin(ifs.at) - 30) + 1440) % 1440) / 30) * 30;   // ปัดลงให้ตรงรอบครึ่งชั่วโมง (16:15 → 15:30)
     if (toMin(at) === pre) { const [t, b] = pick('if_start', st.today, { diff: toMin(ifs.at) - pre, at: ifs.at }); out.push(item(0, t, b, 'if=start', 'if')); }
   }
@@ -204,9 +248,10 @@ function decide(at, dow, st) {
   if (slot === 'evening' && !m.dinner && !after('13:30')) { const [t, b] = pick('evening', st.today); out.push(item(1, t, b + (fb ? ' · ' + fb : ''), 'chat=1', 'evening')); }
   if (slot === 'night') {
     const main = ['breakfast', 'lunch', 'dinner'].filter(k => m[k]).length;
-    if (dow === 0) out.push(item(1, '📊 สรุปสัปดาห์', weekly(st) + (!food ? ' · วันนี้ยังไม่ได้จด' : ''), food ? '' : 'chat=1', 'week'));
-    else if (!food) { const [t, b] = pick('night_none', st.today); out.push(item(1, t, b, 'chat=1', 'night')); }
-    else if (main < 2) { const [t, b] = pick('night_few', st.today, { main }); out.push(item(1, t, b + (fb ? ' · ' + fb : ''), 'chat=1', 'night')); }
+    // ยังไม่จด/จดน้อย = 0.5 ให้มาก่อนเรื่องนอน (1) แต่หลังยา อาหารเสริม และ IF (0)
+    if (dow === 0) out.push(item(food ? 1 : 0.5, '📊 สรุปสัปดาห์', weekly(st) + (!food ? ' · วันนี้ยังไม่ได้จด' : ''), food ? '' : 'chat=1', 'week'));
+    else if (!food) { const [t, b] = pick(word(st, 'night_none'), st.today); out.push(item(0.5, t, b, 'chat=1', 'night')); }
+    else if (main < 2) { const [t, b] = pick(word(st, 'night_few'), st.today, { main }); out.push(item(0.5, t, b + (fb ? ' · ' + fb : ''), 'chat=1', 'night')); }
     else if (inTarget(st)) { const [t, b] = pick('ok', st.today); out.push(item(2, t, b + ` · ${fmt(st.eaten.kcal)}/${fmt(st.target.kcal)} แคล · โปรตีน ${fmt(st.eaten.protein)} ก.` + (st.streak >= 3 ? ` · จดต่อเนื่อง ${st.streak} วัน` : ''), '', 'night')); }
     else if (st.target && st.eaten) out.push(strict(st));
   }
@@ -216,9 +261,9 @@ function decide(at, dow, st) {
 function strict(st) {
   const over = -st.left, pShort = st.pLeft > st.target.protein * 0.1;
   const vars = { over: fmt(over), pLeft: fmt(st.pLeft) };
-  const [title, body] = pick(over > 100 ? 'over' : 'protein', st.today, vars);
+  const [title, body] = pick(word(st, over > 100 ? 'over' : 'protein'), st.today, vars);
   const lines = [body, `วันนี้ ${fmt(st.eaten.kcal)}/${fmt(st.target.kcal)} แคล · โปรตีน ${fmt(st.eaten.protein)}/${fmt(st.target.protein)} ก.`];
-  if (over > 100 && pShort) lines.push(`โปรตีนขาดอีก ${fmt(st.pLeft)} ก.`);
+  if (over > 100 && pShort && st.ttc !== true) lines.push(`โปรตีนขาดอีก ${fmt(st.pLeft)} ก.`);
   return item(1, title, lines.join(' · '), '', 'night');
 }
 function item(pri, title, body, q, tag) { return { pri, title, body, url: APP + (q ? '?' + q : ''), tag: 'lp-' + tag }; }
@@ -231,7 +276,7 @@ function merge(list) {
 // ตัวเลขจริงวันนี้ (ระหว่างวันยังไม่ดุ ดุตอน 21:00) · ยังไม่จดอาหารเลย = ไม่ใส่ตัวเลข
 function feedback(st, food) {
   if (!st.target || !food) return '';
-  const k = st.left >= 0 ? `เหลือกินได้ ~${fmt(st.left)} แคล` : `เกินเป้ามา ~${fmt(-st.left)} แคล ไม่เป็นไร มื้อหน้าเบาๆ`;
+  const k = st.left >= 0 ? `เหลือกินได้ ~${fmt(st.left)} แคล` : `เกินเป้ามา ~${fmt(-st.left)} แคล ${st.ttc === true ? 'กินมื้อต่อไปตามปกติได้' : 'ไม่เป็นไร มื้อหน้าเบาๆ'}`;
   const p = st.pLeft > 0 ? `โปรตีนขาดอีก ${fmt(st.pLeft)} ก.` : 'โปรตีนถึงเป้าแล้ว 👍';
   return k + ' · ' + p;
 }
@@ -243,8 +288,8 @@ function weekly(st) {
   if (w.wn >= 2) { const d = Math.round((w.w1 - w.w0) * 10) / 10; parts.push(`น้ำหนัก ${w.w0}→${w.w1} (${d > 0 ? '+' : ''}${d} กก.)`); }
   else if (w.wn === 1) parts.push(`ชั่ง 1 ครั้ง ${w.w1} กก.`);
   if (w.days >= 6) parts.push(pick('week_good', st.today)[0]);
-  else if (w.days < 5) parts.push(pick('week_low', st.today)[0]);
-  if (w.days && t.kcal && w.kcal > t.kcal * 1.05) parts.push(`เฉลี่ยเกินเป้า ${fmt(w.kcal - t.kcal)} แคล/วัน`);
+  else if (w.days < 5) parts.push(pick(word(st, 'week_low'), st.today)[0]);
+  if (st.ttc !== true && w.days && t.kcal && w.kcal > t.kcal * 1.05) parts.push(`เฉลี่ยเกินเป้า ${fmt(w.kcal - t.kcal)} แคล/วัน`);
   return parts.join(' · ');
 }
 

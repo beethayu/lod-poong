@@ -675,7 +675,7 @@ test.describe('สูตรคำนวณ', () => {
   const loadWorker = () => {
     const src = fs.readFileSync(path.join(ROOT, 'push-worker', 'worker.js'), 'utf8')
       .replace(/^export default \{/m, 'const __entry = {').replace(/^export \{ decide \};/m, '');
-    return new Function(src + '\nreturn { decide, pick, WORDS, APP };')();
+    return new Function(src + '\nreturn { decide, merge, pick, WORDS, APP };')();
   };
   const dayN = (i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
   const baseSt = today => ({ p: 'p1', today, meals: { breakfast: 1, lunch: 1, dinner: 1 }, foodCount: 3, foodTimes: ['08:00', '12:00', '19:00'],
@@ -748,6 +748,51 @@ test.describe('สูตรคำนวณ', () => {
     const med = (at) => W.decide(at, 2, Object.assign(baseSt(dayN(0)), { med: { on: true, taken: false, at: '08:00', name: 'ยาสมมติ' } })).find(x => x.tag === 'lp-med');
     expect(med('08:00')).toEqual({ pri: 0, title: '💊 ถึงเวลากิน ยาสมมติ', body: 'แตะเพื่อเปิดแอป แล้วกด "กินแล้ว ✓"', url: A + '?med=1&p=p1', tag: 'lp-med' });
     expect(med('08:30').title).toBe('💊 ยังไม่ได้กด กินยาแล้ว (เตือนครั้งที่ 2)');
+  });
+
+  test('คำเตือน: อาหารเสริมรวมตามเวลา ซ้ำ 1 ครั้ง · ยามาก่อน · โหมดอ่อนโยน · 21:00 เรื่องจดมาก่อนนอน · GAS เก่าไม่พัง', async () => {
+    const W = loadWorker(), A = W.APP, d = dayN(0);
+    const run = (at, x, dow = 2) => W.decide(at, dow, Object.assign(baseSt(d), x));
+    const sup = (at, list, x) => run(at, Object.assign({ p: 'p2', sup: list }, x)).filter(i => i.tag === 'lp-sup');
+    // เวลาเดียวกัน/ชนรอบเดียวกัน = เรื่องเดียว · ซ้ำครั้งเดียว · ติ๊กครบ = เงียบ
+    expect(sup('09:00', [{ at: '09:00', left: 2 }])).toEqual([{ pri: 0, title: '🌿 ถึงเวลาแล้ว 2 รายการ', body: 'แตะเพื่อเปิดแอป แล้วกดติ๊ก', url: A + '?sup=1&p=p2', tag: 'lp-sup' }]);
+    expect(sup('09:30', [{ at: '09:00', left: 1 }])[0].title).toBe('🌿 ยังเหลือ 1 รายการ');
+    expect(sup('09:30', [{ at: '09:00', left: 1 }, { at: '09:30', left: 2 }]).map(i => i.title)).toEqual(['🌿 ถึงเวลาแล้ว 3 รายการ']);
+    for (const at of ['08:30', '10:00', '21:00']) expect(sup(at, [{ at: '09:00', left: 1 }])).toEqual([]);
+    expect(sup('09:00', [{ at: '09:00', left: 0 }])).toEqual([]);
+    expect(sup('21:00', [{ at: '21:00', left: 1 }]).length).toBe(1);
+    expect(sup('21:30', [{ at: '21:00', left: 1 }]).length).toBe(1);
+    expect(sup('22:00', [{ at: '21:00', left: 1 }])).toEqual([]);
+    for (const bad of [undefined, null, 'x', {}, [null], [{ at: 'x', left: 1 }], [{ at: '09:00' }], [{ at: '09:00', left: 'x' }]]) expect(sup('09:00', bad)).toEqual([]);
+    // ชนกับยา: ยาบนสุด
+    const med = { on: true, taken: false, at: '21:00', name: 'ยาสมมติ' };
+    const none = { foodCount: 0, foodTimes: [], meals: {} }, sleep = { pushSleep: true, recBed: '22:00' };
+    const all = run('21:00', Object.assign({ med, sup: [{ at: '21:00', left: 1 }], sleep }, none));
+    expect(W.merge(all).title).toContain('ยาสมมติ');
+    expect(W.merge(all).body).toContain('🌿 ถึงเวลาแล้ว 1 รายการ');
+    // 21:00 ยังไม่จด/จดน้อย/สรุปสัปดาห์ที่ยังไม่จด → หัวข้อและลิงก์เป็นเรื่องจด ไม่ใช่เรื่องนอน
+    const top = (x, dow) => W.merge(run('21:00', Object.assign({ sleep }, x), dow));
+    expect([top(none).tag, top(none).url]).toEqual(['lp-night', A + '?chat=1']);
+    const few = { foodCount: 1, meals: { breakfast: 1 } }; expect([top(few).tag, top(few).url]).toEqual(['lp-night', A + '?chat=1']);
+    expect([top(none, 0).tag, top(none, 0).url]).toEqual(['lp-week', A + '?chat=1']);
+    expect(top({}).tag).toBe('lp-sleep');
+    // 19:00 เฉพาะ ttc ที่ยังไม่บันทึก · ไม่มีช่อง = เงียบ
+    const daily = (at, x) => run(at, x).filter(i => i.tag === 'lp-daily');
+    expect(daily('19:00', { ttc: true, bpToday: false })).toHaveLength(1);
+    for (const x of [{}, { ttc: true }, { ttc: true, bpToday: true }, { bpToday: false }]) expect(daily('19:00', x)).toEqual([]);
+    expect(daily('19:30', { ttc: true, bpToday: false })).toEqual([]);
+    // โหมดอ่อนโยน: ใช้ชุด _soft · ไม่มี if_start · สรุปสัปดาห์ไม่มีคำตำหนิ
+    for (const k of ['night_none', 'night_few', 'over', 'protein']) for (let i = 0; i < 10; i++) {
+      const it = W.decide('21:00', 2, Object.assign(TOPICS[k].st(dayN(i)), { ttc: true })).find(x => x.tag === 'lp-night');
+      expect(W.WORDS[k + '_soft'].map(w => w[0].replace('{main}', '1'))).toContain(it.title);
+      expect(BAD.test(it.title + it.body)).toBe(false); expect(it.title + it.body).not.toMatch(/😤|🚨|ข้ออ้าง/);
+    }
+    expect(run('19:30', { ttc: true, ifs: { at: '20:00', goal: 16 } })).toEqual([]);
+    const wk = run('21:00', { ttc: true, week: { days: 3, kcal: 2600, protein: 90 } }, 0)[0].body;
+    expect(wk).not.toContain('เกินเป้า'); expect(W.WORDS.week_low_soft.some(w => wk.includes(w))).toBe(true);
+    // ข้อความใหม่บนจอล็อกเป็นกลาง
+    const fresh = sup('09:00', [{ at: '09:00', left: 1 }]).concat(daily('19:00', { ttc: true, bpToday: false }));
+    for (const i of fresh) expect(i.title + i.body).not.toMatch(/ความดัน|รอบเดือน|ไข่ตก|หน้ายิ้ม|ตั้งครรภ์|ยา|อาหารเสริม/);
   });
 
   test('ลิงก์ ?chat=1: เปิดแอปใหม่ → แท็บโค้ช · live → แท็บโค้ช ล้าง URL · ข้อความค้างไม่หาย · ฟอร์มไม่ถูกพาออก · ?add=food ยังใช้ได้', async ({ page }) => {
