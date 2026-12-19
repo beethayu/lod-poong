@@ -38,7 +38,7 @@ const makeData = () => ({
 
 // เปิดแอปพร้อมข้อมูลจำลอง คืนรายการปัญหาที่เจอ (ว่าง = ผ่าน)
 // saves = อาร์เรย์เก็บค่าที่ส่ง saveSettings (ใส่เฉพาะเทสต์ที่อนุญาตให้บันทึก)
-async function openApp(page, { noFonts = false, saves = null, calls = null, catalog = null, catalogFail = false } = {}) {
+async function openApp(page, { noFonts = false, saves = null, calls = null, catalog = null, catalogFail = false, coachReply = null } = {}) {
   const problems = [];
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') problems.push('console.error: ' + m.text()); });
@@ -57,8 +57,9 @@ async function openApp(page, { noFonts = false, saves = null, calls = null, cata
       if (fn === 'saveSettings' && saves) { saves.push(args[0]); return route.fulfill({ json: { ok: true, result: { ok: true } }, headers: { 'access-control-allow-origin': '*' } }); }
       if (calls && (fn === 'saveLog' || fn === 'deleteLog')) { calls.push({ fn, args }); return route.fulfill({ json: { ok: true, result: {} }, headers: { 'access-control-allow-origin': '*' } }); }
       // อนุญาตเฉพาะคำขออ่าน · คำขอบันทึก/อื่น ๆ = ไม่ผ่าน
+      if (fn === 'coachSend' && coachReply) return route.fulfill({ json: { ok: true, result: coachReply }, headers: { 'access-control-allow-origin': '*' } });
       if (fn === 'getFoodCatalog' && catalogFail) return route.fulfill({ json: { ok: false, error: 'ฐานอาหารล่ม' }, headers: { 'access-control-allow-origin': '*' } });
-      const reads = { getAll: data, pushInfo: { on: false }, tgInfo: { on: false }, getFoodCatalog: catalog || { refs: [], prods: [], units: [] } };
+      const reads = { getAll: data, pushInfo: { on: false }, tgInfo: { on: false }, getTip: { text: '' }, getFoodCatalog: catalog || { refs: [], prods: [], units: [] } };
       if (!(fn in reads)) problems.push('unexpected API call: ' + fn);
       return route.fulfill({ json: { ok: true, result: reads[fn] || {} }, headers: { 'access-control-allow-origin': '*' } });
     }
@@ -634,5 +635,39 @@ test.describe('สูตรคำนวณ', () => {
     expect(r.bigLen).toBeGreaterThan(300000);
     expect(r.mem).toBe(true);
     expect(r.ls).toBeNull();
+  });
+
+  const coachReplyOf = ms => ({ delta: true, logAdd: [], chat: [
+    { msg_id: 'MT1', role: 'user', text: 'กินไข่สมมติ', at: TODAY + ' 12:00:00' },
+    { msg_id: 'MT1R', role: 'model', text: 'ตอบสมมติแล้ว', at: TODAY + ' 12:00:05', log_ids: '' }], sent: { msg_id: 'MT1', entries: 0, ms } });
+  const askCoach = async page => {
+    await page.evaluate(() => { D.gemini = 'k'; go('coach'); });
+    await page.locator('#cmsg').fill('กินไข่สมมติ');
+    await page.evaluate(() => sendChat());
+    await expect(page.locator('.mrow.m .bub', { hasText: 'ตอบสมมติแล้ว' })).toBeVisible();
+  };
+
+  test('โค้ช: มี sent.ms แล้วโชว์เวลาใต้คำตอบ · ลองหลายครั้งโชว์จำนวนครั้ง', async ({ page }) => {
+    const pr = await openApp(page, { coachReply: coachReplyOf({ prep: 1000, ai: 15000, write: 3000, total: 20000, tries: 2 }) });
+    await askCoach(page);
+    const bub = page.locator('.mrow.m .bub', { hasText: 'ตอบสมมติแล้ว' });
+    await expect(bub.locator('.at')).toContainText('AI 15 วิ · บันทึก 3 วิ · ลอง 2 ครั้ง');
+    await expect(bub.locator('.at')).toContainText('ใช้ ');
+    expect(pr).toEqual([]);
+  });
+
+  test('โค้ช: ไม่มี sent.ms หรือค่าไม่ใช่ตัวเลข ไม่โชว์เวลา คำตอบยังขึ้นปกติ', async ({ page }) => {
+    const pr = await openApp(page, { coachReply: coachReplyOf(undefined) });
+    await askCoach(page);
+    await expect(page.locator('.mrow.m .bub .at')).toHaveCount(0);
+    expect(pr).toEqual([]);
+    const page2 = await page.context().newPage();
+    const pr2 = await openApp(page2, { coachReply: coachReplyOf({ prep: 'x', ai: null, write: 'abc', total: {}, tries: 'z' }) });
+    await page2.evaluate(() => { D.gemini = 'k'; go('coach'); });
+    await page2.locator('#cmsg').fill('กินไข่สมมติ');
+    await page2.evaluate(() => { pending = null; sendChat(); });
+    await expect(page2.locator('.mrow.m .bub', { hasText: 'ตอบสมมติแล้ว' })).toBeVisible();
+    await expect(page2.locator('.mrow.m .bub .at')).toHaveCount(0);
+    expect(pr2).toEqual([]);
   });
 });

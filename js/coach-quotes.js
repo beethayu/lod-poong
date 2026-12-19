@@ -337,6 +337,21 @@ function maybeTip(force) {
 // เตือนแบบไม่ใช้ AI
 // ---------- โค้ช (แชต) ----------
 let pending = null, photos = [], waitTick = null, chatErr = null;
+const COACH_TIMING = {};   // msg_id คำตอบ → เวลาที่ใช้ (เก็บในหน่วยความจำ ไม่ลงชีต)
+const secTxt = ms => String(Math.round(ms / 1000));
+function coachTimingHtml(id) {
+  const t = COACH_TIMING[id]; if (!t) return '';
+  const ok = v => typeof v === 'number' && isFinite(v) && v >= 0, m = t.ms || {};
+  if (!ok(m.total) && !ok(m.ai) && !ok(m.write)) return '';
+  const total = ok(t.wall) ? t.wall : m.total;
+  const bits = [];
+  if (ok(total)) bits.push('ใช้ ' + secTxt(total) + ' วิ');
+  if (ok(m.ai)) bits.push('AI ' + secTxt(m.ai) + ' วิ');
+  if (ok(m.write)) bits.push('บันทึก ' + secTxt(m.write) + ' วิ');
+  if (!bits.length) return '';
+  if (ok(m.tries) && m.tries > 1) bits.push('ลอง ' + m.tries + ' ครั้ง');
+  return `<span class="at" style="text-align:left">${bits.join(' · ')}</span>`;
+}
 function waitStageTxt(sec) {
   if (sec < 5) return 'กำลังอ่าน';
   if (sec <= 15) return 'กำลังคิดแคล';
@@ -417,6 +432,8 @@ function sendChat(q) {
   pending.restore = restore;
   render(); scrollChat(); startWaitTick();
   api('coachSend', [text, imgs, 'image/jpeg', quoteCtx()], false, { ctrl }).then(d => {
+    const t0 = pending && pending.t0;
+    if (d && d.sent && d.sent.msg_id && d.sent.ms && typeof d.sent.ms === 'object') COACH_TIMING[d.sent.msg_id + 'R'] = { wall: t0 ? Date.now() - t0 : null, ms: d.sent.ms };
     stopWaitTick(); pending = null; chatErr = null; applyDelta(d); scrollChat();
     if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
   }).catch(e => {
@@ -494,7 +511,7 @@ function coachHtml() {
     if (day !== lastDay) { lastDay = day; out.push(`<div class="daysep"><span>${dayLabel(day)}</span></div>`); }
     if (c.role === 'user') out.push(`<div class="mrow u"><div class="bub">${c.photo_id ? `<a class="ph" onclick="showPhoto('${c.photo_id}')">📷 รูป ${String(c.photo_id).split(',').length} รูป</a>` : ''}${esc(c.text)}<span class="at">${String(c.at).slice(11, 16)}</span></div></div>`);
     else {
-      out.push(`<div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub">${esc(c.text)}</div></div>`);
+      out.push(`<div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub">${esc(c.text)}${coachTimingHtml(c.msg_id)}</div></div>`);
       const ids = String(c.log_ids || '').split(',').filter(Boolean);
       if (ids.length) out.push(entryCard2(c, ids));
     }

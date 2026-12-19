@@ -72,7 +72,7 @@
 - **สูตรแคลออกกำลัง:** `bikeHrMet()`, `exMet()`, `exKcal()`, `exPrev()` (`#bikeExtra`, `#exPrev`)
 
 ### `js/coach-quotes.js` — แชตโค้ช AI, คำคม, รูปหุ่น & รอบเอว
-- **แชตโค้ช:** `coachHtml()`, `sendChat()`, `applyDelta()`, `undoMsg()`, `clearChat()`, `onPhoto()` (`#photoFile`), `showPhoto()`, `maybeTip()`, `coachCard()`, `coachSummaryCard()`
+- **แชตโค้ช:** `coachHtml()`, `sendChat()`, `coachTimingHtml()` (เวลาใต้คำตอบ), `applyDelta()`, `undoMsg()`, `clearChat()`, `onPhoto()` (`#photoFile`), `showPhoto()`, `maybeTip()`, `coachCard()`, `coachSummaryCard()`
 - **รูปหุ่น & AI เทียบรูป:** `bodyHtml()`, `bodyCard()`, `takePhoto()`, `onBodyFile()`, `delPhoto()`, `pcBlock()`, `pcRun()` (เรียก `comparePhotos` แบบ `.aiwork` ไม่บังจอ)
 - **รอบเอว:** `waistMini()`, `waistCard()` (`#waistc`), `saveWaist()`
 - **คำคม:** `quoteTodayCard()`, `quoteBox()`, `loadQuotes()`, `qHtml()`, `qJudge()`, `qSave()` (`.qcard`, `.qth`)
