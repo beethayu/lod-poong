@@ -582,122 +582,239 @@ function profChipHtml() {
   const ico = p.sex === 'female' ? '👩' : p.sex === 'male' ? '👨' : '👤';
   return `<button class="profchip" onclick="openProfiles()" aria-label="สลับโปรไฟล์">${ico} ${esc(p.name || p.id)} ▾</button>`;
 }
-// ===== หน้าแรกแบบ C "รายการบรรทัดเดียว" (โปรไฟล์ p1) =====
-// หัว: วงแคลเหลือ + หลอดกินแล้ว/โปรตีน · การ์ดเตือนขึ้นเหนือรายการเมื่อเข้าเงื่อนไข
-// รายการ: แถวเดียวต่อเรื่อง แตะแล้วกางการ์ดเดิมในที่ (จำสถานะใน lp_fold) · ตัวเลขสีส้ม/แดงเมื่อต้องระวัง
+// ===== หน้าแรก: หัวเขียว (วงกลมซ้าย + 3 แถบแมโครขวา) · Bento กดไว · โฟกัสวันนี้ · สุขภาพ & ติดตาม =====
+function homeStreak(td) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(td, -i);
+    if (dayLogs(d).some(l => l.kind === 'food' || l.kind === 'water' || l.kind === 'exercise')) n++;
+  }
+  return n;
+}
+function homeHeroHtml(td, t, tg, budget, exAdd, left, over, ttc) {
+  const pw = planWeek(td), st = homeStreak(td);
+  const mRow = (label, v, goal, color, cap) => {
+    const g = num(goal), pct = g ? Math.min(100, v / g * 100) : 0;
+    const rem = Math.max(0, Math.round(g - v));
+    const isOver = cap && g && v > g * 1.1;
+    const isDone = !cap && g && v >= g;
+    const right = isOver ? 'เกิน ' + fmt(Math.round(v - g)) : isDone ? 'ครบ ✓' : (cap ? 'เหลือ ' : 'ขาด ') + fmt(rem);
+    return `<div class="hm-row"><div class="hm-head"><span>${label} <b>${fmt(Math.round(v))}</b>/${fmt(g)} ก.</span><span class="hm-rem${isOver ? ' over' : ''}">${right}</span></div>
+      <div class="hm-bar"><i style="width:${pct.toFixed(1)}%;background:${isOver ? '#ffb4a8' : color}"></i></div></div>`;
+  };
+  return `<div class="hd h-hero${ttc ? ' ttc' : ''}"><div class="hd-in">
+      <div class="hd-top">
+        <div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}${pw ? ' · ส.' + pw + '/50' : ''}</span></div>
+        <div class="h-top-r"><span class="h-streak" aria-label="ความสม่ำเสมอ 7 วัน">🔥 ${st}/7 วัน</span>${profChipHtml()}<button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div>
+      </div>
+      <div class="h-split">
+        <div class="ring h-ring">${ringSvg(t.kcal, budget, over)}<div class="c"><b>${fmt(Math.abs(left))}</b><small>${over ? 'เกินเป้า' : 'เหลือแคล'}</small><span class="h-goal">เป้า ${fmt(Math.round(budget))}</span></div></div>
+        <div class="h-info">
+          <div class="hi-top"><span class="hi-lbl">กินแล้ว${exAdd > 0 ? ' (+' + fmt(Math.round(exAdd)) + ')' : ''}</span><span class="hi-val">${fmt(Math.round(t.kcal))} / ${fmt(Math.round(budget))}</span></div>
+          <div class="hm-stack">
+            ${mRow('โปรตีน', t.protein, tg.protein, '#F5C542', false)}
+            ${mRow('คาร์บ', t.carb, tg.carb, '#5BC0EB', true)}
+            ${mRow('ไขมัน', t.fat, tg.fat, '#F79256', true)}
+          </div>
+        </div>
+      </div>
+    </div></div>`;
+}
+function homeIfToggle() {
+  const s = S();
+  if (s.if_on) { ifEnd(); return; }
+  const v = todayIso() + 'T' + nowHM();
+  const o = { if_on: v, if_goal: ifGoal(), if_at: ifAt() };
+  sync('saveSettings', [o], () => Object.assign(D.settings, o));
+  toast('⏱️ เริ่ม IF ' + v.slice(11));
+  keepScroll();
+}
+function homeBentoHtml(s, td, t, fold) {
+  const wg = num(s.water_goal) || 2500;
+  const wPct = Math.min(100, wg ? t.water / wg * 100 : 0);
+  const goal = ifGoal(), at = ifAt();
+  let ifVal = 'ยังไม่เริ่ม', ifSub = at + '–' + addHM(at, goal), ifPct = 0, ifOn = false;
+  if (s.if_on) {
+    ifOn = true;
+    const st = ifStartMs(s.if_on), min = Math.max(0, (Date.now() - st) / 60000);
+    const end = new Date(st + goal * 3600e3), reached = min >= goal * 60;
+    ifVal = hm(min) + ' ชม.';
+    ifSub = reached ? 'ครบ ' + goal + ' ชม. แล้ว' : 'ครบเป้า ' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0') + ' น.';
+    ifPct = Math.min(100, min / (goal * 60) * 100);
+  } else if (ifDue()) {
+    ifVal = 'ถึงเวลาเริ่ม';
+  }
+  return `<div class="hbento">
+    <div class="card hb-card" id="hb_water">
+      <div class="hb-tap" role="button" tabindex="0" onclick="foldToggle('water')">
+        <div class="hb-hd"><span class="hb-k">💧 น้ำดื่ม</span><span class="hb-chev">${fold.water ? '▴' : '▾'}</span></div>
+        <div class="hb-val">${fmt(t.water)} <small>/ ${fmt(wg)}</small></div>
+        <div class="hb-sub">${t.water >= wg ? 'ครบเป้าแล้ว ✓' : 'เหลือ ' + fmt(Math.max(0, wg - t.water)) + ' มล.'}</div>
+      </div>
+      <div class="hb-bar"><i style="width:${wPct.toFixed(1)}%;background:#2E90D1"></i></div>
+      <div class="hb-btns">
+        <button class="hb-btn mini" aria-label="ลดน้ำดื่มล่าสุด" onclick="water(-1)">−</button>
+        <button class="hb-btn" onclick="water(250)">+250 มล.</button>
+      </div>
+    </div>
+    <div class="card hb-card" id="hb_if">
+      <div class="hb-tap" role="button" tabindex="0" onclick="tdlFold('if')">
+        <div class="hb-hd"><span class="hb-k">⏱️ IF ${goal}:${24 - goal}</span><span class="hb-chev">${fold.if || ifMode ? '▴' : '▾'}</span></div>
+        <div class="hb-val">${esc(ifVal)}</div>
+        <div class="hb-sub">${esc(ifSub)}</div>
+      </div>
+      <div class="hb-bar"><i style="width:${ifPct.toFixed(1)}%;background:${ifOn ? '#2D8A6E' : '#CFDAD6'}"></i></div>
+      <div class="hb-btns">
+        <button class="hb-btn ${ifOn ? 'if-on' : 'pri'}" onclick="homeIfToggle()">${ifOn ? 'หยุดอด' : '▶ เริ่ม IF'}</button>
+      </div>
+    </div>
+  </div>
+  ${fold.water ? `<div class="hb-exp">${waterCard(td, t)}</div>` : ''}
+  ${fold.if || ifMode ? `<div class="hb-exp">${ifCard()}</div>` : ''}`;
+}
+function homeTrainCard(td) {
+  const isP1 = curProfile() === 'p1';
+  let title = 'ฝึกวันนี้', sub = 'แตะดูแผนฝึก', badge = 'ไปหน้าฝึก ›';
+  if (W) {
+    title = 'กำลังฝึก: ' + (W.name || 'ตามแผน');
+    sub = 'แตะเพื่อกลับไปนับเซ็ต';
+    badge = 'ฝึกต่อ ›';
+  } else if (isP1) {
+    const rec = recoveryToday(td), pl = p1WeekPlan(td, rec), ph = trainPhase();
+    title = 'ฝึกวันนี้ · ' + String(pl.title).split(' / ')[0];
+    sub = pl.sub + (rec && rec.level !== 'green' ? ' · ' + rec.title : '') + ' · เฟส ' + ph + '/4';
+  } else if (typeof isKbMode === 'function' && isKbMode()) {
+    title = 'ฝึกวันนี้ · คลิป Kettlebell';
+    sub = 'เปิดคลิปและกดบันทึก';
+  } else {
+    const p = plan();
+    if (!eqReady()) sub = 'ตั้งอุปกรณ์ + จัดแผนฝึก';
+    else if (!p || !(p.days || []).length) sub = 'จัดแผนฝึก';
+    else if ((D.sets || []).some(x => x.date === td && x.day_idx !== '')) sub = '✅ วันนี้ฝึกครบแล้ว';
+    else if (!isTrainDay(td)) { title = 'ฝึกวันนี้ · วันพักกล้าม'; sub = 'เดินเบา ๆ 20–30 นาทีพอ'; }
+    else {
+      const d = p.days[nextDayIdx()] || p.days[0], rd = hasGarmin() ? readiness(td) : null;
+      title = 'ฝึกวันนี้ · ' + (d && d.name ? d.name : 'ตามแผน');
+      sub = (rd && rd.lv !== 'ok' ? rd.head + ' · ' : '') + (d && d.items ? d.items.length + ' ท่า' : 'แตะเริ่มฝึก');
+    }
+  }
+  return `<button class="card h-train" onclick="tSeg='today';go('train')">
+    <div class="grow"><div class="ht-title">🏋️ ${esc(title)}</div><div class="ht-sub">${esc(sub)}</div></div>
+    <span class="ht-go">${badge}</span>
+  </button>`;
+}
+function homeWeightCard(tg, td) {
+  const s = S(), ttc = isTtcMode(), isP1 = curProfile() === 'p1';
+  const dw = dailyWeights(), cur = dw.length ? dw[dw.length - 1] : null;
+  const ba = bodyAvg(weights()), avg7 = wpAvg7(td);
+  const w0 = num(s.wp_w0), goal = num(s.wp_goal), hasWp = w0 > goal && goal > 0;
+  const cls = 'card hw-card wpcard' + (profSex() === 'female' ? ' fem' : '') + (ttc ? ' ttc' : '');
+  const topHtml = `<div class="hw-top">
+    <div><div class="hb-k">⚖️ น้ำหนักวันนี้</div><div class="hw-main">${cur ? r1(cur.w) + ' <small>กก.</small>' : '<small>ยังไม่ได้ชั่ง</small>'}</div></div>
+    <div class="hw-right">${ba ? `<span class="hw-trend">แนวโน้ม 14 วัน ${r1(ba.weight)} กก.</span>` : ''}${cur ? `<div class="hw-date">${cur.date === td ? 'เช้านี้' : dayLabel(cur.date)}</div>` : ''}</div>
+  </div>`;
+  if (WP) {
+    return `<div class="${cls}" id="wpcard">${topHtml}
+      <div class="hw-form">
+        <label class="frow"><span>ตั้งต้น</span><input type="text" inputmode="decimal" value="${esc(WP.w0)}" oninput="WP.w0=this.value" aria-label="น้ำหนักตั้งต้น"><span class="sfx">กก.</span></label>
+        <label class="frow"><span>เป้า</span><input type="text" inputmode="decimal" value="${esc(WP.goal)}" oninput="WP.goal=this.value" aria-label="น้ำหนักเป้า"><span class="sfx">กก.</span></label>
+        <div class="wp-btns"><button class="btn pri" style="min-height:44px" onclick="wpSave()">บันทึกเป้า</button><button class="btn" style="min-height:44px" onclick="WP=null;render()">ยกเลิก</button></div>
+      </div></div>`;
+  }
+  const ph = trainPhase();
+  const gateLine = isP1 && ph === 1 && !ttc
+    ? `<div class="hw-gate"><span>ด่านวิ่ง ≤100 กก.: <b>${ba ? (ba.weight <= 100 ? 'ผ่านเกณฑ์น้ำหนักแล้ว ✓' : 'อีก ' + r1(ba.weight - 100) + ' กก.') : 'รอชั่ง'}</b></span>${num(s.goal_weight) > 0 ? `<span>เป้า ${r1(num(s.goal_weight))} กก.</span>` : ''}</div>`
+    : '';
+  let progHtml = '';
+  if (hasWp) {
+    if (avg7 == null) {
+      progHtml = `<div class="wp-note">ยังไม่มีน้ำหนักใน 7 วันนี้ ชั่งน้ำหนักก่อนหลอดจะอัปเดต</div>
+        <button class="btn full" style="min-height:44px;margin-top:8px" onclick="openForm('weight')">＋ จดน้ำหนัก</button>`;
+    } else {
+      const pct = wpProgress(w0, goal, avg7), at = pct >= 100, left = Math.max(0, r1(avg7 - goal));
+      const msg = at ? (ttc ? 'ถึงเป้าแล้ว คุยกับหมอเรื่องเริ่มตรวจหน้ายิ้มได้' : 'ถึงเป้าแล้ว 🎉 ตั้งเป้าถัดไปได้') : `เหลืออีก ${left} กก.`;
+      progHtml = `<div class="wp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="wp-nums"><span>ตั้งต้น <b>${r1(w0)}</b></span><span>เฉลี่ย 7 วัน <b>${r1(avg7)}</b></span><span>เป้า <b>${r1(goal)}</b></span></div>
+        <div class="wp-msg">${msg}</div>
+        ${ttc ? '<div class="wp-note">เป้านี้ตั้งเอง ไม่ใช่เกณฑ์ของ Clearblue และก่อนถึงเป้าก็ตั้งครรภ์ได้ หมอให้เริ่มก่อนได้</div>' : ''}
+        ${gateLine}
+        <div class="hw-foot"><button class="lnk wp-edit" onclick="wpOpen()">แก้เป้า</button><button class="lnk wp-edit" onclick="openForm('weight')">＋ จดน้ำหนัก</button></div>`;
+    }
+  } else {
+    const refW = ba ? ba.weight : (cur ? cur.w : null);
+    const gatePct = isP1 && ph === 1 && !ttc && refW != null ? (refW <= 100 ? 100 : Math.max(8, Math.min(95, (115 - refW) / 15 * 100))) : null;
+    progHtml = `${gatePct != null ? `<div class="wp-bar"><i style="width:${gatePct.toFixed(1)}%"></i></div>` : ''}${gateLine}
+      <div class="wp-note">${ttc ? 'เน้นดูแลสุขภาพอย่างอ่อนโยน ตั้งเป้าน้ำหนักเองได้เมื่อพร้อม' : 'ยังไม่ได้ตั้งหลอดเป้าน้ำหนัก ตั้งไว้ดูความคืบหน้าได้'}</div>
+      <div class="hw-acts"><button class="btn" style="min-height:44px;flex:1" onclick="wpOpen()">ตั้งเป้าน้ำหนัก</button><button class="btn" style="min-height:44px;flex:1" onclick="openForm('weight')">＋ จดน้ำหนัก</button></div>`;
+  }
+  return `<div class="${cls}${hasWp && avg7 != null && wpProgress(w0, goal, avg7) >= 100 ? ' hit' : ''}" id="wpcard">${topHtml}${progHtml}</div>`;
+}
 function tdlRow(k, open, ico, label, val, lv, act, body, nav) {
   const tap = nav ? nav : `tdlFold('${k}')`;
   return `<div class="tdl-it${open ? ' open' : ''}"><div class="tdl-row" role="button" tabindex="0" onclick="${tap}">
     <span class="tdl-ico">${ico}</span><span class="tdl-l">${esc(label)}</span><span class="tdl-v${lv ? ' ' + lv : ''}">${esc(val)}</span>
     ${act || ''}<span class="tdl-chev">${nav ? '›' : open ? '▴' : '▾'}</span></div>${open && body ? `<div class="tdl-body">${body()}</div>` : ''}</div>`;
 }
-// แถว IF/คาเฟอีนที่กางเองจากลิงก์แจ้งเตือน (ifMode/caffMode): แตะ = ปิดโหมดแล้วพับ
 function tdlFold(k) {
   const m = k === 'if' ? ifMode : k === 'caff' ? caffMode : '';
   if (k === 'if') ifMode = ''; if (k === 'caff') caffMode = '';
   if (m && !foldGet()[k]) { keepScroll(); return; }
   foldToggle(k);
 }
-function tdlIfStart() { const f = foldGet(); f.if = 1; lsSet('lp_fold', JSON.stringify(f)); ifSel = selNow(); ifMode = 'start'; keepScroll(); }
-function todayListP1(s, tg, td, t, budget, exAdd, fold) {
-  const wg = num(s.water_goal) || 2500;
-  // IF
-  let ifVal = 'ยังไม่เริ่ม', ifLv = '', ifAct = `<button class="tdl-act pri" onclick="event.stopPropagation();tdlIfStart()">เริ่ม</button>`;
-  if (s.if_on) {
-    const min = Math.max(0, (Date.now() - ifStartMs(s.if_on)) / 60000), full = min >= ifGoal() * 60;
-    ifVal = full ? 'ครบ ' + ifGoal() + ' ชม. แล้ว' : 'กำลังอด ' + hm(min) + ' ชม.'; ifLv = full ? 'ok' : ''; ifAct = '';
-  } else if (ifDue()) { ifVal = 'ถึงเวลาเริ่ม'; ifLv = 'warn'; }
-  // คาร์บ · ไขมัน (โปรตีนอยู่บนหัวแล้ว)
-  const capLv = (v, g) => g && v > g * 1.1 ? 'red' : '';
-  const macLv = capLv(t.carb, tg.carb) || capLv(t.fat, tg.fat);
-  // ฝึก
-  const rec = recoveryToday(td), pl = p1WeekPlan(td, rec);
-  const trLv = rec && rec.level === 'red' ? 'red' : rec && rec.level === 'yellow' ? 'warn' : '';
-  const trVal = String(pl.title).split(' / ')[0] + (rec && rec.level === 'yellow' ? ' · เบาลง' : '');
-  // ก้าว
+function homeHealthGroup(s, tg, td, t, budget, fold) {
   const goal = num(s.step_goal) || 8000, si = stepInfo(td), nd = hasGarmin() ? neatDrop(td) : null;
   const stVal = si ? fmt(si.steps) + ' / ' + fmt(goal) : 'ยังไม่มีก้าววันนี้';
-  // แบต · การนอน
   const gm = hasGarmin(), x = dailyOf(td), nw = gm ? bbNow(td) : null, bb = nw ? nw.v : (gm ? bbWake(td) : null);
   const sl = gv(x, 'sleep_min'), ss = sleepStats(td), rd = gm ? readiness(td) : null, ra = gm ? rhrAlert(td) : null;
   const bdParts = []; if (bb != null) bdParts.push('แบต ' + bb); if (sl) bdParts.push('นอน ' + sleepTxt(sl));
   const bdLv = ra || (rd && rd.lv === 'rest') ? 'red' : (ss && ss.isDebt) || (sl && sl < 360) || (bb != null && bb < 30) ? 'warn' : '';
-  // คาเฟอีน
   const cut = caffCutOf(td), cutMin = hmToMin(cut) || 840;
   const late = dayLogs(td).some(l => l.kind === 'food' && (hmToMin(l.time) || 0) >= cutMin && CAFF_RE.test(String(l.name || '')) && !NO_CAFF_RE.test(String(l.name || '')));
   const cfDone = dayLogs(td).some(l => l.kind === 'caff' && !/หลุด/.test(String(l.note || '')));
   const cfVal = late ? 'มีหลังจุดตัด ' + cut : cfDone ? 'คุมได้ ✓' : 'จุดตัด ' + cut;
-  // ตามแผนไหม
   const ev = planEval(tg, t, td, budget);
   const pnVal = !ev ? 'ยังไม่ได้จด' : ev.barLv === 'red' ? (ev.left < 0 ? 'เกิน ' + fmt(-ev.left) + ' แคล' : 'เกินแผน') : ev.barLv === 'warn' ? 'ยังไม่ตามแผน ' + ev.G.warn.length + ' อย่าง' : ev.barLv === 'wait' ? 'ระหว่างวัน · อีก ' + ev.G.wait.length + ' เป้า' : 'ครบทุกเป้า ✓';
   const pnLv = ev ? (ev.barLv === 'red' ? 'red' : ev.barLv === 'warn' ? 'warn' : ev.barLv === 'ok' ? 'ok' : '') : '';
-  // รูปหุ่น · รอบเอว
   const w = waists(), lw = w.length ? w[w.length - 1] : null, photos = D.photos || [], due = photos.length && nextPhotoDate() <= td;
   const phVal = due ? 'ถึงรอบถ่ายรูป' : lw ? 'เอว ' + num(lw.waist) + ' ซม.' : 'ยังไม่ได้วัด';
   const grLink = id => `<a class="lnk tdl-lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('${id}');if(e)e.scrollIntoView()},50)">กราฟ ›</a>`;
-  return `<div class="sec"><h3>วันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div><div class="tdl">
-    ${tdlRow('water', !!fold.water, '💧', 'น้ำ', fmt(t.water) + ' / ' + fmt(wg), t.water >= wg ? 'ok' : '', `<button class="tdl-act" onclick="event.stopPropagation();water(250)">+250</button>`, () => waterCard(td, t))}
-    ${tdlRow('if', !!(fold.if || ifMode), '⏱️', 'IF ' + ifGoal() + ':' + (24 - ifGoal()), ifVal, ifLv, ifAct, () => ifCard())}
-    ${tdlRow('mac', !!fold.mac, '🥗', 'คาร์บ · ไขมัน', fmt(t.carb) + '/' + fmt(tg.carb) + ' · ' + fmt(t.fat) + '/' + fmt(tg.fat), macLv, '', () => `<div class="tdl-sub"><span>แตะการ์ดเพื่อสลับ กินแล้ว ⇄ เหลือ</span></div>${macroBars(t, tg)}${cyclingBarHtml(td, tg)}`)}
-    ${tdlRow('train', !!fold.train, '🏃', 'ฝึก', trVal, trLv, '', () => p1WeekCard(td))}
-    ${tdlRow('steps', !!fold.steps, '👣', 'ก้าว', stVal, nd ? 'warn' : si && si.steps >= goal ? 'ok' : '', '', () => `${(D.daily || []).length ? `<div class="tdl-sub">${grLink('c_steps')}</div>` : ''}${stepCard(td)}`)}
-    ${tdlRow('body', !!fold.body, '⌚', 'แบต · การนอน', bdParts.join(' · ') || (gm ? 'รอข้อมูล' : 'ดูเพิ่ม'), bdLv, '', () => `<div class="tdl-sub">${gm ? gmBtn() : ''}${gm || (D.daily || []).length ? grLink('c_rhr') : ''}</div>${gm ? bodyCardToday(td) : ''}${hungerCard(td)}${gm ? rhrCalmCard(td) : ''}`)}
-    ${tdlRow('caff', !!(fold.caff || caffMode), '☕', 'คาเฟอีน', cfVal, late ? 'warn' : cfDone ? 'ok' : '', '', () => caffCard())}
-    ${tdlRow('plan', !!fold.plan, '📋', 'ตามแผนไหม', pnVal, pnLv, '', () => ev ? planCardHtml(ev, true) : '<div class="card pad"><div class="t2" style="white-space:normal">ยังไม่ได้จดอาหารหรือน้ำวันนี้ จดมื้อแรกแล้วการ์ดนี้จะบอกว่าตามแผนไหม</div></div>')}
-    ${tdlRow('photo', false, '📸', 'รูปหุ่น · รอบเอว', phVal, due ? 'warn' : '', '', null, "go('body')")}
+  return `<div class="h-sec"><h3>สุขภาพ & ติดตาม</h3><a class="lnk" onclick="go('sum')">สรุป ›</a></div>
+  <div class="hg-wrap">
+    <div class="tdl hg-card">
+      ${tdlRow('steps', !!fold.steps, '👣', 'ก้าว', stVal, nd ? 'warn' : si && si.steps >= goal ? 'ok' : '', '', () => `${(D.daily || []).length ? `<div class="tdl-sub">${grLink('c_steps')}</div>` : ''}${stepCard(td)}`)}
+      ${tdlRow('body', !!fold.body, '⌚', 'ร่างกาย · Garmin', bdParts.join(' · ') || (gm ? 'รอข้อมูล' : 'ดูเพิ่ม'), bdLv, '', () => `<div class="tdl-sub">${gm ? gmBtn() : ''}${gm || (D.daily || []).length ? grLink('c_rhr') : ''}</div>${gm ? bodyCardToday(td) : ''}${hungerCard(td)}${gm ? rhrCalmCard(td) : ''}`)}
+    </div>
+    <div class="tdl hg-card">
+      ${tdlRow('caff', !!(fold.caff || caffMode), '☕', 'คาเฟอีน', cfVal, late ? 'warn' : cfDone ? 'ok' : '', '', () => caffCard())}
+      ${tdlRow('plan', !!fold.plan, '📋', 'ตามแผนไหม', pnVal, pnLv, '', () => `${ev ? planCardHtml(ev, true) : '<div class="card pad"><div class="t2" style="white-space:normal">ยังไม่ได้จดอาหารหรือน้ำวันนี้ จดมื้อแรกแล้วการ์ดนี้จะบอกว่าตามแผนไหม</div></div>'}${cyclingBarHtml(td, tg)}`)}
+      ${tdlRow('photo', false, '📸', 'รูปหุ่น · รอบเอว', phVal, due ? 'warn' : '', '', null, "go('body')")}
+    </div>
   </div>`;
 }
 function todayHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso(), t = dayT(td);
   const eb = exEatback(s), exAdd = exAll(t) * eb, budget = tg.kcal + exAdd, left = Math.round(budget - t.kcal), over = left < 0;
-  const ex = dayLogs(td).filter(l => l.kind === 'exercise');
-  const fold = foldGet();
-  const isP2 = curProfile() === 'p2';
-  return `<div class="hd${isP2 ? ' tall' : ''}"><div class="hd-in">
-      <div class="hd-top"><div class="hd-title">วันนี้ <span class="hd-sub" style="font-weight:400">${thDate(td, true)}</span></div>
-        <div style="display:flex;align-items:center;gap:6px">${profChipHtml()}<button class="hd-btn" onclick="go('set')" aria-label="ตั้งค่า">⚙️</button></div></div>
-      <div class="ringbox"><div class="ring">${ringSvg(t.kcal, budget, over)}<div class="c"><b>${fmt(Math.abs(left))}</b><small>${over ? 'เกินเป้า' : 'เหลือกินได้'}<br>แคล</small></div></div>
-        ${isP2 ? `<div class="eq"><div><span>เป้า</span><b>${fmt(tg.kcal)}</b></div><div><span>กินแล้ว</span><b>− ${fmt(t.kcal)}</b></div>
-          <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div>` : `<div class="hdbars"><div class="hb"><span>กินแล้ว <b>${fmt(t.kcal)}</b> จาก ${fmt(budget)}</span><div class="hbar"><i style="width:${Math.min(100, budget ? t.kcal / budget * 100 : 0).toFixed(1)}%;background:${over ? '#ffb4a8' : '#9fe0c4'}"></i></div></div>
-          <div class="hb"><span>โปรตีน <b>${fmt(t.protein)}</b> / ${fmt(tg.protein)} ก.</span><div class="hbar"><i style="width:${Math.min(100, tg.protein ? t.protein / tg.protein * 100 : 0).toFixed(1)}%;background:#8ec5ff"></i></div></div>
-          ${exAdd > 0 ? `<div class="hbx">รวมแคลออกกำลัง +${fmt(exAdd)}</div>` : ''}</div>`}</div>
-    </div></div>
-    <div class="wrap">${isP2 ? `
-      ${isP2 ? `${medBarHtml(td)}${weightBounce(tg, td, true)}${wpBarHtml(td)}${supCardHtml(td)}${ttcChkHtml()}${p2RepeatMealsCard(td)}${bpCardHtml(td)}${pcosCardHtml(td)}${quoteTodayCard(tg)}` : `${medBarHtml(td)}${bpCardHtml(td)}${pcosCardHtml(td)}`}
-      ${garminSyncBar(td)}
-      ${hasGarmin() ? rhrAlertCard(td) : ''}
-      ${alertsHtml(tg)}
-      ${isP2 ? '' : (tripNow() ? tripCard() : weightBounce(tg, td, true))}
-      ${isP2 ? '' : `${wpBarHtml(td)}${supCardHtml(td)}${ttcChkHtml()}`}
-      ${hasGarmin() ? neatCard(td) : ''}
-      ${bedtimeCard(td)}
-      <div class="sec" style="align-items:center"><h3>🥗 แมโครวันนี้</h3><span class="secr"><button class="mactgl" onclick="macToggle()">${macMode() === 'left' ? 'เหลือ ⇄' : 'กินแล้ว ⇄'}</button><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></span></div>
-      ${macroBars(t, tg)}
-      ${!isP2 ? cyclingBarHtml(td, tg) : ''}
-      ${!isP2 ? p1WeekCard(td) : ''}
-      <div class="sec"><h3>💧 น้ำดื่ม</h3><span class="sm">เป้า ${fmt(num(s.water_goal) || 2500)} มล.</span></div>
-      ${waterCard(td, t)}
-      <div class="sec"><h3>⏱️ IF อดอาหาร</h3><a class="lnk" onclick="go('ifh')">ประวัติ ›</a></div>
-      ${ifCard()}
-      ${planFoldCard(tg, t, td, budget, !!fold.plan)}
-      ${bodyFoldCard(td, !!fold.body)}
-      ${stepsFoldCard(td, !!fold.steps)}
-      ${isP2 ? `<div class="sec"><h3>☕ งดคาเฟอีน</h3><span class="sm">จุดตัด ${caffCutOf(td)}</span></div>${caffCard()}` : caffFoldCard(td, !!fold.caff)}
-      ${isP2 ? `<div class="sec"><h3>🚴 ออกกำลัง · ฝึกวันนี้</h3><a class="lnk" onclick="openForm('exercise')">＋ อื่น ๆ</a></div>
-      <div class="exq">${[['เบา', '🚲'], ['กลาง', '🚴'], ['หนัก', '🔥']].map(([n, ic]) => `<button onclick="openForm('exercise');F.name='ปั่นจักรยาน (${n})';render()"><span>${ic}</span>ปั่น${n}</button>`).join('')}</div>
-      <div class="card excard" style="margin-top:8px">${trainStripToday(td)}${ex.map(l => logRow(l, true)).join('')}</div>` : ''}
-      ${sumStripCard(td)}
-      ${bodyNavStripCard(td)}
-` : `
-      ${medBarHtml(td)}${bpCardHtml(td)}${pcosCardHtml(td)}
+  const fold = foldGet(), ttc = isTtcMode(), isP2 = curProfile() === 'p2';
+  return `${homeHeroHtml(td, t, tg, budget, exAdd, left, over, ttc)}
+    <div class="wrap h-body">
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
       ${alertsHtml(tg)}
       ${tripNow() ? tripCard() : weightBounce(tg, td, true)}
-      ${isTtcMode() ? wpBarHtml(td) : ''}${supCardHtml(td)}${ttcChkHtml()}
       ${hasGarmin() ? neatCard(td) : ''}
       ${bedtimeCard(td)}
-      ${todayListP1(s, tg, td, t, budget, exAdd, fold)}`}
+      ${homeBentoHtml(s, td, t, fold)}
+      ${medBarHtml(td)}
+      ${supCardHtml(td)}
+      ${ttcChkHtml()}
+      ${bpCardHtml(td)}
+      ${pcosCardHtml(td)}
+      ${isP2 ? p2RepeatMealsCard(td) : ''}
+      <div class="h-sec"><h3>โฟกัสวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
+      ${homeTrainCard(td)}
+      ${homeWeightCard(tg, td)}
+      ${isP2 ? quoteTodayCard(tg) : ''}
+      ${homeHealthGroup(s, tg, td, t, budget, fold)}
     </div>`;
 }
 
@@ -1436,16 +1553,55 @@ function delBp(bpId) {
   render();
 }
 // ---------- อาหารเสริม (ทุกโปรไฟล์ · รายการตั้งเองใน Settings.sup_list) ----------
+let supOpen = false, supAdding = false, supNewName = '', supNewAt = '08:00';
+function supTimeOpts() {
+  const out = [];
+  for (let h = 7; h <= 21; h++) {
+    out.push(String(h).padStart(2, '0') + ':00');
+    if (h < 21) out.push(String(h).padStart(2, '0') + ':30');
+  }
+  return out;
+}
+function supQuickSave() {
+  const name = String(supNewName || '').trim();
+  if (!name) { toast('ใส่ชื่ออาหารเสริม'); return; }
+  const cur = Array.isArray(S().sup_list) ? S().sup_list.slice() : [];
+  if (cur.length >= SUP_MAX) { toast('เพิ่มได้สูงสุด ' + SUP_MAX + ' รายการ'); return; }
+  const at = /^\d{2}:\d{2}$/.test(supNewAt) ? supNewAt : '08:00';
+  const item = { id: 'S' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: name.slice(0, 40), at, on: true };
+  const next = cur.concat([item]);
+  sync('saveSettings', [{ sup_list: next }], () => { D.settings.sup_list = next; });
+  supNewName = ''; supNewAt = '08:00'; supAdding = false; supOpen = true;
+  toast('เพิ่มอาหารเสริมแล้ว ✓');
+  keepScroll();
+}
 function supCardHtml(td) {
-  const items = supItems().filter(i => i.on !== false).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const all = supItems();
+  const items = all.filter(i => i.on !== false).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   if (!items.length) return '';
   const done = new Set((D.sup || []).filter(r => String(r.date) === td).map(r => String(r.item_id)));
-  const rows = items.map(i => {
-    const on = done.has(String(i.id));
-    return `<div class="suprow${on ? ' done' : ''}"><div class="sup-i"><b>${esc(i.name)}</b><small>${esc(i.at)} น.</small></div><button class="supbtn${on ? ' on' : ''}" aria-pressed="${on}" onclick="supTick('${esc(i.id)}')">${on ? '✓ กินแล้ว' : 'กินแล้ว'}</button></div>`;
-  }).join('');
   const n = items.filter(i => done.has(String(i.id))).length;
-  return `<div class="bpcard supcard" id="supcard"><div class="bpcard-hd"><b>💊 อาหารเสริมวันนี้</b><span class="sm">${n}/${items.length}</span></div>${rows}</div>`;
+  const allDone = n === items.length;
+  if (allDone && !supOpen && !supAdding) {
+    return `<div class="sup-done-wrap" id="supcard"><button class="sup-done-bar" onclick="supOpen=true;keepScroll()"><span>✅ อาหารเสริมวันนี้ครบแล้ว (${n}/${items.length})</span><span class="sup-done-act">กาง/แก้ ▾</span></button></div>`;
+  }
+  const pills = items.map(i => {
+    const on = done.has(String(i.id));
+    return `<button class="sup-pill${on ? ' on' : ''}" aria-pressed="${on}" onclick="supTick('${esc(i.id)}')"><span class="sup-mark">${on ? '✓' : '○'}</span><b>${esc(i.name)}</b><small>${esc(i.at)}</small></button>`;
+  }).join('');
+  const canAdd = (Array.isArray(S().sup_list) ? S().sup_list.length : all.length) < SUP_MAX;
+  const form = supAdding ? `<div class="sup-form">
+    <input id="supNameIn" type="text" maxlength="40" placeholder="ชื่ออาหารเสริม" aria-label="ชื่ออาหารเสริม" value="${esc(supNewName)}" oninput="supNewName=this.value">
+    <select aria-label="เวลาเตือนอาหารเสริม" onchange="supNewAt=this.value">${supTimeOpts().map(t => `<option value="${t}"${t === supNewAt ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    <button class="btn pri sm" style="min-height:44px" onclick="supQuickSave()">บันทึก</button>
+    <button class="btn sm" style="min-height:44px" onclick="supAdding=false;keepScroll()">ยกเลิก</button>
+  </div>` : '';
+  return `<div class="bpcard supcard" id="supcard">
+    <div class="bpcard-hd"><b>💊 อาหารเสริมวันนี้ <span class="sm">${n}/${items.length}</span></b>
+      <div class="sup-hd-r">${allDone && !supAdding ? '<button class="lnk" onclick="supOpen=false;keepScroll()">พับ ▴</button>' : ''}${canAdd ? `<button class="sup-add-btn" onclick="supAdding=!supAdding;supOpen=true;keepScroll()">＋ เพิ่ม</button>` : ''}</div>
+    </div>
+    <div class="sup-pills">${pills}</div>${form}
+  </div>`;
 }
 function supTick(id) {
   const td = todayIso(), it = supItems().find(i => String(i.id) === String(id));
@@ -1458,6 +1614,9 @@ function supTick(id) {
     const t = bkkHM();
     D.sup = (D.sup || []).concat([{ sup_id: td + '_' + id, date: td, item_id: id, time: t, name: it.name }]);
     sync('saveSup', [{ date: td, item_id: id, taken: true, time: t }], () => {});
+    const items = supItems().filter(i => i.on !== false);
+    const done = new Set((D.sup || []).filter(r => String(r.date) === td).map(r => String(r.item_id)));
+    if (items.length && items.every(i => done.has(String(i.id)))) supOpen = false;
   }
   keepScroll();
 }
@@ -1513,9 +1672,12 @@ function wpBarHtml(td) {
 const TTC_CHK = [['bpmed', 'ทบทวนยาความดัน'], ['folic', 'ถามหมอเรื่องโฟลิกและเช็กซ้ำกับอาหารเสริมอื่น'], ['supall', 'ให้หมอดูอาหารเสริมทุกตัว'], ['bp', 'ค่าความดัน'], ['sugar', 'ตรวจน้ำตาล'], ['pcos', 'แผนดูแล PCOS']];
 function ttcChkHtml() {
   if (!isTtcMode()) return '';
-  const c = S().ttc_chk || {};
+  const c = S().ttc_chk || {}, n = TTC_CHK.filter(([id]) => c[id]).length;
   const rows = TTC_CHK.map(([id, t]) => `<button class="ttcrow${c[id] ? ' on' : ''}" aria-pressed="${!!c[id]}" onclick="ttcChkTap('${id}')"><span class="ttcbox">${c[id] ? '✓' : ''}</span><span>${esc(t)}</span></button>`).join('');
-  return `<div class="bpcard ttccard" id="ttccard"><div class="bpcard-hd"><b>🩺 เรื่องที่ควรคุยกับหมอ</b></div>${rows}
+  return `<div class="bpcard ttccard" id="ttccard">
+    <div class="ttc-badge">🌿 โหมดเตรียมมีบุตร · เตือนวัดความดัน 19:00 น.</div>
+    <div class="bpcard-hd"><b>🩺 เรื่องที่ควรคุยกับหมอ</b><span class="sm">${n}/${TTC_CHK.length}</span></div>
+    ${rows}
     <div class="wp-note"><b>ห้ามหยุดยาเอง</b> · อาจตั้งครรภ์ ให้ติดต่อแพทย์เรื่องยาทันที</div></div>`;
 }
 function ttcChkTap(id) {

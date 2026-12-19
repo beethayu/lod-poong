@@ -188,16 +188,40 @@ test.describe('คู่มือ 50 สัปดาห์', () => {
   });
 });
 
-test('หน้าแรก p1 แบบรายการบรรทัดเดียว: 9 แถว · ไม่มีตารางเลขซ้ำใต้วง · แตะแล้วกางในที่', async ({ page }) => {
-  const problems = await openApp(page);
-  await expect(page.locator('#app .tdl-row')).toHaveCount(9);
+test('หน้าแรกใหม่ (p1): หัวเขียววงกลมซ้าย+3 แถบแมโครขวา · Bento น้ำ/IF · โฟกัสวันนี้ · กลุ่มสุขภาพ 5 แถว', async ({ page }) => {
+  const saves = [], calls = [];
+  const problems = await openApp(page, { saves, calls });
+  // 1) หัวเขียว: วงกลมซ้าย + 3 แถบแมโครขวา + ปิลความสม่ำเสมอ + ไม่มีปุ่มจดอาหาร/ตารางเลขซ้ำ
+  await expect(page.locator('#app .h-hero .h-ring')).toBeVisible();
+  await expect(page.locator('#app .h-hero .hm-row')).toHaveCount(3);
+  await expect(page.locator('#app .h-hero .h-streak')).toContainText('/7 วัน');
   await expect(page.locator('#app .eq')).toHaveCount(0);
+  await expect(page.locator('#app button', { hasText: '+ จดอาหาร' })).toHaveCount(0);
+  // 2) โซนกดไว Bento: น้ำ (+250 / −) คู่ IF (เริ่ม/หยุด)
+  await expect(page.locator('#hb_water')).toBeVisible();
+  await expect(page.locator('#hb_if')).toBeVisible();
+  await page.locator('#hb_water button', { hasText: '+250' }).click();
+  await expect(page.locator('#hb_water')).toContainText('250');
+  await page.locator('#hb_water button[aria-label="ลดน้ำดื่มล่าสุด"]').click();
+  await expect(page.locator('#hb_water')).toContainText('0');
+  await page.locator('#hb_if button', { hasText: 'เริ่ม IF' }).click();
+  await expect(page.locator('#hb_if button', { hasText: 'หยุดอด' })).toBeVisible();
+  await page.locator('#hb_if button', { hasText: 'หยุดอด' }).click();
+  await expect(page.locator('#hb_if button', { hasText: 'เริ่ม IF' })).toBeVisible();
+  // 3) โซนโฟกัสวันนี้: การ์ดฝึก (แตะไปหน้าฝึก) + การ์ดน้ำหนักรวม 14 วันและด่านวิ่ง 100 กก.
+  await expect(page.locator('#app .h-train')).toBeVisible();
+  await expect(page.locator('#wpcard')).toContainText('แนวโน้ม 14 วัน');
+  await expect(page.locator('#wpcard')).toContainText('ด่านวิ่ง ≤100 กก.');
+  // 4) โซนสุขภาพ & ติดตาม: 5 แถวพับได้ แตะกางในที่
+  await expect(page.locator('#app .tdl-row')).toHaveCount(5);
   await expect(page.locator('#app .tdl-body')).toHaveCount(0);
   for (const r of await page.locator('#app .tdl-row').all()) expect((await r.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await page.locator('#app .tdl-row', { hasText: 'ก้าว' }).click();
   await expect(page.locator('#app .tdl-body')).toHaveCount(1);
-  await page.locator('#app .tdl-row', { hasText: 'IF' }).locator('.tdl-act').click();
-  await expect(page.locator('#app #ifcard')).toContainText('ยืนยันเวลาเริ่มอด');
+  // แตะการ์ดฝึกไปหน้าฝึก
+  await page.locator('#app .h-train').click();
+  expect(await page.evaluate(() => tab)).toBe('train');
+  await tab(page, 'today');
   expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; })).toBeLessThanOrEqual(0);
   expect(problems).toEqual([]);
 });
@@ -1039,19 +1063,31 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
     expect(problems).toEqual([]);
   });
 
-  test('การ์ดอาหารเสริม: เรียงตามเวลา ซ่อนรายการปิด · ติ๊กทีละรายการ · แตะซ้ำ = ยกเลิก · ปุ่ม ≥44px', async ({ page }) => {
+  test('การ์ดอาหารเสริม: ปิลเรียงตามเวลา · แตะซ้ำย้อนได้ · ครบแล้วพับเป็นแถบเขียวแตะกางแก้ได้ · เพิ่มเองได้ ≤6 รายการ', async ({ page }) => {
     await setup(page, { sex: 'male', settings: { sup_list: SUPL } });
-    const names = await page.locator('#supcard .sup-i b').allTextContents();
+    const names = await page.locator('#supcard .sup-pill b').allTextContents();
     expect(names).toEqual(['รายการทดสอบ ข', 'รายการทดสอบ ก']);
-    const boxes = await page.locator('#supcard .supbtn').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.width, r.height]));
+    const boxes = await page.locator('#supcard .sup-pill').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.width, r.height]));
     boxes.forEach(([w, h]) => { expect(w).toBeGreaterThanOrEqual(44); expect(h).toBeGreaterThanOrEqual(44); });
-    await page.locator('#supcard .supbtn').nth(0).click();
-    await expect(page.locator('#supcard .supbtn.on')).toHaveCount(1);
-    await expect(page.locator('#supcard .suprow.done .sup-i b')).toHaveText('รายการทดสอบ ข');
+    // ติ๊กตัวแรกและแตะซ้ำเพื่อย้อนกลับ
+    await page.locator('#supcard .sup-pill').nth(0).click();
+    await expect(page.locator('#supcard .sup-pill.on')).toHaveCount(1);
     expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSup', args: [{ item_id: 'Sc3d4', taken: true }] });
-    await page.locator('#supcard .supbtn').nth(0).click();
-    await expect(page.locator('#supcard .supbtn.on')).toHaveCount(0);
+    await page.locator('#supcard .sup-pill').nth(0).click();
+    await expect(page.locator('#supcard .sup-pill.on')).toHaveCount(0);
     expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSup', args: [{ item_id: 'Sc3d4', taken: false }] });
+    // ติ๊กครบทุกตัว → พับเป็นแถบเขียว → แตะกางออกมาแก้ได้
+    await page.locator('#supcard .sup-pill').nth(0).click();
+    await page.locator('#supcard .sup-pill').nth(1).click();
+    await expect(page.locator('#supcard .sup-done-bar')).toContainText('ครบแล้ว (2/2)');
+    await page.locator('#supcard .sup-done-bar').click();
+    await expect(page.locator('#supcard .sup-pill.on')).toHaveCount(2);
+    // กด "+ เพิ่ม" เชื่อมระบบ sup_list เดิม
+    await page.locator('#supcard .sup-add-btn').click();
+    await page.locator('#supNameIn').fill('รายการเพิ่มใหม่');
+    await page.locator('#supcard .sup-form button', { hasText: 'บันทึก' }).click();
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSettings' });
+    await expect(page.locator('#supcard .sup-pill')).toHaveCount(3);
     await expect(page.locator('#app')).not.toContainText('ตั้งครรภ์');
     await expect(page.locator('#app')).not.toContainText('หน้ายิ้ม');
   });
@@ -1071,11 +1107,11 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
     await expect(page.locator('#wpcard .wp-bar')).toHaveAttribute('aria-valuenow', '0');
   });
 
-  test('หลอดเป้าน้ำหนัก: โปรไฟล์อื่นใช้ goal_weight เมื่อต่ำกว่าตั้งต้น · ถึงเป้า = ข้อความต่างกันระหว่าง ttc กับอื่น ๆ · ไม่มีน้ำหนัก 7 วัน = ชวนชั่ง', async ({ page }) => {
+  test('หลอดเป้าน้ำหนัก: หน้าแรกแสดงแนวโน้ม 14 วัน+หลอดเป้า · ใช้ goal_weight · ถึงเป้าต่างกันระหว่าง ttc กับปกติ · ไม่มีน้ำหนัก 7 วัน = ชวนชั่ง', async ({ page }) => {
     await setup(page, { sex: 'male', settings: { goal_weight: 90 } });
-    // p1 ไม่อยู่โหมด ttc: หน้าแรกเป็นรายการบรรทัดเดียว ไม่มีหลอดเป้า · หลอดอยู่แท็บสรุปเมื่อตั้งแล้ว/กำลังแก้
-    await expect(page.locator('#wpcard')).toHaveCount(0);
-    await page.evaluate(() => { tab = 'sum'; wpOpen(); });
+    await expect(page.locator('#wpcard')).toHaveCount(1);
+    await expect(page.locator('#wpcard')).toContainText('แนวโน้ม 14 วัน');
+    await page.locator('#wpcard button', { hasText: 'ตั้งเป้าน้ำหนัก' }).click();
     expect(await page.locator('#wpcard input').evaluateAll(els => els.map(e => e.value))).toEqual(['99', '90']);
     await page.evaluate(() => { WP = null; D.settings.wp_w0 = 104; D.settings.wp_goal = 99; render(); });
     await expect(page.locator('#wpcard')).toContainText('ถึงเป้าแล้ว 🎉 ตั้งเป้าถัดไปได้');
@@ -1085,6 +1121,28 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
     await page.evaluate(() => { D.log = D.log.filter(l => l.kind !== 'weight' || l.date < addDays(todayIso(), -10)); render(); });
     await expect(page.locator('#wpcard')).toContainText('ยังไม่มีน้ำหนักใน 7 วัน');
     await expect(page.locator('#wpcard .wp-bar')).toHaveCount(0);
+  });
+
+  test('หน้าแรกใหม่ (p2 / โหมด ttc): หัวโทนอ่อนโยน · 3 แถบแมโคร · Bento น้ำ/IF · เช็กลิสต์หมอ + เตือนความดัน 19:00', async ({ page }) => {
+    const problems = await setup(page, { sex: 'female', modes: { ttc: true, bp: true, pcos: true }, settings: { sup_list: SUPL } });
+    await page.evaluate(() => {
+      localStorage.setItem('lp_profile', 'p2');
+      D.profiles = [{ id: 'p2', name: 'โปรไฟล์ 2', sex: 'female', modes: { bp: true, pcos: true, kb: false, ttc: true } }];
+      tab = 'today'; render();
+    });
+    await expect(page.locator('#app .h-hero.ttc')).toBeVisible();
+    await expect(page.locator('#app .h-hero .hm-row')).toHaveCount(3);
+    await expect(page.locator('#hb_water')).toBeVisible();
+    await expect(page.locator('#hb_if')).toBeVisible();
+    await expect(page.locator('#supcard .sup-pill')).toHaveCount(2);
+    await expect(page.locator('#ttccard')).toContainText('เตือนวัดความดัน 19:00 น.');
+    await expect(page.locator('#ttccard .ttcrow')).toHaveCount(6);
+    await expect(page.locator('#bpcard')).toBeVisible();
+    await expect(page.locator('#cyccard')).toBeVisible();
+    await expect(page.locator('#wpcard')).not.toContainText('ด่านวิ่ง');
+    await expect(page.locator('#app .tdl-row')).toHaveCount(5);
+    expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; })).toBeLessThanOrEqual(0);
+    expect(problems).toEqual([]);
   });
 
   test('ttc เปิด: เช็กลิสต์หมอ 6 ข้อ + ข้อความคงที่ · ไม่มีปุ่มตรวจหน้ายิ้ม · การ์ดรอบเดือนใบเดียวแม้เปิด pcos ด้วย', async ({ page }) => {

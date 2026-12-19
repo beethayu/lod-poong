@@ -1005,3 +1005,89 @@
     .tdl-sub { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 36px; font-size: 13px; color: var(--muted); }
     .tdl-sub span { flex: 1; }
     .tdl-lnk { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; }
+
+    /* หน้าแรกใหม่: หัวเขียว + Bento กดไว + อาหารเสริมปิล + โฟกัส + กลุ่มสุขภาพพับได้ */
+    .h-hero { background: linear-gradient(155deg, #1E4D45 0%, #266056 100%); padding: 12px 14px 16px; }
+    .h-hero.ttc { background: linear-gradient(155deg, #2D5A52 0%, #3C7268 100%); }
+    .h-top-r { display: flex; align-items: center; gap: 6px; flex: none; }
+    .h-streak { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.22); color: #FEF3C7; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .h-split { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+    .h-ring { width: 124px; height: 124px; flex: none; }
+    .h-ring .c b { font-size: 26px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .h-ring .c small { font-size: 12px; opacity: .88; margin-top: 2px; }
+    .h-ring .c .h-goal { font-size: 10.5px; opacity: .76; margin-top: 2px; }
+    .h-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .hi-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,.16); }
+    .hi-lbl { font-size: 12px; opacity: .85; white-space: nowrap; }
+    .hi-val { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .hm-stack { display: flex; flex-direction: column; gap: 7px; }
+    .hm-row { display: flex; flex-direction: column; gap: 3px; }
+    .hm-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 12px; }
+    .hm-head b { font-variant-numeric: tabular-nums; }
+    .hm-rem { font-size: 11px; opacity: .85; white-space: nowrap; }
+    .hm-rem.over { color: #FFD2CC; font-weight: 700; opacity: 1; }
+    .hm-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; }
+    .hm-bar i { display: block; height: 100%; border-radius: 999px; }
+    .h-body { padding-top: 12px; padding-bottom: 14px; }
+    .h-sec { margin: 16px 2px 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .h-sec h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted); }
+    .hbento { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+    .hb-card { padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; }
+    .hb-tap { cursor: pointer; min-width: 0; }
+    .hb-hd { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .hb-k { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+    .hb-chev { font-size: 12px; color: var(--faint); }
+    .hb-val { font-size: 18px; font-weight: 800; color: var(--ink); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hb-val small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .hb-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hb-bar { height: 6px; border-radius: 999px; background: var(--ground); overflow: hidden; }
+    .hb-bar i { display: block; height: 100%; border-radius: 999px; transition: width .2s; }
+    .hb-btns { display: flex; gap: 6px; }
+    .hb-btn { flex: 1; min-width: 0; min-height: 44px; padding: 0 8px; border-radius: 11px; background: var(--brand-soft); color: var(--brand-d); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+    .hb-btn.mini { flex: 0 0 44px; min-width: 44px; background: var(--ground); color: var(--ink); font-size: 18px; }
+    .hb-btn.pri { background: var(--brand); color: #fff; }
+    .hb-btn.if-on { background: #FEF3C7; color: #92400E; }
+    .hb-exp { margin-top: 8px; }
+    .sup-hd-r { display: flex; align-items: center; gap: 6px; }
+    .sup-add-btn { min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px dashed var(--brand); background: var(--brand-soft); color: var(--brand-d); font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .sup-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sup-pill { min-height: 44px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--ground); color: var(--ink); font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+    .sup-pill b { font-weight: 600; overflow-wrap: anywhere; text-align: left; }
+    .sup-pill small { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+    .sup-pill.on { background: var(--brand-soft); border-color: var(--ok); color: var(--brand-d); }
+    .sup-mark { font-weight: 800; }
+    .sup-done-wrap { margin-top: 10px; }
+    .sup-done-bar { width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 14px; background: #E7F5EE; border: 1px solid #B7E0CC; color: #165B42; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; text-align: left; }
+    .sup-done-act { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    .sup-form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .sup-form input { flex: 1 1 130px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; font-size: 15px; background: var(--card); }
+    .sup-form select { min-height: 44px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; font-size: 14px; background: var(--card); }
+    .ttccard { background: #FAF7F2; border-color: #E9DEC9; }
+    .ttc-badge { display: inline-block; font-size: 11.5px; font-weight: 700; color: #7C5A2B; background: #F3E8D3; padding: 3px 10px; border-radius: 999px; margin-bottom: 8px; }
+    .h-train { width: 100%; padding: 13px 14px; display: flex; align-items: center; gap: 10px; text-align: left; min-height: 62px; }
+    .ht-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+    .ht-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+    .ht-go { flex: none; font-size: 12.5px; font-weight: 700; color: var(--brand-d); background: var(--brand-soft); padding: 6px 10px; border-radius: 10px; white-space: nowrap; }
+    .hw-card { margin-top: 10px; padding: 13px 14px; }
+    .hw-card.ttc { background: #FAF7F2; border-color: #E9DEC9; }
+    .hw-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .hw-main { font-size: 22px; font-weight: 800; color: var(--ink); line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .hw-main small { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .hw-right { text-align: right; flex: none; max-width: 58%; }
+    .hw-trend { display: inline-block; font-size: 11.5px; font-weight: 700; color: #166534; background: #DCFCE7; padding: 3px 8px; border-radius: 999px; }
+    .hw-date { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .hw-gate { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .hw-gate b { color: var(--ink); }
+    .hw-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+    .hw-acts { display: flex; gap: 8px; margin-top: 8px; }
+    .hw-form { margin-top: 6px; }
+    .hg-wrap { display: flex; flex-direction: column; gap: 10px; }
+    @media (max-width: 360px) {
+      .h-split { gap: 10px; }
+      .h-ring { width: 104px; height: 104px; }
+      .h-ring .c b { font-size: 22px; }
+      .hm-head { font-size: 11px; }
+      .hbento { gap: 8px; }
+      .hb-card { padding: 10px; }
+      .hb-btn { font-size: 12.5px; padding: 0 6px; }
+    }
