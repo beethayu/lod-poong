@@ -596,11 +596,12 @@ function todayHtml() {
           <div><span>${t.step ? 'ออกกำลัง+ก้าว' : 'ออกกำลัง'}${eb === 0.5 ? ' ÷ 2' : eb === 0 ? ' (ไม่คืน)' : ' × ' + Math.round(eb * 100) + '%'}</span><b>+ ${fmt(exAdd)}</b></div><div><span>${over ? 'เกิน' : 'เหลือ'}</span><b>${fmt(Math.abs(left))}</b></div></div></div>
     </div></div>
     <div class="wrap">
-      ${isP2 ? `${medBarHtml(td)}${weightBounce(tg, td, true)}${p2RepeatMealsCard(td)}${bpCardHtml(td)}${pcosCardHtml(td)}${quoteTodayCard(tg)}` : ''}
+      ${isP2 ? `${medBarHtml(td)}${weightBounce(tg, td, true)}${wpBarHtml(td)}${supCardHtml(td)}${ttcChkHtml()}${p2RepeatMealsCard(td)}${bpCardHtml(td)}${pcosCardHtml(td)}${quoteTodayCard(tg)}` : `${medBarHtml(td)}${bpCardHtml(td)}${pcosCardHtml(td)}`}
       ${garminSyncBar(td)}
       ${hasGarmin() ? rhrAlertCard(td) : ''}
       ${alertsHtml(tg)}
       ${isP2 ? '' : (tripNow() ? tripCard() : weightBounce(tg, td, true))}
+      ${isP2 ? '' : `${wpBarHtml(td)}${supCardHtml(td)}${ttcChkHtml()}`}
       ${hasGarmin() ? neatCard(td) : ''}
       ${bedtimeCard(td)}
       <div class="sec" style="align-items:center"><h3>🥗 แมโครวันนี้</h3><span class="secr"><button class="mactgl" onclick="macToggle()">${macMode() === 'left' ? 'เหลือ ⇄' : 'กินแล้ว ⇄'}</button><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></span></div>
@@ -1273,7 +1274,7 @@ function bpCardHtml(td) {
   const list = (D.bp || []).filter(r => String(r.date) === td);
   const am = list.find(r => r.slot === 'am'), pm = list.find(r => r.slot === 'pm');
   const chip = (label, slot, r) => `<button class="bpchip ${r ? esc(r.level) : ''}" onclick="openBpForm('${td}','${slot}')"><small>${label}</small><strong>${r ? (BP_DOT[r.level] || '') + ' ' + r.sys + '/' + r.dia : 'ยังไม่วัด'}</strong></button>`;
-  return `<div class="bpcard"><div class="bpcard-hd"><b>🩺 ความดันวันนี้</b><button class="lnk" onclick="go('bprep')">📋 สรุปให้หมอ</button></div>
+  return `<div class="bpcard" id="bpcard"><div class="bpcard-hd"><b>🩺 ความดันวันนี้</b><button class="lnk" onclick="go('bprep')">📋 สรุปให้หมอ</button></div>
     <div class="bpchips">${chip('☀️ เช้า', 'am', am)}${chip('🌙 เย็น', 'pm', pm)}</div>
     <button class="btn full" style="margin-top:8px;min-height:44px" onclick="openBpForm('${td}')">＋ จดความดัน</button></div>`;
 }
@@ -1357,6 +1358,154 @@ function delBp(bpId) {
   toast('ลบแล้ว');
   render();
 }
+// ---------- อาหารเสริม (ทุกโปรไฟล์ · รายการตั้งเองใน Settings.sup_list) ----------
+function supCardHtml(td) {
+  const items = supItems().filter(i => i.on !== false).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  if (!items.length) return '';
+  const done = new Set((D.sup || []).filter(r => String(r.date) === td).map(r => String(r.item_id)));
+  const rows = items.map(i => {
+    const on = done.has(String(i.id));
+    return `<div class="suprow${on ? ' done' : ''}"><div class="sup-i"><b>${esc(i.name)}</b><small>${esc(i.at)} น.</small></div><button class="supbtn${on ? ' on' : ''}" aria-pressed="${on}" onclick="supTick('${esc(i.id)}')">${on ? '✓ กินแล้ว' : 'กินแล้ว'}</button></div>`;
+  }).join('');
+  const n = items.filter(i => done.has(String(i.id))).length;
+  return `<div class="bpcard supcard" id="supcard"><div class="bpcard-hd"><b>💊 อาหารเสริมวันนี้</b><span class="sm">${n}/${items.length}</span></div>${rows}</div>`;
+}
+function supTick(id) {
+  const td = todayIso(), it = supItems().find(i => String(i.id) === String(id));
+  if (!it) return;
+  const has = (D.sup || []).some(r => String(r.date) === td && String(r.item_id) === String(id));
+  if (has) {
+    D.sup = (D.sup || []).filter(r => !(String(r.date) === td && String(r.item_id) === String(id)));
+    sync('saveSup', [{ date: td, item_id: id, taken: false }], () => {});
+  } else {
+    const t = bkkHM();
+    D.sup = (D.sup || []).concat([{ sup_id: td + '_' + id, date: td, item_id: id, time: t, name: it.name }]);
+    sync('saveSup', [{ date: td, item_id: id, taken: true, time: t }], () => {});
+  }
+  keepScroll();
+}
+
+// ---------- หลอดความคืบหน้าน้ำหนัก (ทุกโปรไฟล์) ----------
+let WP = null;
+function wpAvg7(td) {
+  const dw = dailyWeights().filter(x => x.date > addDays(td, -7) && x.date <= td);
+  return dw.length ? dw.reduce((a, x) => a + x.w, 0) / dw.length : null;
+}
+function wpOpen() {
+  const td = todayIso(), avg = wpAvg7(td), s = S();
+  if (num(s.wp_w0) > num(s.wp_goal) && num(s.wp_goal) > 0) { WP = { w0: num(s.wp_w0), goal: num(s.wp_goal) }; render(); return; }
+  if (avg == null) { toast('ชั่งน้ำหนักก่อน แล้วค่อยตั้งเป้า'); return; }
+  const w0 = r1(avg), g = num(s.goal_weight);
+  WP = { w0: w0, goal: (!isTtcMode() && g > 0 && g < w0) ? g : r1(w0 * 0.95) };
+  render();
+}
+function wpSave() {
+  const w0 = num(WP && WP.w0), goal = num(WP && WP.goal);
+  if (!(goal > 0) || !(w0 > goal)) { toast('เป้าต้องน้อยกว่าน้ำหนักตั้งต้น'); return; }
+  const o = { wp_w0: w0, wp_goal: goal };
+  sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, o); });
+  WP = null; toast('ตั้งเป้าแล้ว'); render();
+}
+function wpBarHtml(td) {
+  const s = S(), w0 = num(s.wp_w0), goal = num(s.wp_goal), ttc = isTtcMode();
+  const cls = 'wpcard' + (profSex() === 'female' ? ' fem' : '');
+  const hd = '<div class="bpcard-hd"><b>🎯 ความคืบหน้าน้ำหนัก</b></div>';
+  if (WP) {
+    return `<div class="bpcard ${cls}" id="wpcard">${hd}<label class="frow"><span>ตั้งต้น</span><input type="text" inputmode="decimal" value="${esc(WP.w0)}" oninput="WP.w0=this.value" aria-label="น้ำหนักตั้งต้น"><span class="sfx">กก.</span></label>
+      <label class="frow"><span>เป้า</span><input type="text" inputmode="decimal" value="${esc(WP.goal)}" oninput="WP.goal=this.value" aria-label="น้ำหนักเป้า"><span class="sfx">กก.</span></label>
+      <div class="wp-btns"><button class="btn pri" style="min-height:44px" onclick="wpSave()">บันทึกเป้า</button><button class="btn" style="min-height:44px" onclick="WP=null;render()">ยกเลิก</button></div></div>`;
+  }
+  if (!(w0 > goal && goal > 0)) {
+    return `<div class="bpcard ${cls}" id="wpcard">${hd}<div class="wp-note">ยังไม่ได้ตั้งเป้า ตั้งไว้ดูความคืบหน้าเป็นหลอด</div><button class="btn full" style="min-height:44px;margin-top:8px" onclick="wpOpen()">ตั้งเป้าน้ำหนัก</button></div>`;
+  }
+  const avg = wpAvg7(td);
+  if (avg == null) {
+    return `<div class="bpcard ${cls}" id="wpcard">${hd}<div class="wp-note">ยังไม่มีน้ำหนักใน 7 วันนี้ ชั่งน้ำหนักก่อนหลอดจะอัปเดต</div><button class="btn full" style="min-height:44px;margin-top:8px" onclick="openForm('weight')">＋ จดน้ำหนัก</button></div>`;
+  }
+  const pct = wpProgress(w0, goal, avg), at = pct >= 100, left = Math.max(0, r1(avg - goal));
+  const msg = at ? (ttc ? 'ถึงเป้าแล้ว คุยกับหมอเรื่องเริ่มตรวจหน้ายิ้มได้' : 'ถึงเป้าแล้ว 🎉 ตั้งเป้าถัดไปได้') : `เหลืออีก ${left} กก.`;
+  return `<div class="bpcard ${cls}${at ? ' hit' : ''}" id="wpcard">${hd}
+    <div class="wp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div>
+    <div class="wp-nums"><span>ตั้งต้น <b>${r1(w0)}</b></span><span>ตอนนี้ <b>${r1(avg)}</b></span><span>เป้า <b>${r1(goal)}</b></span></div>
+    <div class="wp-msg">${msg}</div>
+    ${ttc ? '<div class="wp-note">เป้านี้ตั้งเอง ไม่ใช่เกณฑ์ของ Clearblue และก่อนถึงเป้าก็ตั้งครรภ์ได้ หมอให้เริ่มก่อนได้</div>' : ''}
+    <button class="lnk wp-edit" onclick="wpOpen()">แก้เป้า</button></div>`;
+}
+
+// ---------- เช็กลิสต์คุยกับหมอ (เฉพาะโหมดเตรียมมีบุตร) ----------
+const TTC_CHK = [['bpmed', 'ทบทวนยาความดัน'], ['folic', 'ถามหมอเรื่องโฟลิกและเช็กซ้ำกับอาหารเสริมอื่น'], ['supall', 'ให้หมอดูอาหารเสริมทุกตัว'], ['bp', 'ค่าความดัน'], ['sugar', 'ตรวจน้ำตาล'], ['pcos', 'แผนดูแล PCOS']];
+function ttcChkHtml() {
+  if (!isTtcMode()) return '';
+  const c = S().ttc_chk || {};
+  const rows = TTC_CHK.map(([id, t]) => `<button class="ttcrow${c[id] ? ' on' : ''}" aria-pressed="${!!c[id]}" onclick="ttcChkTap('${id}')"><span class="ttcbox">${c[id] ? '✓' : ''}</span><span>${esc(t)}</span></button>`).join('');
+  return `<div class="bpcard ttccard" id="ttccard"><div class="bpcard-hd"><b>🩺 เรื่องที่ควรคุยกับหมอ</b></div>${rows}
+    <div class="wp-note"><b>ห้ามหยุดยาเอง</b> · อาจตั้งครรภ์ ให้ติดต่อแพทย์เรื่องยาทันที</div></div>`;
+}
+function ttcChkTap(id) {
+  const c = Object.assign({}, S().ttc_chk);
+  if (c[id]) delete c[id]; else c[id] = true;
+  sync('saveSettings', [{ ttc_chk: c }], () => { D.settings.ttc_chk = c; });
+  keepScroll();
+}
+
+// ---------- ประวัติรอบเดือน ----------
+let CY = null;
+const cycSorted = () => (D.cycle || []).slice().sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+const cycNewId = () => 'C' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1679616).toString(36).toUpperCase().padStart(4, '0');
+function cycLens(list) {
+  const out = [];
+  list.forEach((r, i) => { const nx = list[i + 1]; if (nx) out.push({ id: r.cyc_id, len: dayDiff(String(r.start).slice(0, 10), String(nx.start).slice(0, 10)) }); });
+  return out;
+}
+function cycHtml() {
+  const td = todayIso(), list = cycSorted(), lens = cycLens(list), lenOf = {};
+  lens.forEach(x => { lenOf[x.id] = x.len; });
+  const last6 = lens.slice(-6).map(x => x.len);
+  const sum = last6.length ? `<div class="cycsum"><div><small>สั้นสุด</small><b>${Math.min.apply(null, last6)} วัน</b></div><div><small>ยาวสุด</small><b>${Math.max.apply(null, last6)} วัน</b></div><div><small>นับจาก</small><b>${last6.length} รอบล่าสุด</b></div></div>` : '<div class="wp-note">ยังไม่มีรอบที่ครบพอจะคำนวณความยาวรอบ</div>';
+  const rows = list.slice().reverse().map(r => {
+    const st = String(r.start).slice(0, 10), en = String(r.end || '').slice(0, 10);
+    const per = en ? (dayDiff(st, en) + 1) + ' วัน' : 'กำลังนับ';
+    const len = lenOf[r.cyc_id] ? lenOf[r.cyc_id] + ' วัน' : (en ? '—' : 'กำลังนับ');
+    return `<div class="cycrow"><div class="grow"><b>${thDate(st)}${en ? ' – ' + thDate(en) : ''}</b><small>ประจำเดือน ${per} · ความยาวรอบ ${len}</small></div>
+      <button class="lnk" onclick="cycEdit('${esc(r.cyc_id)}')">แก้</button><button class="lnk" onclick="cycDel('${esc(r.cyc_id)}')">ลบ</button></div>`;
+  }).join('') || '<div class="empty">ยังไม่มีบันทึกรอบ</div>';
+  const form = CY ? `<div class="bpcard"><div class="bpcard-hd"><b>${CY.id ? 'แก้รอบ' : 'เพิ่มรอบย้อนหลัง'}</b></div>
+      <label class="frow"><span>วันเริ่ม</span><input type="date" value="${esc(CY.start)}" max="${td}" onchange="CY.start=this.value"></label>
+      <label class="frow"><span>วันสิ้นสุด</span><input type="date" value="${esc(CY.end)}" max="${td}" onchange="CY.end=this.value"></label>
+      <div class="wp-btns"><button class="btn pri" style="min-height:44px" onclick="cycSave()">บันทึก</button><button class="btn" style="min-height:44px" onclick="CY=null;render()">ยกเลิก</button></div></div>`
+    : `<button class="btn pri full" style="min-height:44px;margin-top:10px" onclick="CY={id:'',start:'',end:''};render()">＋ เพิ่มรอบย้อนหลัง</button>`;
+  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="CY=null;go('today')" aria-label="กลับ">‹</button><div class="hd-title">ประวัติรอบเดือน</div></div></div></div>
+    <div class="wrap">${sum}${form}<div class="card cyclist">${rows}</div>
+    <div class="wp-note">ใช้จดบันทึก ไม่ใช่การวินิจฉัย ห้ามใช้คุมกำเนิด</div></div>`;
+}
+function cycEdit(id) {
+  const r = (D.cycle || []).find(x => String(x.cyc_id) === String(id));
+  if (r) { CY = { id: r.cyc_id, start: String(r.start).slice(0, 10), end: String(r.end || '').slice(0, 10) }; render(); }
+}
+function cycDel(id) {
+  if (!confirm('ลบรอบนี้?')) return;
+  D.cycle = (D.cycle || []).filter(x => String(x.cyc_id) !== String(id));
+  sync('deleteCycle', [id], () => {});
+  render();
+}
+function cycSave() {
+  const td = todayIso(), st = CY.start, en = CY.end;
+  if (!st) { toast('ใส่วันเริ่ม'); return; }
+  if (st > td || (en && en > td)) { toast('วันที่ต้องไม่เกินวันนี้'); return; }
+  if (en && en < st) { toast('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม'); return; }
+  if (!CY.id && !en) { toast('รอบย้อนหลังต้องใส่วันสิ้นสุด'); return; }
+  const hit = cycSorted().some(r => String(r.cyc_id) !== String(CY.id) && String(r.start).slice(0, 10) <= (en || td) && st <= (String(r.end || '').slice(0, 10) || td));
+  if (hit) { toast('ช่วงนี้ทับกับรอบที่บันทึกไว้'); return; }
+  if (CY.id) {
+    const id = CY.id;
+    sync('saveCycle', [{ cyc_id: id, start: st, end: en }], () => { const r = (D.cycle || []).find(x => String(x.cyc_id) === String(id)); if (r) { r.start = st; r.end = en; } });
+  } else {
+    const cid = cycNewId();
+    sync('saveCycle', [{ action: 'add', cyc_id: cid, start: st, end: en }], () => { D.cycle = (D.cycle || []).concat([{ cyc_id: cid, start: st, end: en, note: '' }]); });
+  }
+  CY = null; toast('บันทึกแล้ว'); render();
+}
+
 const PCOS_TAGS = ['บวมน้ำ', 'เพลีย', 'สิว', 'อยากหวาน'];
 function pcosStatus(td) {
   const cycs = (D.cycle || []).slice().sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
@@ -1372,7 +1521,7 @@ function pcosStatus(td) {
   return { openRow, day, tags };
 }
 function pcosCardHtml(td) {
-  if (!isPcosMode()) return '';
+  if (!isCycMode()) return '';
   const { openRow, day, tags } = pcosStatus(td);
   const title = openRow ? `🌸 รอบเดือน · วันที่ ${day}` : '🌸 รอบเดือน · ไม่อยู่ในรอบ';
   const undoBtn = (openRow && String(openRow.start) === td)
@@ -1381,7 +1530,7 @@ function pcosCardHtml(td) {
     ? `<button class="btn full" style="min-height:44px" onclick="cycleTap()">จบรอบวันนี้</button>`
     : `<button class="btn pri full" style="min-height:44px" onclick="cycleTap()">🌸 เริ่มรอบวันนี้</button>`;
   const chips = PCOS_TAGS.map((t, i) => `<button class="pcos-tag ${tags.indexOf(t) >= 0 ? 'on' : ''}" onclick="toggleSymTag(${i})">${esc(t)}</button>`).join('');
-  return `<div class="bpcard"><div class="bpcard-hd"><b>${title}</b>${undoBtn}</div>${mainBtn}<div class="pcos-tags">${chips}</div></div>`;
+  return `<div class="bpcard" id="cyccard"><div class="bpcard-hd"><b>${title}</b>${undoBtn}</div>${mainBtn}<div class="pcos-tags">${chips}</div><button class="lnk cyc-hist" onclick="go('cyc')">ประวัติรอบ ›</button></div>`;
 }
 function cycleTap() {
   const td = todayIso();

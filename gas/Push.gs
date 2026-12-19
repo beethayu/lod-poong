@@ -109,7 +109,7 @@ function pushStatus(opt) {
     };
   }
 
-  return {
+  const res = {
     sub: sub,
     today: today,
     now: nowTime_(),
@@ -141,7 +141,26 @@ function pushStatus(opt) {
     } : null,
     week: week
   };
+  // ช่องเสริม: ส่งเฉพาะจำนวนที่ค้างตามเวลา ไม่ส่งชื่อรายการ ค่าความดัน น้ำหนัก หรือเป้า
+  const supOut = supPending_(s, today);
+  if (supOut) res.sup = supOut;
+  if (s.modes && s.modes.ttc) {
+    res.ttc = true;
+    if (s.modes.bp) res.bpToday = hasSheet_(SH_.BP) && rows_(SH_.BP).some(r => String(r.date) === today);
+  }
+  return res;
   } finally { PROFILE_ = prevP; }
+}
+
+// อาหารเสริมที่ค้างวันนี้ รวมตามเวลา: [{at, left}] · ไม่มีรายการ = null (worker ทำงานเหมือนเดิม)
+function supPending_(s, today) {
+  const list = Array.isArray(s.sup_list) ? s.sup_list.filter(x => x && x.on !== false && supAtOk_(x.at)) : [];
+  if (!Array.isArray(s.sup_list) || !s.sup_list.length) return null;
+  const taken = {};
+  if (hasSheet_(SH_.SUP)) rows_(SH_.SUP).forEach(r => { if (String(r.date) === today) taken[String(r.item_id)] = 1; });
+  const by = {};
+  list.forEach(x => { by[x.at] = (by[x.at] || 0) + (taken[String(x.id)] ? 0 : 1); });
+  return Object.keys(by).sort().map(at => ({ at: at, left: by[at] }));
 }
 
 function pushStatusAll(opt) {

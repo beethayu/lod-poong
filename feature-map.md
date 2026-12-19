@@ -13,7 +13,7 @@
 | Push Worker | `push-worker/worker.js`, `push-worker/wrangler.toml` | Cloudflare Worker ส่ง Web Push (`/health`, `/test`, `/run` + Cron) |
 | Sync & Tools | `garmin/sync.py`, `tools/check.mjs`, `tools/sync_drive.py` | ดึงข้อมูล Garmin เข้า GAS · ด่านตรวจก่อนส่งงาน · รวมโค้ดขึ้น Google Drive (มีเฉพาะในเครื่อง) |
 | CI/CD | `.github/workflows/static.yml`, `gas-deploy.yml`, `garmin-sync.yml` | Deploy GitHub Pages (แทนค่า `APP_BUILD` + คัดเฉพาะไฟล์เว็บลง `_site`), Deploy GAS (`clasp`), Sync Garmin (07:17 / 12:17 / 16:47 น.) |
-| Tests | `tests/smoke.spec.js` | Playwright 21 เคส (ข้อมูลจำลอง ไม่แตะชีตจริง) |
+| Tests | `tests/smoke.spec.js` | Playwright 54 เคส (ข้อมูลจำลอง ไม่แตะชีตจริง) |
 
 ## 2. แผนที่หน้าจอหลักและหน้าย่อย (Router: `go(tab)` ใน `js/core.js`)
 
@@ -39,7 +39,7 @@
 - Bottom Sheet: `#sheet.on` (`openSheet()`, `closeSheet()`, `#shTitle`, `#shBody`, `#shFoot`)
 - ตัวนับเวลาพักฝึก: `#restbar` (`#restT`, `startRest()`, `stopRest()`)
 - สถานะซิงก์/แจ้งเตือน: `#syncdot`, `#toast`, `#busy`, `.netbar`
-- Deep Links (`openLink()` ใน `js/core.js`): `?if=start|end`, `?caff=start`, `?add=food|weight|exercise&meal=...`, `?med=1&p=<pid>`, `?chat=1` (เปิดแชตโค้ช)
+- Deep Links (`openLink()` ใน `js/core.js`): `?if=start|end`, `?caff=start`, `?add=food|weight|exercise&meal=...`, `?med=1&p=<pid>`, `?sup=1&p=<pid>`, `?bp=1&p=<pid>`, `?chat=1` (เปิดแชตโค้ช)
 
 ## 3. แผนที่ฟีเจอร์ย่อยตามไฟล์
 
@@ -53,7 +53,7 @@
   - `planWeek(td)` / `setPlanStart(iso)` / `savePlanStartEdit()`: นับสัปดาห์ X/50 (`#psDate`)
   - `trainPhase()` / `trainZone2(td)` (Karvonen HRR) / `phaseSuggest()` / `trainPhaseCard()` / `p1WeekPlan(td, rec)`
   - `readiness(d)` / `recoveryToday(td)` / `recoveryTraffic()` / `rhrAlert(td)` / `sleepStats(td)` / `neatDrop(td)`
-  - `bpLevel()` (เกณฑ์ความดันโลหิต)
+  - `bpLevel()` (เกณฑ์ความดันโลหิต) · `wpProgress()` (หลอดเป้าน้ำหนักทุกโปรไฟล์) · `isTtcMode()`
 
 ### `js/today.js` — การ์ดหน้าวันนี้ & สุขภาพประจำวัน
 - **ภาพรวม & แผนวันนี้:** `planEval()`, `planFoldCard()`, `p1WeekCard()` (ตัวนับสัปดาห์ + ตารางสัปดาห์), `cyclingBarHtml()`, `macroBars()`, `ringSvg()`
@@ -61,7 +61,7 @@
 - **โหมดเดินทาง & เป้าสัปดาห์:** `tripPicker()`, `tripCard()`, `wkCard()` (`wkToggle`, `wkSave`, `wkReset`)
 - **น้ำหนัก & น้ำ:** `weightBounce()`, `weightCalm()`, `wTrend()`, `waterCard()`, `water()`, `saveWaterCustom()` (`#wIn`)
 - **IF & งดคาเฟอีน:** `ifCard()` (`#ifcard`, `ifPicker`, `ifStartSel`, `ifEnd`, `ifAutoEnd`, `ifhHtml`), `caffCard()` (`#caffcard`, `caffFoldCard`, `caffStartSel`, `caffEnd`, `caffSlipSel`, `caffAutoEnd`)
-- **ยา / ความดัน / PCOS (Multi-profile):** `medBarHtml()` (`#medbar`, `medTake`, `medUndo`), `bpCardHtml()`, `openBpForm()`, `saveBpForm()`, `showBpRedModal()`, `pcosCardHtml()`, `cycleTap()`, `toggleSymTag()`, `p2RepeatMealsCard()`
+- **ยา / ความดัน / PCOS / อาหารเสริม / เป้าน้ำหนัก / ttc:** `medBarHtml()` (`#medbar`, `medTake`, `medUndo`), `wpBarHtml()` (`#wpcard`, `wpSave`), `supCardHtml()` (`#supcard`), `ttcChkHtml()`, `bpCardHtml()` (`#bpcard`), `openBpForm()`, `saveBpForm()`, `showBpRedModal()`, `pcosCardHtml()`, `cycleTap()`, `toggleSymTag()`, `p2RepeatMealsCard()`
 
 ### `js/diary-food.js` — ไดอารี่, ฟอร์มอาหาร/แยกส่วนประกอบ, ออกกำลังกาย
 - **ไดอารี่:** `diaryHtml()`, `weekStrip()`, `statFloat()`, `logRow()`, `toggleRow()`, `shiftDay()`
@@ -84,7 +84,7 @@
 
 ### `js/sum-settings.js` — สรุป/กราฟ, น้ำหนักนิ่ง, ตั้งค่า, แจ้งเตือน
 - **สรุป & กราฟ:** `sumHtml()`, `stallCheck()`, `stallCard()`, `setAdj()`, `lineChart()`, `kcalChart()`, `barChart()`, `stepCharts()`, `gmCharts()` (`#c_steps`, `#c_rhr`, `#c_stall`)
-- **ตั้งค่า & แจ้งเตือน:** `setHtml()`, `saveSet()`, `birthRow()` (`#bwheel`), `pushCardHtml()`, `pushOn()`, `pushOff()`, `tgCardHtml()`, `tgSave()`, `tgTestSend()`, `openShortcut()`, `hkStatus()`
+- **ตั้งค่า & แจ้งเตือน:** `setHtml()`, `saveSet()`, `supSetHtml()` (`supSet`, `supAdd`, `supDel`), `birthRow()` (`#bwheel`), `pushCardHtml()`, `pushOn()`, `pushOff()`, `tgCardHtml()`, `tgSave()`, `tgTestSend()`, `openShortcut()`, `hkStatus()`
 
 ### `js/guides.js` + `guides.json` — คู่มือ 50 สัปดาห์
 - **4 หมวด (`GUIDE.sections`):** `eat` (กิน & IF), `clock` (นาฬิกาชีวิต), `lift` (เวท & ดึงข้อ), `run` (ด่านวิ่ง 5 ข้อ + พิมพ์เขียว)
@@ -94,13 +94,13 @@
 ## 4. Backend API (`gas/`) & โครงสร้าง Google Sheets
 
 **Endpoint Allowance (`API_ALLOW_` ใน `gas/Api.gs`):**
-- **Core (`Code.gs`):** `initSetup`, `getAll`, `saveSettings`, `saveLog`, `deleteLog`, `saveBp`, `deleteBp`, `saveMed`, `saveCycle`, `deleteCycle`, `saveSym`, `saveWorkout`, `setGeminiKey`, `changeApiKey`, `listProfiles`, `verifyPin`, `saveProfile`
+- **Core (`Code.gs`):** `initSetup`, `getAll`, `saveSettings`, `saveLog`, `deleteLog`, `saveBp`, `deleteBp`, `saveMed`, `saveSup`, `saveCycle`, `deleteCycle`, `saveSym`, `saveWorkout`, `setGeminiKey`, `changeApiKey`, `listProfiles`, `verifyPin`, `saveProfile`
 - **AI & Photo (`Coach.gs`):** `coachSend`, `coachUndo`, `clearChat`, `getTip`, `getPhoto`, `estimateFood`, `savePhoto`, `deletePhoto`, `aiPlan`, `comparePhotos`
 - **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`, `getFoodCatalog` (ฐานอาหารย่อ refs/prods/units ให้หน้า pick ค้นในเครื่อง)
 - **Health & Garmin (`Health.gs`, `Garmin.gs`):** `importHealth`, `garminTokens`, `importGarmin`, `garminSyncNow`, `setGhToken`
 - **Push & Telegram (`Push.gs`, `Telegram.gs`):** `savePushSub`, `pushInfo`, `pushStatus`, `pushStatusAll`, `pushMark`, `pushGone`, `tgInfo`, `saveTgConfig`, `tgTest`
 
-**ชีตหลัก (`SH_` ใน `gas/Code.gs`):** `Log`, `Chat`, `Settings`, `Tips`, `BodyPhotos`, `Sets`, `Daily`, `BP`, `Med`, `Cycle`, `Sym` (โปรไฟล์อื่นเติม prefix `<pid>_` ยกเว้นชีตร่วม `FoodRef`, `FoodUnits`, `HouseMenu`, `Products`)
+**ชีตหลัก (`SH_` ใน `gas/Code.gs`):** `Log`, `Chat`, `Settings`, `Tips`, `BodyPhotos`, `Sets`, `Daily`, `BP`, `Med`, `Sup`, `Cycle`, `Sym` (โปรไฟล์อื่นเติม prefix `<pid>_` ยกเว้นชีตร่วม `FoodRef`, `FoodUnits`, `HouseMenu`, `Products`)
 
 ## 5. เทสต์และด่านตรวจ
 

@@ -363,7 +363,7 @@ let SS = null;
 function toggleProfileMode(k) {
   const profs = (D && D.profiles) || [];
   const pr = profs.find(x => x.id === curProfile()) || { id: curProfile(), modes: {} };
-  const curModes = Object.assign({ bp: false, pcos: false, kb: false }, S().modes || {}, pr.modes || {});
+  const curModes = Object.assign({ bp: false, pcos: false, kb: false, ttc: false }, S().modes || {}, pr.modes || {});
   const nextModes = Object.assign({}, curModes, { [k]: !curModes[k] });
   busy('กำลังบันทึกโหมด…');
   api('saveProfile', [{ id: curProfile(), modes: nextModes }]).then(() => {
@@ -380,6 +380,22 @@ function toggleProfileMode(k) {
     render();
   }).catch(e => { busy(false); handleErr(e); });
 }
+// รายการอาหารเสริม: แก้ใน SS แล้วบันทึกพร้อมปุ่มบันทึกของหน้า
+const SUP_TIMES = (() => { const a = []; for (let h = 7; h <= 21; h++) { a.push(('0' + h).slice(-2) + ':00'); if (h < 21) a.push(('0' + h).slice(-2) + ':30'); } return a; })();
+function supDraft() { SS.sup_list = (Array.isArray(SS.sup_list) ? SS.sup_list : []).map(x => Object.assign({}, x)); return SS.sup_list; }
+function supSet(i, k, v) { const l = supDraft(); if (l[i]) { l[i][k] = v; if (k !== 'name') render(); } }
+function supAdd() { const l = supDraft(); if (l.length >= SUP_MAX) return; l.push({ id: 'S' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: '', at: '08:00', on: true }); render(); }
+function supDel(i) { const l = supDraft(); l.splice(i, 1); render(); }
+function supSetHtml(s) {
+  const l = Array.isArray(s.sup_list) ? s.sup_list : [];
+  const rows = l.map((it, i) => `<div class="suped"><input type="text" maxlength="40" value="${esc(it.name)}" placeholder="ชื่ออาหารเสริม" aria-label="ชื่อรายการ" oninput="supSet(${i},'name',this.value)">
+      <select aria-label="เวลา" onchange="supSet(${i},'at',this.value)">${SUP_TIMES.map(t => `<option value="${t}"${t === it.at ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      <button class="supsw${it.on !== false ? ' on' : ''}" aria-pressed="${it.on !== false}" onclick="supSet(${i},'on',${it.on === false})">${it.on !== false ? 'เปิด' : 'ปิด'}</button>
+      <button class="supx" aria-label="ลบรายการ" onclick="supDel(${i})">✕</button></div>`).join('');
+  return `<div class="flbl">💊 อาหารเสริม (เลือกเพิ่มเองได้ สูงสุด ${SUP_MAX} รายการ)</div>
+    <div class="card fcard" style="padding:8px 12px">${rows || '<div class="t2" style="padding:8px 2px">ยังไม่มีรายการ</div>'}${l.length < SUP_MAX ? '<button class="btn full" style="min-height:44px;margin:6px 0" onclick="supAdd()">＋ เพิ่มรายการ</button>' : ''}
+      <div class="t2" style="padding:2px 2px 6px">ตั้งเวลาได้ 07:00–21:00 ทุกครึ่งชั่วโมง · รายการว่าง = ไม่แสดงการ์ดและไม่เตือน</div></div>`;
+}
 function setHtml() {
   if (!SS) SS = Object.assign({}, S());
   const s = SS, tg = calcTarget(s), lw = latestW();
@@ -391,8 +407,8 @@ function setHtml() {
       <div class="card fcard" style="margin-bottom:10px">
         <button class="row" onclick="openProfiles()"><div class="ico">👤</div><div class="grow"><div class="t1">โปรไฟล์: ${esc((((D && D.profiles) || []).find(p => p.id === curProfile()) || {}).name || curProfile())}</div><div class="t2">สลับโปรไฟล์ / เพิ่มโปรไฟล์ใหม่ (มี PIN แยก)</div></div><span>›</span></button>
         <div class="flbl" style="margin:4px 14px 4px">โหมดของโปรไฟล์นี้</div>
-        ${[['bp', '🩺 ความดัน+เตือนยา', false], ['pcos', '🌸 PCOS', false], ['kb', '🏋️ Kettlebell', false]].map(([mk, mlabel, soon]) => {
-          const on = !soon && !!(mk === 'bp' ? isBpMode() : mk === 'pcos' ? isPcosMode() : mk === 'kb' ? isKbMode() : false);
+        ${[['bp', '🩺 ความดัน+เตือนยา', false], ['pcos', '🌸 PCOS', false], ['kb', '🏋️ Kettlebell', false]].concat(profSex() === 'female' ? [['ttc', '🤰 เตรียมมีบุตร', false]] : []).map(([mk, mlabel, soon]) => {
+          const on = !soon && !!(mk === 'bp' ? isBpMode() : mk === 'pcos' ? isPcosMode() : mk === 'kb' ? isKbMode() : mk === 'ttc' ? isTtcMode() : false);
           return `<div class="frow" style="min-height:50px"><span style="width:auto;flex:1;color:var(--ink)">${mlabel}${soon ? '<span class="mode-soon">เร็ว ๆ นี้</span>' : ''}</span><div class="seg" style="width:124px;flex:none"><button class="${on ? 'on' : ''}" style="min-height:40px;height:40px${soon ? ';opacity:.45' : ''}" ${soon ? 'disabled' : `onclick="if(!${on})toggleProfileMode('${mk}')"`}>เปิด</button><button class="${!on ? 'on' : ''}" style="min-height:40px;height:40px${soon ? ';opacity:.45' : ''}" ${soon ? 'disabled' : `onclick="if(${on})toggleProfileMode('${mk}')"`}>ปิด</button></div></div>`;
         }).join('')}
       </div>
@@ -407,6 +423,7 @@ function setHtml() {
         <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">🚴 เตือนออกกำลัง / ขยับ<small style="display:block;color:var(--muted);font-size:12.5px">17:30 เมื่อยังไม่ขยับ (ข้ามวันอดนอนสะสม)</small></span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${pushFlag(s, 'push_move') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="setPushOpt('push_move',${v})">${n}</button>`).join('')}</div></div>
       </div>
       <div class="card verrow" style="flex-wrap:wrap"><div class="grow"><div class="t1">🧳 โหมดเดินทาง</div><div class="t2">${tripNow() ? 'เปิดอยู่ ถึง ' + thDate(tripOf().to) : 'ไปต่างจังหวัด ไม่มีเครื่องชั่ง'}</div></div>${tripNow() ? `<button class="btn" onclick="setTrip({from:'${tripOf().from}',to:'${addDays(todayIso(), -1)}'})">ปิด</button>` : `<button class="btn" onclick="tripOpen=!tripOpen;render()">ตั้ง</button>`}${tripOpen && !tripNow() ? `<div style="flex-basis:100%">${tripPicker()}</div>` : ''}</div>
+      ${supSetHtml(s)}
       ${isBpMode() ? `<div class="flbl">💊 เตือนกินยา</div>
       <div class="card fcard">
         <div class="frow" style="min-height:54px"><span style="width:auto;flex:1;color:var(--ink)">เปิดเตือนกินยา</span><div class="seg" style="width:124px;flex:none">${[[true, 'เปิด'], [false, 'ปิด']].map(([v, n]) => `<button class="${(s.med_on !== false && String(s.med_on) !== 'false') === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="SS.med_on=${v};render()">${n}</button>`).join('')}</div></div>
@@ -502,7 +519,7 @@ function bOk() {
 function saveSet() {
   document.querySelectorAll('#app input').forEach(el => el.blur());
   const o = Object.assign({}, SS);
-  delete o.guide_chk;   // สำเนาในหน้าตั้งค่าอาจเก่า ห้ามทับค่าติ๊กคู่มือ
+  delete o.guide_chk; delete o.ttc_chk; delete o.wp_w0; delete o.wp_goal;   // สำเนาในหน้าตั้งค่าอาจเก่า ห้ามทับค่าติ๊กคู่มือ
   ['goal_weight', 'height', 'age', 'water_goal', 'step_goal', 'move_goal', 'kcal', 'protein', 'carb', 'fat'].forEach(k => o[k] = o[k] === '' ? '' : num(o[k]));
   o.rate = num(o.rate); o.activity = num(o.activity); o.macro_auto = isTrue(o.macro_auto); o.cal_cycling = isTrue(o.cal_cycling); o.ex_eatback = exEatback(o); o.push_sleep = pushFlag(o, 'push_sleep'); o.push_caff = pushFlag(o, 'push_caff'); o.push_meals = pushFlag(o, 'push_meals'); o.push_water = pushFlag(o, 'push_water'); o.push_move = pushFlag(o, 'push_move');
   if (isBpMode()) {
@@ -510,6 +527,12 @@ function saveSet() {
     o.med_name = String(o.med_name || 'Cardiplot 10').trim().slice(0, 80) || 'Cardiplot 10';
     o.med_at = hm2(o.med_at) || '08:00';
     if (o.med_on && (o.med_at < '07:00' || o.med_at > '21:00')) return alert('ตั้งเวลาเตือนยาได้ช่วง 07:00–21:00 เท่านั้น');
+  }
+  if (Array.isArray(o.sup_list)) {
+    o.sup_list = o.sup_list.map(x => ({ id: x.id, name: String(x.name || '').trim(), at: hm2(x.at), on: x.on !== false }));
+    if (o.sup_list.length > SUP_MAX) return alert('ตั้งอาหารเสริมได้ไม่เกิน ' + SUP_MAX + ' รายการ');
+    if (o.sup_list.some(x => !x.name || x.name.length > 40)) return alert('ใส่ชื่ออาหารเสริมให้ครบ (ไม่เกิน 40 ตัวอักษร)');
+    if (o.sup_list.some(x => x.at < '07:00' || x.at > '21:00')) return alert('ตั้งเวลาอาหารเสริมได้ช่วง 07:00–21:00 เท่านั้น');
   }
   if (!o.goal_weight) return alert('ใส่น้ำหนักเป้า');
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, o); SS = null; tab = 'today'; });

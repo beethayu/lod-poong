@@ -16,6 +16,17 @@ const queueKey = () => curProfile() === 'p1' ? QUEUE_STORE : (QUEUE_STORE + '_' 
 const isKbMode = () => !!(S().modes && S().modes.kb) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).kb;
 const isBpMode = () => !!(S().modes && S().modes.bp) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).bp;
 const isPcosMode = () => !!(S().modes && S().modes.pcos) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).pcos;
+const isTtcMode = () => !!(S().modes && S().modes.ttc) || !!(((D && D.profiles || []).find(p => p.id === curProfile()) || {}).modes || {}).ttc;
+const isCycMode = () => isPcosMode() || isTtcMode();
+const profSex = () => ((((D && D.profiles) || []).find(p => p.id === curProfile()) || {}).sex) || S().sex || '';
+const SUP_MAX = 6;
+const supItems = () => (Array.isArray(S().sup_list) ? S().sup_list : []).filter(i => i && i.id && i.name && /^\d{2}:\d{2}$/.test(String(i.at)));
+// ความคืบหน้าสู่เป้า: 0–100 (ตั้งต้น w0 → เป้า goal) · ค่าไม่ถูกต้อง = null
+function wpProgress(w0, goal, avg7) {
+  w0 = Number(w0); goal = Number(goal); avg7 = Number(avg7);
+  if (!(w0 > goal) || !(goal > 0) || !isFinite(avg7)) return null;
+  return Math.max(0, Math.min(100, (w0 - avg7) / (w0 - goal) * 100));
+}
 const hm2 = t => { const m = String(t == null ? '' : t).trim().match(/^(\d{1,2}):(\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; };
 function bpLevel(sys, dia, sysMax, diaMax, hasSym) {
   if (hasSym || Math.max(sys, sysMax || 0) >= 180 || Math.max(dia, diaMax || 0) >= 110) return 'red';
@@ -663,7 +674,7 @@ function calcTarget(s, lw) {
 }
 
 // ===== หน้าจอ =====
-const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'sum', guide: 'sum', bprep: 'today' };
+const PARENT = { add: 'diary', set: 'today', pick: 'diary', body: 'today', ifh: 'today', quotes: 'sum', guide: 'sum', bprep: 'today', cyc: 'today' };
 const parentOf = t => t === 'quotes' ? (curProfile() === 'p2' ? 'today' : 'sum') : (PARENT[t] || t);
 function go(t) { tab = t; openRow = ''; lsSet(UI_STORE, JSON.stringify({ tab: parentOf(t), at: Date.now() })); render(); document.getElementById('app').scrollTop = 0; if (t === 'coach') scrollChat(); }
 // คู่มือ 50 สัปดาห์: โหลด js/guides.js ครั้งแรกตอนเปิดหน้า (ไม่ถ่วงหน้าแรก)
@@ -695,7 +706,7 @@ function render() {
   }
   if (D.needsSetup) { app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="wrap"><div class="empty">ตั้งค่าครั้งแรกก่อนใช้</div><button class="btn pri full" onclick="showSetup()">เริ่มตั้งค่า</button></div>'; return; }
   const net = netErr ? `<div class="netbar"><span>⚠️ ${esc(netErr)} (ข้อมูลล่าสุดที่จำไว้)</span><button class="lnk" onclick="load(true)">ลองใหม่</button></div>` : '';
-  const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml, bprep: bprepHtml, guide: typeof guideHtml === 'function' ? guideHtml : guideWait }[tab] || todayHtml;
+  const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml, bprep: bprepHtml, cyc: cycHtml, guide: typeof guideHtml === 'function' ? guideHtml : guideWait }[tab] || todayHtml;
   try { app.innerHTML = net + f(); }
   catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
   if (tab === 'today' || tab === 'coach') maybeTip();
@@ -895,7 +906,8 @@ function openLink(search, live) {
   if (caffq) { tab = 'today'; caffMode = caffq; caffSel = caffNowSel(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('caffcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
   // ?add=food[&meal=lunch] / ?add=weight / ?add=exercise → เปิดฟอร์มจดทันที (ไม่มีข้อมูลในเครื่อง = รอโหลด สูงสุด ~6 วิ)
   const qs = new URLSearchParams(search), addK = qs.get('add'), addM = qs.get('meal');
-  if (qs.get('med') === '1') {
+  const lkTarget = qs.get('med') === '1' ? 'medbar' : qs.get('sup') === '1' ? 'supcard' : qs.get('bp') === '1' ? 'bpcard' : '';
+  if (lkTarget) {
     const pTarget = qs.get('p');
     history.replaceState(null, '', location.pathname);
     if (pTarget && /^[a-z0-9_]{1,12}$/i.test(pTarget) && pTarget !== curProfile()) {
@@ -904,7 +916,7 @@ function openLink(search, live) {
     }
     tab = 'today';
     if (live) render();
-    let mn = 0; const scrollMed = () => { const el = document.getElementById('medbar'); if (el) el.scrollIntoView({ block: 'center' }); else if (mn++ < 20) setTimeout(scrollMed, 300); };
+    let mn = 0; const scrollMed = () => { const el = document.getElementById(lkTarget); if (el) el.scrollIntoView({ block: 'center' }); else if (mn++ < 20) setTimeout(scrollMed, 300); };
     setTimeout(scrollMed, 300);
     return;
   }

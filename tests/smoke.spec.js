@@ -815,3 +815,378 @@ test.describe('สูตรคำนวณ', () => {
     expect(pr).toEqual([]);
   });
 });
+
+// ---------- GAS จำลองในหน่วยความจำ (ไม่แตะชีตจริง): อาหารเสริม · รอบเดือน · modes · pushStatus ----------
+test.describe('GAS: อาหารเสริม / ttc / รอบเดือน', () => {
+  const GAS_TODAY = '2026-12-15';
+  function makeGas(profiles) {
+    const vm = require('vm');
+    const sheetsData = {};
+    const props = { API_KEY: 'test-key-000000', PROFILES: JSON.stringify(profiles) };
+    const mkSheet = name => {
+      const d = sheetsData[name] || (sheetsData[name] = []);
+      const grow = (r, c) => { while (d.length < r) d.push([]); d.slice(0, r).forEach(x => { while (x.length < c) x.push(''); }); };
+      const rng = (r, c, nr = 1, nc = 1) => ({
+        getValues: () => { grow(r + nr - 1, c + nc - 1); return d.slice(r - 1, r - 1 + nr).map(x => x.slice(c - 1, c - 1 + nc)); },
+        setValues: v => { grow(r + v.length - 1, c + v[0].length - 1); v.forEach((row, i) => row.forEach((x, j) => { d[r - 1 + i][c - 1 + j] = x; })); return rng(r, c, nr, nc); },
+        setValue: x => { grow(r, c); d[r - 1][c - 1] = x; return rng(r, c, nr, nc); },
+        setFontWeight: () => rng(r, c, nr, nc), setNumberFormat: () => rng(r, c, nr, nc)
+      });
+      return {
+        getRange: rng, getDataRange: () => rng(1, 1, Math.max(1, d.length), Math.max(1, ...d.map(x => x.length))),
+        getLastRow: () => d.length, getLastColumn: () => Math.max(0, ...d.map(x => x.length)), getMaxRows: () => 1000,
+        deleteRow: i => { d.splice(i - 1, 1); }, setFrozenRows: () => {}
+      };
+    };
+    const made = {};
+    const ss = {
+      getSheetByName: n => (n in sheetsData ? (made[n] || (made[n] = mkSheet(n))) : null),
+      insertSheet: n => { sheetsData[n] = []; return made[n] = mkSheet(n); },
+      getSheets: () => Object.keys(sheetsData).map(n => ({ getLastRow: () => sheetsData[n].length })), getUrl: () => 'x', deleteSheet: () => {}
+    };
+    const pad = n => String(n).padStart(2, '0');
+    const ctx = vm.createContext({
+      console, Date, Math, JSON, Object, Array, String, Number, RegExp, Error, isFinite, parseInt, parseFloat,
+      SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {} },
+      LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+      PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
+      CacheService: { getScriptCache: () => ({ get: () => null, put: () => {}, remove: () => {} }) },
+      Utilities: {
+        formatDate: (d, tz, f) => { const x = new Date(d.getTime() + 7 * 36e5); const p = { yyyy: x.getUTCFullYear(), MM: pad(x.getUTCMonth() + 1), dd: pad(x.getUTCDate()), HH: pad(x.getUTCHours()), mm: pad(x.getUTCMinutes()), ss: pad(x.getUTCSeconds()) };
+          return f.replace(/yyyy|MM|dd|HH|mm|ss/g, k => p[k]); },
+        computeHmacSha256Signature: () => [1, 2, 3], computeDigest: () => [1, 2, 3], sleep: () => {},
+        DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }
+      }
+    });
+    ['Code.gs', 'Api.gs', 'Coach.gs', 'Health.gs', 'Push.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'gas', f), 'utf8'), ctx, { filename: f }));
+    vm.runInContext(`today_ = () => '${GAS_TODAY}'; nowTime_ = () => '12:00'; nowStr_ = () => '${GAS_TODAY} 12:00:00'; bodyPhotos_ = () => []; Utilities.sleep = () => {};`, ctx);
+    const run = (src, pid = 'p1') => { ctx.PROFILE_ = pid; return vm.runInContext(src, ctx); };
+    const call = (fn, args = [], pid = 'p1') => { ctx.PROFILE_ = pid; ctx.__a = JSON.parse(JSON.stringify(args)); return JSON.parse(JSON.stringify(vm.runInContext(`${fn}.apply(null, __a)`, ctx) ?? null)); };
+    const fails = (fn, args, pid) => { try { call(fn, args, pid); } catch (e) { return String(e.message); } return null; };
+    return { ctx, call, run, fails, props, sheetsData };
+  }
+  const SUP = [{ id: 'Sa1b2', name: 'รายการทดสอบ ก', at: '08:00', on: true }, { id: 'Sc3d4', name: 'รายการทดสอบ ข', at: '08:00', on: true }, { id: 'Se5f6', name: 'รายการทดสอบ ค', at: '19:30', on: true }];
+  const P = (id, modes = {}, sex = 'male') => ({ id, name: id, sex, birth: '', device: 'iphone', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false, ...modes } });
+
+  test('sup_list: เกิน 6 / เวลานอกช่วง / ชื่อผิด = ปฏิเสธและไม่แตะค่าเดิม · ผ่านแล้วเก็บ id เดิม', async () => {
+    const g = makeGas([P('p1')]);
+    g.call('getAll');
+    expect(g.call('saveSettings', [{ sup_list: SUP }])).toEqual({ ok: true });
+    const keep = JSON.stringify(g.call('getAll').settings.sup_list);
+    const bad = [
+      Array.from({ length: 7 }, (_, i) => ({ id: 'S' + i + 'xyz', name: 'ก' + i, at: '08:00', on: true })),
+      [{ id: 'Sa1b2', name: 'ก', at: '06:30', on: true }], [{ id: 'Sa1b2', name: 'ก', at: '21:30', on: true }],
+      [{ id: 'Sa1b2', name: 'ก', at: '08:15', on: true }], [{ id: 'Sa1b2', name: '  ', at: '08:00', on: true }],
+      [{ id: 'Sa1b2', name: 'ก'.repeat(41), at: '08:00', on: true }], [{ id: 'Sa1b2', name: 'ก', at: '08:00' }, { id: 'Sa1b2', name: 'ข', at: '09:00' }], 'ไม่ใช่รายการ'
+    ];
+    for (const b of bad) {
+      expect(g.fails('saveSettings', [{ sup_list: b }]), JSON.stringify(b).slice(0, 60)).toBeTruthy();
+      expect(JSON.stringify(g.call('getAll').settings.sup_list)).toBe(keep);
+    }
+    expect(g.call('saveSettings', [{ sup_list: [{ id: 'Sa1b2', name: 'ชื่อใหม่', at: '21:00', on: false }, { name: 'ไม่มี id', at: '07:00' }] }])).toEqual({ ok: true });
+    const l = g.call('getAll').settings.sup_list;
+    expect(l[0]).toEqual({ id: 'Sa1b2', name: 'ชื่อใหม่', at: '21:00', on: false });
+    expect(l[1].id).toMatch(/^S[0-9A-Za-z]{3,40}$/);
+    expect(l[1].on).toBe(true);
+  });
+
+  test('saveSup: ติ๊กทีละรายการ · ส่งซ้ำไม่เบิ้ล · ยกเลิกเฉพาะรายการ · แก้ชื่อ/เวลาแล้วประวัติวันนี้ไม่หาย · วันอนาคต/รายการแปลกถูกปฏิเสธ', async () => {
+    const g = makeGas([P('p1')]);
+    g.call('getAll'); g.call('saveSettings', [{ sup_list: SUP }]);
+    expect(g.call('saveSup', [{ date: GAS_TODAY, item_id: 'Sa1b2', taken: true, time: '8:05' }]).saved).toMatchObject({ sup_id: GAS_TODAY + '_Sa1b2', item_id: 'Sa1b2', time: '08:05' });
+    expect(g.call('saveSup', [{ date: GAS_TODAY, item_id: 'Sa1b2', taken: true }]).dup).toBe(true);
+    g.call('saveSup', [{ date: GAS_TODAY, item_id: 'Sc3d4', taken: true }]);
+    expect(g.call('getAll').sup.map(x => x.item_id).sort()).toEqual(['Sa1b2', 'Sc3d4']);
+    g.call('saveSup', [{ date: GAS_TODAY, item_id: 'Sa1b2', taken: false }]);
+    expect(g.call('getAll').sup.map(x => x.item_id)).toEqual(['Sc3d4']);
+    g.call('saveSettings', [{ sup_list: [{ ...SUP[1], name: 'ชื่อใหม่', at: '20:00' }, SUP[2]] }]);
+    expect(g.call('getAll').sup.map(x => x.item_id)).toEqual(['Sc3d4']);
+    expect(g.fails('saveSup', [{ date: GAS_TODAY, item_id: 'Sa1b2', taken: true }])).toBeTruthy();
+    expect(g.fails('saveSup', [{ date: '2026-12-16', item_id: 'Sc3d4', taken: true }])).toBeTruthy();
+    expect(g.fails('saveSup', [{ date: GAS_TODAY, item_id: 'Sxxxx', taken: true }])).toBeTruthy();
+    expect(g.run('API_ALLOW_.indexOf("saveSup") >= 0')).toBe(true);
+  });
+
+  test('sup_list ว่าง: getAll ไม่มี sup · pushStatus ไม่มี sup/ttc/bpToday (แจ้งเตือนเดิม)', async () => {
+    const g = makeGas([P('p1', { bp: true })]);
+    const all = g.call('getAll');
+    expect(all.sup).toBeUndefined();
+    const st = g.call('pushStatus', [{ allowNoSub: true }]);
+    for (const k of ['sup', 'ttc', 'bpToday']) expect(k in st, k).toBe(false);
+    expect(st.med).toMatchObject({ on: true, taken: false });
+  });
+
+  test('pushStatus: sup รวมตามเวลา ไม่มีชื่อรายการ · ติ๊กแล้ว left ลด · ยาความดันยังไม่ถูกนับว่ากิน · ttc:true + bpToday เฉพาะ ttc', async () => {
+    const g = makeGas([P('p1', { bp: true }, 'female'), P('p2', { bp: true, ttc: true }, 'female')]);
+    for (const pid of ['p1', 'p2']) { g.call('getAll', [], pid); g.call('saveSettings', [{ sup_list: [...SUP, { id: 'Sg7h8', name: 'รายการปิด', at: '10:00', on: false }] }], pid); }
+    let st = g.call('pushStatus', [{ allowNoSub: true }]);
+    expect(st.sup).toEqual([{ at: '08:00', left: 2 }, { at: '19:30', left: 1 }]);
+    const text = JSON.stringify(st);
+    for (const s of SUP) expect(text).not.toContain(s.name);
+    expect(text).not.toContain('รายการปิด');
+    g.call('saveSup', [{ date: GAS_TODAY, item_id: 'Sa1b2', taken: true }]);
+    st = g.call('pushStatus', [{ allowNoSub: true }]);
+    expect(st.sup).toEqual([{ at: '08:00', left: 1 }, { at: '19:30', left: 1 }]);
+    expect(st.med.taken).toBe(false);
+    expect('ttc' in st || 'bpToday' in st).toBe(false);
+    const s2 = g.call('pushStatus', [{ allowNoSub: true }], 'p2');
+    expect(s2.sup).toEqual([{ at: '08:00', left: 2 }, { at: '19:30', left: 1 }]);   // รายการแยกตามโปรไฟล์ ติ๊กของ p1 ไม่ข้ามมา
+    expect(s2).toMatchObject({ ttc: true, bpToday: false });
+    g.call('saveBp', [{ date: GAS_TODAY, slot: 'am', time: '07:30', sys1: 120, dia1: 80, pul1: 70, sys2: 118, dia2: 78, pul2: 70 }], 'p2');
+    expect(g.call('pushStatus', [{ allowNoSub: true }], 'p2').bpToday).toBe(true);
+    const g2 = makeGas([P('p1', { ttc: true })]);
+    g2.call('getAll');
+    const s3 = g2.call('pushStatus', [{ allowNoSub: true }]);
+    expect(s3.ttc).toBe(true);
+    expect('bpToday' in s3).toBe(false);
+  });
+
+  test('modes: แอปเก่าบันทึกโดยไม่มี ttc ไม่รีเซ็ต · ttc ยึดค่าโปรไฟล์แม้ชีต Settings มี modes เก่า', async () => {
+    const g = makeGas([P('p1', { bp: true, ttc: true })]);
+    g.call('getAll');
+    g.call('saveProfile', [{ id: 'p1', modes: { bp: true, pcos: true, kb: false } }]);
+    expect(g.call('listProfiles')[0].modes).toEqual({ bp: true, pcos: true, kb: false, ttc: true });
+    g.call('saveSettings', [{ modes: { bp: true, pcos: true, kb: false } }]);
+    expect(g.call('getAll').settings.modes.ttc).toBe(true);
+    g.call('saveProfile', [{ id: 'p1', modes: { bp: true, pcos: true, kb: false, ttc: false } }]);
+    expect(g.call('listProfiles')[0].modes.ttc).toBe(false);
+    expect(g.call('getAll').settings.modes.ttc).toBe(false);
+    const fresh = makeGas([{ id: 'p1', name: 'x', modes: { bp: true } }]);
+    expect(fresh.call('listProfiles')[0].modes.ttc).toBe(false);
+  });
+
+  test('รอบเดือน: ใช้ได้เมื่อเปิด pcos หรือ ttc · add ส่งซ้ำไม่เบิ้ล · ทับช่วง/วันอนาคต/เปิดค้างเกิน 1 ถูกปฏิเสธ', async () => {
+    const none = makeGas([P('p1')]); none.call('getAll');
+    expect(none.fails('saveCycle', [{ action: 'add', cyc_id: 'Cabcd', start: '2026-10-01', end: '2026-10-05' }])).toBeTruthy();
+    expect(none.call('getAll').cycle).toBeUndefined();
+    const g = makeGas([P('p1', { ttc: true }, 'female')]); g.call('getAll');
+    const add = (id, start, end) => g.call('saveCycle', [{ action: 'add', cyc_id: id, start, end }]);
+    add('Cabcd', '2026-10-01', '2026-10-05');
+    expect(add('Cabcd', '2026-10-01', '2026-10-05').saved.cyc_id).toBe('Cabcd');
+    expect(g.call('getAll').cycle.length).toBe(1);
+    add('Cefgh', '2026-10-30', '2026-11-03');
+    expect(g.fails('saveCycle', [{ action: 'add', cyc_id: 'Cijkl', start: '2026-11-02', end: '2026-11-06' }])).toBeTruthy();
+    expect(g.fails('saveCycle', [{ action: 'add', cyc_id: 'Cmnop', start: '2026-12-10', end: '2026-12-20' }])).toBeTruthy();
+    expect(g.fails('saveCycle', [{ action: 'add', cyc_id: 'Cqrst', start: '2026-11-20' }])).toBeTruthy();
+    expect(g.fails('saveCycle', [{ action: 'add', cyc_id: 'Cuvwx', start: '2026-11-10', end: '2026-11-08' }])).toBeTruthy();
+    expect(g.call('getAll').cycle.length).toBe(2);
+    expect(g.fails('saveCycle', [{ cyc_id: 'Cefgh', start: '2026-10-04', end: '2026-11-03' }])).toBeTruthy();   // แก้แล้วทับรอบแรก
+    expect(g.call('saveCycle', [{ cyc_id: 'Cefgh', start: '2026-10-29', end: '2026-11-03' }]).saved.start).toBe('2026-10-29');
+    g.call('saveCycle', [{ action: 'start', start: '2026-12-01' }]);
+    expect(g.fails('saveCycle', [{ cyc_id: 'Cabcd', end: '' }])).toBeTruthy();   // เปิดค้างได้ไม่เกิน 1
+    g.call('deleteCycle', ['Cabcd']);
+    expect(g.call('getAll').cycle.length).toBe(2);
+    const p = makeGas([P('p1', { pcos: true }, 'female')]); p.call('getAll');
+    expect(p.call('saveCycle', [{ action: 'add', cyc_id: 'Cabcd', start: '2026-10-01', end: '2026-10-05' }]).saved.cyc_id).toBe('Cabcd');
+  });
+
+  test('Coach: ttcRule_ เฉพาะ ttc · p2Rule_ ผูกโหมด ไม่อ้างโปรไฟล์', async () => {
+    const g = makeGas([P('p1')]);
+    expect(g.run("ttcRule_({ modes: { ttc: false } })")).toBe('');
+    const t = g.run("ttcRule_({ modes: { ttc: true } })");
+    for (const w of ['ไม่เร่งลดแคล', 'ห้ามแนะนำขนาดยา', 'ห้ามวินิจฉัย', 'ห้ามทำนาย']) expect(t).toContain(w);
+    expect(g.run("p2Rule_({ modes: {} })", 'p2')).toBe('');
+    expect(g.run("p2Rule_({ modes: { bp: true, ttc: true } })", 'p9')).toContain('ความดันสูง + เตรียมมีบุตร');
+    expect(fs.readFileSync(path.join(ROOT, 'gas', 'Coach.gs'), 'utf8')).not.toMatch(/PROFILE_ !== 'p2'/);
+  });
+});
+
+// ---------- ใบ C: อาหารเสริม · หลอดเป้าน้ำหนัก · โหมด ttc · ประวัติรอบ ----------
+test.describe('หน้าจอ: อาหารเสริม / เป้าน้ำหนัก / ttc', () => {
+  const SUPL = [{ id: 'Sa1b2', name: 'รายการทดสอบ ก', at: '19:30', on: true }, { id: 'Sc3d4', name: 'รายการทดสอบ ข', at: '08:00', on: true }, { id: 'Se5f6', name: 'รายการปิด', at: '10:00', on: false }];
+  // ตั้งค่าโปรไฟล์/ค่า Settings หลังโหลด แล้ววาดใหม่ · sync ถูกดักไว้ ไม่ยิง API
+  async function setup(page, { sex = 'female', modes = {}, settings = {} } = {}) {
+    const problems = await openApp(page);
+    await page.evaluate(({ sex, modes, settings }) => {
+      window.__sync = [];
+      sync = (fn, args, local) => { window.__sync.push({ fn, args }); if (local) local(); };
+      D.profiles = [{ id: 'p1', name: 'ทดสอบ', sex, modes: Object.assign({ bp: false, pcos: false, kb: false, ttc: false }, modes) }];
+      D.settings = Object.assign({}, D.settings, { sex }, settings);
+      D.sup = []; D.cycle = [];
+      tab = 'today'; render();
+    }, { sex, modes, settings });
+    return problems;
+  }
+  const calls = page => page.evaluate(() => window.__sync);
+
+  test('wpProgress: ค่าตามสเปก 80→76', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => [80, 78, 76, 82, 70].map(x => wpProgress(80, 76, x)).concat([wpProgress(80, 80, 79), wpProgress(80, 85, 79)]));
+    expect(r).toEqual([0, 50, 100, 0, 100, null, null]);
+  });
+
+  test('sup_list ว่าง = ไม่มีการ์ดอาหารเสริม (เหมือนเดิม) · ttc ปิด = ไม่มีเช็กลิสต์/หน้ายิ้ม', async ({ page }) => {
+    const problems = await setup(page);
+    await expect(page.locator('#supcard')).toHaveCount(0);
+    await expect(page.locator('#ttccard')).toHaveCount(0);
+    await expect(page.locator('#cyccard')).toHaveCount(0);
+    await expect(page.locator('#app')).not.toContainText('หน้ายิ้ม');
+    await expect(page.locator('#app')).not.toContainText('ตั้งครรภ์');
+    expect(problems).toEqual([]);
+  });
+
+  test('การ์ดอาหารเสริม: เรียงตามเวลา ซ่อนรายการปิด · ติ๊กทีละรายการ · แตะซ้ำ = ยกเลิก · ปุ่ม ≥44px', async ({ page }) => {
+    await setup(page, { sex: 'male', settings: { sup_list: SUPL } });
+    const names = await page.locator('#supcard .sup-i b').allTextContents();
+    expect(names).toEqual(['รายการทดสอบ ข', 'รายการทดสอบ ก']);
+    const boxes = await page.locator('#supcard .supbtn').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.width, r.height]));
+    boxes.forEach(([w, h]) => { expect(w).toBeGreaterThanOrEqual(44); expect(h).toBeGreaterThanOrEqual(44); });
+    await page.locator('#supcard .supbtn').nth(0).click();
+    await expect(page.locator('#supcard .supbtn.on')).toHaveCount(1);
+    await expect(page.locator('#supcard .suprow.done .sup-i b')).toHaveText('รายการทดสอบ ข');
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSup', args: [{ item_id: 'Sc3d4', taken: true }] });
+    await page.locator('#supcard .supbtn').nth(0).click();
+    await expect(page.locator('#supcard .supbtn.on')).toHaveCount(0);
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSup', args: [{ item_id: 'Sc3d4', taken: false }] });
+    await expect(page.locator('#app')).not.toContainText('ตั้งครรภ์');
+    await expect(page.locator('#app')).not.toContainText('หน้ายิ้ม');
+  });
+
+  test('หลอดเป้าน้ำหนัก: ยังไม่ตั้ง → ปุ่มตั้งเป้า เติมค่าจากเฉลี่ย 7 วัน (ttc = ×0.95) แก้ได้ก่อนบันทึก', async ({ page }) => {
+    await setup(page, { modes: { ttc: true } });
+    await expect(page.locator('#wpcard')).toContainText('ตั้งเป้าน้ำหนัก');
+    await page.locator('#wpcard button', { hasText: 'ตั้งเป้าน้ำหนัก' }).click();
+    const [w0, goal] = await page.locator('#wpcard input').evaluateAll(els => els.map(e => e.value));
+    expect([w0, goal]).toEqual(['99', '94.1']);
+    await page.locator('#wpcard input').nth(1).fill('95');
+    await page.locator('#wpcard input').nth(1).blur();
+    await page.locator('#wpcard button', { hasText: 'บันทึกเป้า' }).click();
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSettings', args: [{ wp_w0: 99, wp_goal: 95 }] });
+    await expect(page.locator('#wpcard')).toContainText('เหลืออีก 4 กก.');
+    await expect(page.locator('#wpcard')).toContainText('เป้านี้ตั้งเอง ไม่ใช่เกณฑ์ของ Clearblue');
+    await expect(page.locator('#wpcard .wp-bar')).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  test('หลอดเป้าน้ำหนัก: โปรไฟล์อื่นใช้ goal_weight เมื่อต่ำกว่าตั้งต้น · ถึงเป้า = ข้อความต่างกันระหว่าง ttc กับอื่น ๆ · ไม่มีน้ำหนัก 7 วัน = ชวนชั่ง', async ({ page }) => {
+    await setup(page, { sex: 'male', settings: { goal_weight: 90 } });
+    await page.locator('#wpcard button', { hasText: 'ตั้งเป้าน้ำหนัก' }).click();
+    expect(await page.locator('#wpcard input').evaluateAll(els => els.map(e => e.value))).toEqual(['99', '90']);
+    await page.evaluate(() => { WP = null; D.settings.wp_w0 = 104; D.settings.wp_goal = 99; render(); });
+    await expect(page.locator('#wpcard')).toContainText('ถึงเป้าแล้ว 🎉 ตั้งเป้าถัดไปได้');
+    await expect(page.locator('#wpcard')).not.toContainText('ตั้งครรภ์');
+    await page.evaluate(() => { D.profiles[0].modes.ttc = true; render(); });
+    await expect(page.locator('#wpcard')).toContainText('ถึงเป้าแล้ว คุยกับหมอเรื่องเริ่มตรวจหน้ายิ้มได้');
+    await page.evaluate(() => { D.log = D.log.filter(l => l.kind !== 'weight' || l.date < addDays(todayIso(), -10)); render(); });
+    await expect(page.locator('#wpcard')).toContainText('ยังไม่มีน้ำหนักใน 7 วัน');
+    await expect(page.locator('#wpcard .wp-bar')).toHaveCount(0);
+  });
+
+  test('ttc เปิด: เช็กลิสต์หมอ 6 ข้อ + ข้อความคงที่ · ไม่มีปุ่มตรวจหน้ายิ้ม · การ์ดรอบเดือนใบเดียวแม้เปิด pcos ด้วย', async ({ page }) => {
+    await setup(page, { modes: { ttc: true, pcos: true } });
+    await expect(page.locator('#ttccard .ttcrow')).toHaveCount(6);
+    await expect(page.locator('#ttccard')).toContainText('ห้ามหยุดยาเอง');
+    await expect(page.locator('#ttccard')).toContainText('อาจตั้งครรภ์ ให้ติดต่อแพทย์เรื่องยาทันที');
+    await expect(page.locator('#cyccard')).toHaveCount(1);
+    await expect(page.locator('#app button', { hasText: /หน้ายิ้ม/ })).toHaveCount(0);
+    await page.locator('#ttccard .ttcrow').first().click();
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSettings', args: [{ ttc_chk: { bpmed: true } }] });
+    await expect(page.locator('#ttccard .ttcrow.on')).toHaveCount(1);
+  });
+
+  test('การ์ดรอบเดือนผูกกับโหมด ttc (ไม่ใช่ p2) · หน้าประวัติรอบ: ความยาวรอบ วันมีประจำเดือน สั้น/ยาวสุด กำลังนับ ไม่ทำนาย', async ({ page }) => {
+    await setup(page, { modes: { ttc: true } });
+    await page.evaluate(() => {
+      D.cycle = [{ cyc_id: 'C1', start: '2026-09-01', end: '2026-09-05' }, { cyc_id: 'C2', start: '2026-09-30', end: '2026-10-03' }, { cyc_id: 'C3', start: '2026-11-02', end: '2026-11-06' }, { cyc_id: 'C4', start: '2026-12-10', end: '' }];
+      render();
+    });
+    await page.locator('#cyccard .cyc-hist').click();
+    expect(await page.evaluate(() => tab)).toBe('cyc');
+    const txt = await page.locator('#app').innerText();
+    expect(txt).toContain('ความยาวรอบ 29 วัน');   // 1 ก.ย. → 30 ก.ย.
+    expect(txt).toContain('ความยาวรอบ 33 วัน');   // 30 ก.ย. → 2 พ.ย.
+    expect(txt).toContain('ความยาวรอบ 38 วัน');   // 2 พ.ย. → 10 ธ.ค.
+    expect(txt).toContain('ประจำเดือน 5 วัน');
+    expect(txt).toContain('กำลังนับ');
+    await expect(page.locator('.cycsum')).toContainText('29 วัน');
+    await expect(page.locator('.cycsum')).toContainText('38 วัน');
+    expect(txt).toContain('ใช้จดบันทึก ไม่ใช่การวินิจฉัย ห้ามใช้คุมกำเนิด');
+    expect(txt).not.toMatch(/ทำนาย|รอบหน้า|คาดว่า|ไข่ตก/);
+    await checkScreen(page, 'cyc');
+  });
+
+  test('ประวัติรอบ: เพิ่มย้อนหลัง/ลบมีถามก่อน · ทับช่วงเดิมและวันอนาคตถูกปฏิเสธ', async ({ page }) => {
+    await setup(page, { modes: { ttc: true } });
+    await page.evaluate(() => { D.cycle = [{ cyc_id: 'C1', start: '2026-11-02', end: '2026-11-06' }]; go('cyc'); });
+    const fill = async (a, b) => { await page.locator('.bpcard input[type=date]').nth(0).fill(a); await page.locator('.bpcard input[type=date]').nth(1).fill(b); };
+    await page.locator('button', { hasText: 'เพิ่มรอบย้อนหลัง' }).click();
+    await fill('2026-11-05', '2026-11-08');
+    await page.locator('button', { hasText: /^บันทึก$/ }).click();
+    expect((await calls(page)).filter(c => c.fn === 'saveCycle')).toHaveLength(0);   // ทับช่วง
+    await fill('2026-12-20', '2026-12-25');
+    await page.locator('button', { hasText: /^บันทึก$/ }).click();
+    expect((await calls(page)).filter(c => c.fn === 'saveCycle')).toHaveLength(0);   // อนาคต
+    await fill('2026-10-04', '2026-10-08');
+    await page.locator('button', { hasText: /^บันทึก$/ }).click();
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveCycle', args: [{ action: 'add', start: '2026-10-04', end: '2026-10-08' }] });
+    expect(await page.evaluate(() => D.cycle.length)).toBe(2);
+    let asked = 0;
+    page.removeAllListeners('dialog');
+    page.on('dialog', d => { asked++; d.dismiss(); });
+    await page.locator('.cycrow button', { hasText: 'ลบ' }).first().click();
+    expect(asked).toBe(1);
+    expect(await page.evaluate(() => D.cycle.length)).toBe(2);
+    page.removeAllListeners('dialog');
+    page.on('dialog', d => d.accept());
+    await page.locator('.cycrow button', { hasText: 'ลบ' }).first().click();
+    expect(await page.evaluate(() => D.cycle.length)).toBe(1);
+    expect((await calls(page)).pop().fn).toBe('deleteCycle');
+  });
+
+  test('ตั้งค่า: สวิตช์ ttc เฉพาะเพศหญิง · แก้รายการอาหารเสริม (เพิ่ม/ปิด/ลบ/เวลา) ส่งแบบตรวจแล้ว · รายการแยกตามโปรไฟล์', async ({ page }) => {
+    await setup(page, { sex: 'male' });
+    await page.evaluate(() => go('set'));
+    await expect(page.locator('#app')).not.toContainText('เตรียมมีบุตร');
+    await page.evaluate(() => { D.profiles[0].sex = 'female'; D.settings.sex = 'female'; SS = null; render(); });
+    await expect(page.locator('#app')).toContainText('เตรียมมีบุตร');
+    await page.locator('button', { hasText: '＋ เพิ่มรายการ' }).click();
+    await page.locator('.suped input').first().fill('รายการทดสอบ ก');
+    await page.locator('.suped input').first().blur();
+    await page.locator('.suped select').first().selectOption('20:30');
+    await page.locator('.suped .supsw').first().click();
+    expect(await page.evaluate(() => SS.sup_list)).toMatchObject([{ name: 'รายการทดสอบ ก', at: '20:30', on: false }]);
+    for (let i = 0; i < 8; i++) if (await page.locator('button', { hasText: '＋ เพิ่มรายการ' }).count()) await page.locator('button', { hasText: '＋ เพิ่มรายการ' }).click();
+    expect(await page.locator('.suped').count()).toBe(6);
+    await page.locator('.suped .supx').nth(5).click();
+    expect(await page.locator('.suped').count()).toBe(5);
+    // รายการที่ชื่อว่างต้องไม่ถูกส่ง
+    const before = (await calls(page)).length;
+    page.removeAllListeners('dialog'); let msg = '';
+    page.on('dialog', d => { msg = d.message(); d.dismiss(); });
+    await page.evaluate(() => saveSet());
+    expect(msg).toContain('ชื่ออาหารเสริม');
+    expect((await calls(page)).length).toBe(before);
+    // เวลานอกช่วง
+    await page.evaluate(() => { SS.sup_list = [{ id: 'Sx1y2', name: 'รายการทดสอบ ก', at: '22:00', on: true }]; });
+    await page.evaluate(() => saveSet());
+    expect(msg).toContain('07:00–21:00');
+    // โปรไฟล์อื่น: รายการไม่ปนกัน
+    await page.evaluate(() => { SS = null; D.settings.sup_list = []; tab = 'today'; render(); });
+    await expect(page.locator('#supcard')).toHaveCount(0);
+  });
+
+  test('ลิงก์ sup=1&p= และ bp=1&p= เลื่อนไปการ์ดที่ถูกต้อง เหมือน med=1', async ({ page }) => {
+    await setup(page, { sex: 'male', modes: { bp: true }, settings: { sup_list: SUPL } });
+    await page.evaluate(() => { document.getElementById('app').scrollTop = 0; });
+    await page.evaluate(() => openLink('?sup=1&p=p1', true));
+    await expect(page.locator('#supcard')).toBeInViewport();
+    await page.evaluate(() => { document.getElementById('app').scrollTop = 0; });
+    await page.evaluate(() => openLink('?bp=1&p=p1', true));
+    await expect(page.locator('#bpcard')).toBeInViewport();
+    expect(await page.evaluate(() => location.search)).toBe('');
+  });
+
+  for (const w of [320, 390, 430]) {
+    test(`ไม่ล้นจอที่ ${w}px (การ์ดใหม่ทั้งหมด)`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: 800 });
+      await setup(page, { modes: { ttc: true, pcos: true, bp: true }, settings: { sup_list: SUPL, wp_w0: 99, wp_goal: 90 } });
+      await page.evaluate(() => { D.cycle = [{ cyc_id: 'C1', start: '2026-12-10', end: '' }]; render(); });
+      for (const t of ['today', 'cyc', 'set']) {
+        await page.evaluate(t => { tab = t; render(); }, t);
+        const over = await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; });
+        expect(over, 'ล้นแนวนอนในหน้า ' + t).toBeLessThanOrEqual(0);
+      }
+      await page.evaluate(() => { tab = 'today'; render(); });
+      expect(await smallButtons(page)).toEqual([]);
+    });
+  }
+});

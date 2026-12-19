@@ -17,9 +17,10 @@ const SH_ = {
   BP: { name: 'BP', head: ['bp_id', 'date', 'slot', 'time', 'sys1', 'dia1', 'pul1', 'sys2', 'dia2', 'pul2', 'sys', 'dia', 'pul', 'level', 'symptoms', 'note', 'created_at'] },
   MED: { name: 'Med', head: ['med_id', 'date', 'time', 'name', 'created_at'] },
   CYC: { name: 'Cycle', head: ['cyc_id', 'start', 'end', 'note', 'created_at'] },
-  SYM: { name: 'Sym', head: ['date', 'tags', 'updated_at'] }
+  SYM: { name: 'Sym', head: ['date', 'tags', 'updated_at'] },
+  SUP: { name: 'Sup', head: ['sup_id', 'date', 'item_id', 'time', 'name', 'created_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot', 'start', 'end', 'tags'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot', 'start', 'end', 'tags', 'sup_id', 'item_id'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist', 'caff'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -192,7 +193,7 @@ function withLock_(f) {
 }
 
 function setupSheets_() {
-  Object.keys(SH_).forEach(k => { if (k !== 'BP' && k !== 'MED' && k !== 'CYC' && k !== 'SYM') sheet_(SH_[k]); });
+  Object.keys(SH_).forEach(k => { if (k !== 'BP' && k !== 'MED' && k !== 'CYC' && k !== 'SYM' && k !== 'SUP') sheet_(SH_[k]); });
   const ss = ss_();
   const s1 = ss.getSheetByName('Sheet1') || ss.getSheetByName('ชีต1');
   if (s1 && ss.getSheets().length > 1 && s1.getLastRow() === 0) ss.deleteSheet(s1);
@@ -217,12 +218,12 @@ function setupSheets_() {
 // ---------- โปรไฟล์ + PIN ----------
 function profilesRaw_() {
   const raw = PropertiesService.getScriptProperties().getProperty('PROFILES');
-  if (!raw) return [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false } }];
+  if (!raw) return [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false, ttc: false } }];
   try {
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) && arr.length ? arr : [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false } }];
+    return Array.isArray(arr) && arr.length ? arr : [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false, ttc: false } }];
   } catch (e) {
-    return [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false } }];
+    return [{ id: 'p1', name: 'โปรไฟล์หลัก', sex: 'male', birth: '', device: 'garmin', pin_hash: '', salt: '', modes: { bp: false, pcos: false, kb: false, ttc: false } }];
   }
 }
 function profileOf_(pid) {
@@ -231,7 +232,7 @@ function profileOf_(pid) {
 function profilesPublic_() {
   return profilesRaw_().map(p => ({
     id: p.id, name: p.name || p.id, sex: p.sex || 'male', birth: p.birth || '', device: p.device || 'iphone',
-    hasPin: !!p.pin_hash, modes: p.modes || { bp: false, pcos: false, kb: false }
+    hasPin: !!p.pin_hash, modes: Object.assign({ ttc: false }, p.modes || {})
   }));
 }
 function listProfiles() { return profilesPublic_(); }
@@ -299,7 +300,7 @@ function saveProfile(prof) {
       device: ['iphone', 'watch', 'garmin', 'other'].indexOf(prof.device) >= 0 ? prof.device : (old.device || 'iphone'),
       pin_hash: pin_hash,
       salt: salt,
-      modes: { bp: !!modesIn.bp, pcos: !!modesIn.pcos, kb: !!modesIn.kb }
+      modes: { bp: !!modesIn.bp, pcos: !!modesIn.pcos, kb: !!modesIn.kb, ttc: modesIn.ttc !== undefined ? !!modesIn.ttc : !!(old.modes && old.modes.ttc) }
     };
     if (idx >= 0) list[idx] = item; else list.push(item);
     PropertiesService.getScriptProperties().setProperty('PROFILES', JSON.stringify(list));
@@ -319,11 +320,42 @@ function settings_() {
     if (PROFILE_ !== 'p1' && pr.modes && pr.modes.kb) s.focus = 'ลดไขมัน · อาหารไทย · โปรตีนถึงเป้า · ออกกำลังตามคลิป Kettlebell 15 นาที';
   }
   rows_(SH_.SET).forEach(r => { try { s[r.key] = JSON.parse(r.value); } catch (e) { s[r.key] = r.value; } });
+  // ttc ยึดค่าในโปรไฟล์ (แอปรุ่นเก่าบันทึก modes ทั้งก้อนโดยไม่มี ttc ลงชีต Settings)
+  if (pr && pr.modes && pr.modes.ttc !== undefined) s.modes = Object.assign({}, s.modes || {}, { ttc: !!pr.modes.ttc });
   return s;
+}
+
+// รายการอาหารเสริม: สูงสุด 6 · ชื่อ 1–40 ตัว · เวลา 07:00–21:00 ทุก 30 นาที · ค่าผิด = โยน error ไม่บันทึกอะไรเลย
+const SUP_MAX_ = 6;
+function supAtOk_(at) {
+  const m = /^(\d{2}):(00|30)$/.exec(String(at || ''));
+  if (!m) return false;
+  const min = Number(m[1]) * 60 + Number(m[2]);
+  return min >= 420 && min <= 1260;
+}
+function cleanSupList_(raw) {
+  let arr = raw;
+  if (typeof arr === 'string') { try { arr = JSON.parse(arr); } catch (e) { throw new Error('รายการอาหารเสริมไม่ถูกต้อง'); } }
+  if (!Array.isArray(arr)) throw new Error('รายการอาหารเสริมไม่ถูกต้อง');
+  if (arr.length > SUP_MAX_) throw new Error('อาหารเสริมได้สูงสุด ' + SUP_MAX_ + ' รายการ');
+  const seen = {};
+  return arr.map(x => {
+    x = x || {};
+    const name = String(x.name == null ? '' : x.name).trim();
+    if (!name || name.length > 40) throw new Error('ชื่ออาหารเสริมต้องยาว 1–40 ตัวอักษร');
+    if (!supAtOk_(x.at)) throw new Error('เวลาเตือนต้องอยู่ช่วง 07:00–21:00 ทุก 30 นาที');
+    let id = String(x.id || '');
+    if (!/^S[0-9A-Za-z]{3,40}$/.test(id)) id = newId_('S');
+    if (seen[id]) throw new Error('รหัสรายการซ้ำ');
+    seen[id] = 1;
+    return { id: id, name: name, at: String(x.at), on: x.on !== false && String(x.on) !== 'false' };
+  });
 }
 
 function saveSettings(obj) {
   return withLock_(() => {
+    obj = Object.assign({}, obj || {});
+    if (obj.sup_list !== undefined) obj.sup_list = cleanSupList_(obj.sup_list);
     const sh = sheet_(SH_.SET);
     Object.keys(obj || {}).forEach(k => {
       if (!/^[a-z_]+$/.test(k) || k === 'hk_last' || k === 'gm_last') return;
@@ -369,7 +401,11 @@ function getAll() {
     out.bp = hasSheet_(SH_.BP) ? rows_(SH_.BP).filter(x => String(x.date) >= bpCut) : [];
     out.med = hasSheet_(SH_.MED) ? rows_(SH_.MED).filter(x => String(x.date) >= bpCut) : [];
   }
-  if (s.modes && s.modes.pcos) {
+  if (Array.isArray(s.sup_list) && s.sup_list.length) {
+    const supCut = addDays_(t, -60);
+    out.sup = hasSheet_(SH_.SUP) ? rows_(SH_.SUP).filter(x => String(x.date) >= supCut) : [];
+  }
+  if (s.modes && (s.modes.pcos || s.modes.ttc)) {
     const cycCut = addDays_(t, -400), symCut = addDays_(t, -60);
     out.cycle = hasSheet_(SH_.CYC) ? rows_(SH_.CYC).filter(x => String(x.start) >= cycCut) : [];
     out.sym = hasSheet_(SH_.SYM) ? rows_(SH_.SYM).filter(x => String(x.date) >= symCut) : [];
@@ -597,10 +633,20 @@ function cycleStatus_(cycRows, symRows, today) {
     tags: cleanTags_(symRow ? symRow.tags : [])
   };
 }
+function cycModeOn_(s) { return !!(s.modes && (s.modes.pcos || s.modes.ttc)); }
+// ตรวจรอบเดือนก่อนบันทึก: ไม่ใช่วันอนาคต · ไม่ทับช่วงกับแถวอื่น · เปิดค้างได้ไม่เกิน 1 รอบ
+function cycCheck_(list, row, td) {
+  if (row.start > td) throw new Error('วันเริ่มเป็นวันในอนาคตไม่ได้');
+  if (row.end && row.end > td) throw new Error('วันจบเป็นวันในอนาคตไม่ได้');
+  const others = list.filter(r => String(r.cyc_id) !== String(row.cyc_id));
+  if (!row.end && others.some(r => !String(r.end || '').trim())) throw new Error('มีรอบที่ยังไม่จบ');
+  const end = row.end || '9999-12-31';
+  if (others.some(r => String(r.start) <= end && row.start <= (String(r.end || '').trim() || '9999-12-31'))) throw new Error('รอบนี้ทับช่วงกับรอบอื่น');
+}
 function saveCycle(o) {
   return withLock_(() => {
     const s = settings_();
-    if (!(s.modes && s.modes.pcos)) throw new Error('ยังไม่ได้เปิดโหมด PCOS');
+    if (!cycModeOn_(s)) throw new Error('ยังไม่ได้เปิดโหมดที่ใช้รอบเดือน');
     o = o || {};
     const td = today_();
     const list = rows_(SH_.CYC);
@@ -612,6 +658,15 @@ function saveCycle(o) {
       if (list.some(r => !String(r.end || '').trim())) throw new Error('มีรอบที่ยังไม่จบ');
       const start = isoDate_(o.start || td);
       const row = { cyc_id: cid || newId_('C'), start: start, end: '', note: String(o.note || '').trim().slice(0, 300), created_at: nowStr_() };
+      upsert_(SH_.CYC, row);
+      return { ok: true, saved: row };
+    }
+    if (o.action === 'add') {
+      if (same) return { ok: true, saved: same };
+      const start = isoDate_(o.start), end = isoDate_(o.end);
+      if (end < start) throw new Error('วันจบต้องไม่ก่อนวันเริ่ม');
+      const row = { cyc_id: cid || newId_('C'), start: start, end: end, note: String(o.note || '').trim().slice(0, 300), created_at: nowStr_() };
+      cycCheck_(list, row, td);
       upsert_(SH_.CYC, row);
       return { ok: true, saved: row };
     }
@@ -638,6 +693,7 @@ function saveCycle(o) {
       note: o.note !== undefined ? String(o.note || '').trim().slice(0, 300) : ((ex && ex.note) || ''),
       created_at: (ex && ex.created_at) || nowStr_()
     };
+    cycCheck_(list, row, td);
     upsert_(SH_.CYC, row);
     return { ok: true, saved: row };
   });
@@ -645,7 +701,7 @@ function saveCycle(o) {
 function deleteCycle(id) {
   return withLock_(() => {
     const s = settings_();
-    if (!(s.modes && s.modes.pcos)) throw new Error('ยังไม่ได้เปิดโหมด PCOS');
+    if (!cycModeOn_(s)) throw new Error('ยังไม่ได้เปิดโหมดที่ใช้รอบเดือน');
     deleteWhere_(SH_.CYC, r => String(r.cyc_id) === String(id));
     return { ok: true, deleted: String(id) };
   });
@@ -653,7 +709,7 @@ function deleteCycle(id) {
 function saveSym(o) {
   return withLock_(() => {
     const s = settings_();
-    if (!(s.modes && s.modes.pcos)) throw new Error('ยังไม่ได้เปิดโหมด PCOS');
+    if (!cycModeOn_(s)) throw new Error('ยังไม่ได้เปิดโหมดที่ใช้รอบเดือน');
     o = o || {};
     const date = isoDate_(o.date || today_());
     const tags = cleanTags_(o.tags);
@@ -663,6 +719,30 @@ function saveSym(o) {
     }
     const row = { date: date, tags: tags.join(','), updated_at: nowStr_() };
     upsert_(SH_.SYM, row);
+    return { ok: true, saved: row };
+  });
+}
+
+// ติ๊กอาหารเสริมทีละรายการ · 1 แถวต่อวันต่อรายการ (ไม่ใช้ชีต Med ซึ่งนับ 1 แถวต่อวันของยาความดัน)
+function saveSup(o) {
+  return withLock_(() => {
+    const s = settings_();
+    o = o || {};
+    const list = Array.isArray(s.sup_list) ? s.sup_list : [];
+    const item = list.find(x => x && String(x.id) === String(o.item_id));
+    if (!item) throw new Error('ไม่พบรายการอาหารเสริม');
+    const date = isoDate_(o.date || today_());
+    if (date > today_()) throw new Error('วันที่เป็นวันในอนาคตไม่ได้');
+    const sid = date + '_' + item.id;
+    if (o.taken === false) {
+      deleteWhere_(SH_.SUP, r => String(r.sup_id) === sid);
+      return { ok: true, saved: null };
+    }
+    const existing = rows_(SH_.SUP).find(r => String(r.sup_id) === sid);
+    if (existing) return { ok: true, dup: true, saved: existing };
+    const time = /^\d{1,2}:\d{2}$/.test(String(o.time || '')) ? String(o.time).padStart(5, '0') : nowTime_();
+    const row = { sup_id: sid, date: date, item_id: String(item.id), time: time, name: String(item.name), created_at: nowStr_() };
+    upsert_(SH_.SUP, row);
     return { ok: true, saved: row };
   });
 }

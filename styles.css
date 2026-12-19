@@ -901,6 +901,47 @@
     .bpcard-hd b { font-size: 15px; }
     .medbar.done .lnk, .bpcard-hd .lnk { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; }
     .pcos-undo { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
+    .suprow { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--line); }
+    .suprow:first-of-type { border-top: 0; }
+    .sup-i { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .sup-i b { font-size: 15px; overflow-wrap: anywhere; }
+    .sup-i small { font-size: 12.5px; color: var(--muted); }
+    .supbtn { min-width: 96px; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--ground); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .supbtn.on { background: var(--brand-soft); border-color: var(--ok); color: var(--brand-d); }
+    .suprow.done .sup-i b { color: var(--muted); }
+    .wpcard .wp-bar { height: 14px; border-radius: 8px; background: var(--ground); overflow: hidden; margin: 4px 0 8px; }
+    .wpcard .wp-bar i { display: block; height: 100%; border-radius: 8px; background: var(--brand); transition: width .3s; }
+    .wpcard .wp-nums { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .wpcard .wp-nums b { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .wp-msg { margin-top: 6px; font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+    .wp-note { margin-top: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+    .wp-btns { display: flex; gap: 8px; margin-top: 8px; }
+    .wp-edit { min-height: 44px; display: inline-flex; align-items: center; }
+    .wpcard.fem { background: linear-gradient(160deg, #FFF8F6, #FFEEF3); border-color: #F3C9D3; }
+    .wpcard.fem .wp-bar { background: #FBE3E8; }
+    .wpcard.fem .wp-bar i { background: linear-gradient(90deg, #F8C9A8, #E7A7A2, #D98E98); }
+    .wpcard.hit .wp-bar i { background: linear-gradient(90deg, #A8E0C4, #5CC49A); }
+    .wpcard.fem.hit { background: linear-gradient(160deg, #F4FCF8, #E6F7EE); border-color: #9AD3B5; }
+    .ttcrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 2px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font-size: 14.5px; color: var(--ink); cursor: pointer; }
+    .ttcrow:first-of-type { border-top: 0; }
+    .ttcbox { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; }
+    .ttcrow.on .ttcbox { background: var(--ok); border-color: var(--ok); }
+    .cyc-hist { min-height: 44px; display: inline-flex; align-items: center; margin-top: 4px; }
+    .cycsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .cycsum > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+    .cycsum small { display: block; font-size: 12px; color: var(--muted); }
+    .cycsum b { font-size: 14.5px; overflow-wrap: anywhere; }
+    .cycrow { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 6px 10px; border-top: 1px solid var(--line); }
+    .cycrow:first-child { border-top: 0; }
+    .cycrow .grow { flex: 1; min-width: 0; }
+    .cycrow small { display: block; font-size: 12.5px; color: var(--muted); }
+    .cycrow .lnk { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+    .suped { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+    .suped:first-child { border-top: 0; }
+    .suped input { flex: 1 1 140px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; font-size: 15px; }
+    .suped select { min-height: 44px; border: 1px solid var(--line2); border-radius: 10px; padding: 0 8px; font-size: 15px; background: var(--card); }
+    .supsw, .supx { min-height: 44px; min-width: 52px; border-radius: 10px; border: 1px solid var(--line2); background: var(--ground); font-size: 14px; cursor: pointer; }
+    .supsw.on { background: var(--brand-soft); border-color: var(--ok); font-weight: 700; }
     .pcos-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .pcos-tag { min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer; }
     .pcos-tag.on { background: #FCEBF3; border-color: #E89EC2; color: #831843; font-weight: 700; }
