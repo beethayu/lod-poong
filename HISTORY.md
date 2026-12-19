@@ -368,3 +368,30 @@
 - **1 ธ.ค. 69 รอบ 2**: คิวบันทึกเก็บใน localStorage `lp_q` (ไม่หายตอนล็อกจอ/เน็ตหลุด ส่งต่อเมื่อเปิดแอป/เน็ตกลับ) · รูป+ข้อความโค้ชคืนเมื่อส่งไม่สำเร็จ · todayIso ใช้นาฬิกาเครื่อง (เวลาไทย) ถ้าใหม่กว่า D.today · importWeight_ แปลงเขตเวลา · num รับเลขไทย/ทศนิยมคอมมา · id ไม่ชน · พื้นที่แตะปุ่มเล็ก ~44px · ตัวนับรหัสผิดหน้าต่างคงที่ · dateCell_ (*_at เก็บวัน+เวลา ยกเว้น steps_at) · aiJson_ · **ยังไม่ทดสอบจริง**: iPhone (ล็อกจอหลังจด, ส่งรูปแล้วเน็ตหลุด, เปิดหลังเที่ยงคืน) · **ถัดไป**: dark mode / skeleton ตอนโหลด (ดีไซน์ นอกขอบเขต), ย้าย DriveApp → drive.file
 - **1 ธ.ค. 69 (รอบรีวิวทีม, commit 322d004)**: ปิดช่องโหว่ API (allowlist 26 ฟังก์ชันใน Api.gs — **เพิ่มฟังก์ชันใหม่ที่เรียกจากภายนอกต้องเพิ่มชื่อใน API_ALLOW_**, รหัสผิด 20 ครั้ง/10 นาที = LOCK, รหัสใหม่ ≥12 ตัว, getPhoto เฉพาะ id ในชีต, changeApiKey ต้องใส่รหัสเดิม) · แชตโค้ชไม่ทิ้ง/ไม่ลบข้อมูลผิด · ฟอร์มแก้อดอาหาร/รอบเอว · activity ไม่ปัด · deleteWhere_ แปลง Date · pumpSync ทิ้งเฉพาะรายการผิด · MET 2024 (เดินเร็ว 4.8 บันได 6.8 บอดี้เวท 3.0; นาฬิกา walk คง 4.3) · deploy ผ่านทั้ง 2 Action · **ยังไม่ทดสอบจริง**: บน iPhone ตาม Shared\lod-poong-push\test-checklist.md · **รอผู้ใช้**: ตั้งรหัสใหม่ ≥12 ตัว แล้วแก้ LP_KEY ใน Cloudflare + GitHub Secret + ทางลัด iOS
 - **1 ธ.ค. 69**: แจ้งเตือนให้จด (PWA + Web Push) deploy แล้ว — manifest.json, sw.js, การ์ด "🔔 แจ้งเตือนให้จด" ในตั้งค่า, ลิงก์ ?add=food&meal=… / ?add=weight, gas/Push.gs (PUSH_SUB ใน Script Properties) · ตัวส่ง = Cloudflare Worker `lod-poong-push` (บัญชี Cloudflare ของผู้ใช้, โค้ดใน push-worker/ วางผ่านหน้า Edit code ไม่ได้ auto-deploy) cron 08:00 12:30 17:00 21:00 ไทย เตือนเฉพาะที่ยังไม่จด (กติกาใน decide()) · /health ไม่ต้องรหัส · /test /run ต้อง X-Key หรือ ?k= · **รอผู้ใช้**: กดเปิดแจ้งเตือนบน iPhone + ทดสอบ /test · ถ้าเปลี่ยนรหัสแอปต้องแก้ Secret LP_KEY ใน Cloudflare ด้วย
+
+## 19 ธ.ค. 69 — ย้ายจาก PROJECT.md ตอนรีดเอกสาร (เฉพาะบรรทัดที่ยังไม่มีในไฟล์นี้)
+- เหตุที่แก้ static.yml: เดิม upload ทั้ง repo (path '.') ทำให้ *.md, gas/, tests/ เปิดอ่านได้จากหน้าเว็บ → คัดลง _site เฉพาะไฟล์ที่แอปใช้
+- เลิกใช้แล้ว: แคลออกกำลังคืนครึ่งเดียว (ตอนนี้ 0%) · ส่วน "โครงสร้าง (ยังไม่ได้สร้าง)" และรายการถัดไปของ 5 พ.ย.
+- PROJECT.md — ลดพุง (lod-poong) · ฉบับสั้น
+> สั้นโดยตั้งใจ (≤ 150 บรรทัด) เพราะอ่านทุกแชตแล้วถูกส่งซ้ำทุกข้อความ = กินโควตา · ประวัติ/รายละเอียดฟีเจอร์เก่าอยู่ HISTORY.md (ค้นด้วย grep ห้ามอ่านทั้งไฟล์) · กติกาดูแลไฟล์นี้: CLAUDE.md
+- 📌 สถานะล่าสุด (เขียนทับทุกครั้งที่ปิดแชต — ห้ามต่อท้ายซ้อน)
+**สถานะปัจจุบัน 15 ธ.ค. 69 (แผน 50 สัปดาห์)**
+- ✅ เสร็จแล้ว: สเปก 50 สัปดาห์ (50w-plan-v2: Karvonen HR Zone 2, ปิด cal_cycling, ex_eatback=0%, RUN_GATE_KG=100 + ด่านร่างกาย 5 ข้อ) · คู่มือ 50 สัปดาห์พับ/กางการ์ดได้ + Stacked Rows · แผนเวท A/B Hip-Biased 5 ท่า (templatePlan + aiPlan) · เชื่อมหน้าวันนี้-หน้าฝึก-คู่มือ + ตัวนับสัปดาห์ X/50 + แก้วันเริ่มแผนได้ (Settings.plan_start) · เทสต์ smoke.spec.js ผ่านครบ
+- ⏳ ยังไม่ทดสอบจริง: ผลลัพธ์จริงจากปุ่ม "ให้ AI จัด" สูตรใหม่ · หน้าจอบน iPhone จริง
+- 🙋 รอผู้ใช้ (ค้างจาก 1 ธ.ค. ยังไม่ยืนยันว่าทำแล้ว): รหัสแอปใหม่ ≥12 ตัว + แก้ LP_KEY ใน Cloudflare/GitHub Secret/ทางลัด iOS · เปิดแจ้งเตือนบน iPhone
+- ➡️ ถัดไป: อัปเกรด UI + readiness() + แก้คำ "Instinct 1" ใน Coach.gs เมื่อได้ Garmin Forerunner 965
+ประวัติฟีเจอร์ทั้งหมด (โค้ช AI, ระบบฝึก, Garmin, คำคม, รอบ 22 พ.ย. ฯลฯ) → grep ใน HISTORY.md
+== ทดสอบก่อน push ==
+- ครั้งแรกในเครื่อง: `npm.cmd i --no-save --no-package-lock @playwright/test@1.66.0` แล้ว `npx.cmd playwright install chromium`
+- ทุกครั้ง: `npx.cmd playwright test tests/smoke.spec.js` (ข้อมูลจำลอง ไม่แตะชีตจริง · ต้องต่อเน็ตเพื่อโหลดฟอนต์ · ลบ test-results/ ก่อน commit)
+- ครอบคลุม: 5 แท็บ + ตั้งค่าไม่มี error, .compose ติด .bnav, .qcard, ขนาดปุ่มหลัก, calcTarget / trainZone2 / bikeHrMet / stallCheck · แก้สูตรแล้วต้องแก้เลขในเทสต์ด้วย
+== แผนที่ไฟล์ (แก้เรื่องไหนเปิดไฟล์นั้น · grep -n ก่อนอ่าน) ==
+- index.html: โครง HTML, APP_BUILD (ห้ามย้าย: static.yml แทนค่า + checkUpdate อ่าน), ลำดับ <script>, init()
+- js/core.js: API/คิว sync, โปรไฟล์/PIN, state, ตัวช่วยวันที่-เลข, ตัวคำนวณกลาง, เฟสฝึก/calcTarget, Router, sheet/toast, load, อัปเดตเวอร์ชัน, openLink
+- js/diary-food.js: ไดอารี่, ฟอร์มเพิ่ม/แก้, เลือกอาหาร, สูตรออกกำลัง
+- js/coach-quotes.js: แชตโค้ช, คำคม, รูปหุ่น/รอบเอว
+- js/train.js: ระบบฝึก
+- js/sum-settings.js: สรุป/กราฟ, ตั้งค่า, แจ้งเตือน
+- js/today.js: การ์ดหน้าวันนี้, Garmin/Body Battery, เดินทาง/เป้าสัปดาห์, น้ำ, IF, งดคาเฟอีน, ความดัน/ยา/PCOS
+- ลำดับโหลด: core ต้องก่อน, today ท้ายสุด · โค้ดที่รันทันทีตอนโหลดไฟล์ ห้ามเรียกของในไฟล์ที่โหลดทีหลัง
+- GitHub Pages: index.html + js/ 6 ไฟล์ (ดู "แผนที่ไฟล์") ไม่ใช้ bootstrap · ฟอนต์ IBM Plex Sans Thai

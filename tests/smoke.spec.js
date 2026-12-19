@@ -1,4 +1,4 @@
-// Smoke test ก่อน push · วิธีรัน: PROJECT.md หัวข้อ "ทดสอบก่อน push"
+// Smoke test ก่อน push · วิธีรัน: HANDOFF.md ข้อ 2
 // ไม่ต้องมีเซิร์ฟเวอร์ และไม่แตะชีตจริง: ไฟล์เสิร์ฟจากโฟลเดอร์ repo, API จำลอง
 // ออกเน็ตจริงเฉพาะ Google Fonts (ความสูง .bnav ขึ้นกับฟอนต์) คำขออื่นถูกดักทั้งหมด
 const { test, expect } = require('@playwright/test');

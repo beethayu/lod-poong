@@ -42,14 +42,20 @@ jobs:
           sed -i -E "s#(href=\"styles\.css|src=\"js/[A-Za-z0-9_.-]+\.js)\"#\1?v=$V\"#g" index.html
           grep -q "styles.css?v=$V" index.html
           if grep -qE 'src="js/[^"?]+\.js"' index.html; then exit 1; fi
+      - name: Collect web files
+        # Only files the app uses go public. New web asset = add it to this cp line (tools/check.mjs verifies it)
+        run: |
+          mkdir _site
+          cp -r index.html styles.css sw.js manifest.json icon.png guides.json quotes.json js _site/
+          BAD="$(find _site -type f ! -name '*.html' ! -name '*.css' ! -name '*.js' ! -name '*.json' ! -name '*.png')"
+          if [ -n "$BAD" ]; then echo "::error::unexpected file in _site: $BAD"; exit 1; fi
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
           name: site
-          # Upload entire repository
-          path: '.'
+          path: '_site'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
