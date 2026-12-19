@@ -886,7 +886,7 @@ function checkUpdate(manual) {
 })();
 // ลิงก์จากการแจ้งเตือน · live = แอปเปิดอยู่แล้ว (ส่งมาจาก SW) ต้องวาดจอเอง
 function openLink(search, live) {
-  if (live && /[?&](if|caff|add)=/.test(String(search))) closeSheet();   // หน้าต่างค้างอยู่ จะบังฟอร์ม
+  if (live && /[?&](if|caff|add|chat)=/.test(String(search))) closeSheet();   // หน้าต่างค้างอยู่ จะบังฟอร์ม
   // ?if=start / ?if=end → เปิดการ์ด IF พร้อมตัวเลือกเวลา
   const ifq = (String(search).match(/[?&]if=(start|end)/) || [])[1];
   if (ifq) { tab = 'today'; ifMode = ifq; ifSel = selNow(); history.replaceState(null, '', location.pathname); if (live) render(); setTimeout(() => { const el = document.getElementById('ifcard'); if (el) el.scrollIntoView({ block: 'center' }); }, 400); }
@@ -906,6 +906,12 @@ function openLink(search, live) {
     if (live) render();
     let mn = 0; const scrollMed = () => { const el = document.getElementById('medbar'); if (el) el.scrollIntoView({ block: 'center' }); else if (mn++ < 20) setTimeout(scrollMed, 300); };
     setTimeout(scrollMed, 300);
+    return;
+  }
+  if (qs.get('chat') === '1') {
+    history.replaceState(null, '', location.pathname);
+    if (live && (tab === 'add' || tab === 'coach')) return;   // กำลังกรอกฟอร์ม / อยู่หน้าโค้ชแล้ว = ไม่ทับข้อความที่พิมพ์ค้าง
+    if (live) go('coach'); else tab = 'coach';
     return;
   }
   if (addK === 'food' || addK === 'weight' || addK === 'exercise') {

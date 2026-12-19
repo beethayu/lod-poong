@@ -38,7 +38,7 @@ const makeData = () => ({
 
 // เปิดแอปพร้อมข้อมูลจำลอง คืนรายการปัญหาที่เจอ (ว่าง = ผ่าน)
 // saves = อาร์เรย์เก็บค่าที่ส่ง saveSettings (ใส่เฉพาะเทสต์ที่อนุญาตให้บันทึก)
-async function openApp(page, { noFonts = false, saves = null, calls = null, catalog = null, catalogFail = false, coachReply = null } = {}) {
+async function openApp(page, { noFonts = false, saves = null, calls = null, catalog = null, catalogFail = false, coachReply = null, search = '' } = {}) {
   const problems = [];
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') problems.push('console.error: ' + m.text()); });
@@ -77,7 +77,7 @@ async function openApp(page, { noFonts = false, saves = null, calls = null, cata
   }, data);
 
   const loaded = page.waitForResponse(r => r.url().includes('script.google.com'));
-  await page.goto(ORIGIN + '/');
+  await page.goto(ORIGIN + '/' + search);
   await loaded;
   await page.waitForFunction(() => apiLive === 0 && QUOTES && D);
   return problems;
@@ -669,5 +669,104 @@ test.describe('สูตรคำนวณ', () => {
     await expect(page2.locator('.mrow.m .bub', { hasText: 'ตอบสมมติแล้ว' })).toBeVisible();
     await expect(page2.locator('.mrow.m .bub .at')).toHaveCount(0);
     expect(pr2).toEqual([]);
+  });
+
+  // ---------- ชุดคำเตือน (push-worker/worker.js) ----------
+  const loadWorker = () => {
+    const src = fs.readFileSync(path.join(ROOT, 'push-worker', 'worker.js'), 'utf8')
+      .replace(/^export default \{/m, 'const __entry = {').replace(/^export \{ decide \};/m, '');
+    return new Function(src + '\nreturn { decide, pick, WORDS, APP };')();
+  };
+  const dayN = (i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+  const baseSt = today => ({ p: 'p1', today, meals: { breakfast: 1, lunch: 1, dinner: 1 }, foodCount: 3, foodTimes: ['08:00', '12:00', '19:00'],
+    target: { kcal: 2000, protein: 100 }, eaten: { kcal: 1900, protein: 98 }, left: 100, pLeft: 2, streak: 5, weight: 70, week: {} });
+  // แต่ละหัวข้อ: สร้าง st + เวลา/วัน → หาเรื่องที่ติดแท็กนั้น
+  const TOPICS = {
+    night_none: { at: '21:00', dow: 2, tag: 'lp-night', st: s => Object.assign(baseSt(s), { foodCount: 0, foodTimes: [], meals: {} }) },
+    night_few: { at: '21:00', dow: 2, tag: 'lp-night', st: s => Object.assign(baseSt(s), { meals: { breakfast: 1 }, foodCount: 1, foodTimes: ['08:00'], left: 900, eaten: { kcal: 1100, protein: 50 }, pLeft: 50 }) },
+    noon: { at: '12:30', dow: 2, tag: 'lp-noon', st: s => Object.assign(baseSt(s), { meals: {}, foodCount: 0, foodTimes: [] }) },
+    evening: { at: '17:00', dow: 2, tag: 'lp-evening', st: s => Object.assign(baseSt(s), { meals: { breakfast: 1, lunch: 1 }, foodCount: 2, foodTimes: ['08:00', '12:00'] }) },
+    weight: { at: '08:00', dow: 2, tag: 'lp-morning', st: s => Object.assign(baseSt(s), { weight: null }) },
+    ok: { at: '21:00', dow: 2, tag: 'lp-night', st: s => baseSt(s) },
+    over: { at: '21:00', dow: 2, tag: 'lp-night', st: s => Object.assign(baseSt(s), { eaten: { kcal: 2500, protein: 100 }, left: -500, pLeft: 0 }) },
+    protein: { at: '21:00', dow: 2, tag: 'lp-night', st: s => Object.assign(baseSt(s), { eaten: { kcal: 1500, protein: 60 }, left: 500, pLeft: 40 }) },
+    if_end: { at: '07:00', dow: 2, tag: 'lp-if', st: s => Object.assign(baseSt(s), { ifs: { on: new Date(Date.parse(s) - 864e5).toISOString().slice(0, 10) + 'T15:00', goal: 16 } }) },
+    if_start: { at: '19:30', dow: 2, tag: 'lp-if', st: s => Object.assign(baseSt(s), { ifs: { at: '20:00', goal: 16 } }) },
+    caff: { at: '14:30', dow: 2, tag: 'lp-caff', st: s => Object.assign(baseSt(s), { sleep: { pushCaff: true, caffCut: '15:00' } }) },
+    sleep: { at: '21:00', dow: 2, tag: 'lp-sleep', st: s => Object.assign(baseSt(s), { sleep: { pushSleep: true, recBed: '22:00' } }) },
+  };
+  const BAD = /[{}]|undefined|NaN/;
+  const find = (W, k, i) => { const T = TOPICS[k], st = T.st(dayN(i)); return W.decide(T.at, T.dow, st).find(x => x.tag === T.tag); };
+
+  test('คำเตือน: ทุกหัวข้อออกข้อความ · วนครบทุกแบบ · วันติดกันไม่ซ้ำ · ไม่มี { } undefined NaN', async () => {
+    const W = loadWorker();
+    for (const k of Object.keys(TOPICS)) {
+      const n = W.WORDS[k].length, titles = [];
+      for (let i = 0; i < 2 * n + 3; i++) {
+        const it = find(W, k, i);
+        expect(it, k + ' day ' + i).toBeTruthy();
+        expect(BAD.test(it.title + ' ' + it.body), k + ': ' + it.title + ' | ' + it.body).toBe(false);
+        titles.push(it.title);
+      }
+      expect(new Set(titles).size, k + ' วนไม่ครบทุกแบบ').toBe(n);
+      for (let i = 1; i < titles.length; i++) if (n > 1) expect(titles[i], k + ' ซ้ำวันติดกัน').not.toBe(titles[i - 1]);
+    }
+    const vars = { over: '500', pLeft: '40', main: 1, goal: 16, diff: 30, at: '20:00' };
+    for (const k of Object.keys(W.WORDS)) for (let i = 0; i < 12; i++) {
+      const [t, b] = W.pick(k, dayN(i), vars);
+      expect(BAD.test(t + ' ' + b), k + ' ' + i).toBe(false);
+    }
+    expect(W.pick('weight', 'xx')[0]).toBe(W.WORDS.weight[0][0]);
+    expect(W.pick('weight', dayN(3))).toEqual(W.pick('weight', dayN(3)));
+  });
+
+  test('คำเตือน: ตัวเลขจริงไม่หาย · ลิงก์ chat=1 เฉพาะเรื่องอาหาร · ยาคงเดิม', async () => {
+    const W = loadWorker(), A = W.APP;
+    for (const k of ['night_none', 'night_few', 'noon', 'evening']) expect(find(W, k, 0).url, k).toBe(A + '?chat=1');
+    expect(find(W, 'weight', 0).url).toBe(A + '?add=weight');
+    expect(find(W, 'if_end', 0).url).toBe(A + '?if=end');
+    expect(find(W, 'if_start', 0).url).toBe(A + '?if=start');
+    expect(find(W, 'caff', 0).url).toBe(A + '?caff=start');
+    const few = find(W, 'night_few', 0); expect(few.body).toContain('เหลือกินได้ ~900 แคล');
+    expect(find(W, 'evening', 0).body).toContain('เหลือกินได้');
+    const ok = find(W, 'ok', 0); expect(ok.body).toContain('1,900/2,000 แคล · โปรตีน 98 ก.'); expect(ok.body).toContain('จดต่อเนื่อง 5 วัน');
+    const over = find(W, 'over', 0); expect(over.title + over.body).toContain('500');
+    const ovp = W.decide('21:00', 2, Object.assign(TOPICS.over.st(dayN(0)), { pLeft: 40 })).find(x => x.tag === 'lp-night');
+    expect(ovp.body).toContain('โปรตีนขาดอีก 40 ก.'); expect(ovp.body).toContain('2,500/2,000 แคล');
+    const pr = find(W, 'protein', 0); expect(pr.title + pr.body).toContain('40'); expect(pr.body).toContain('1,500/2,000 แคล');
+    expect(find(W, 'if_end', 0).title + find(W, 'if_end', 0).body).toContain('16');
+    expect(find(W, 'if_start', 0).title + find(W, 'if_start', 0).body).toContain('30');
+    const sl = W.decide('21:00', 2, Object.assign(TOPICS.sleep.st(dayN(0)), { sleep: { pushSleep: true, recBed: '22:00', isDebt: true, debtHr: 2 } })).find(x => x.tag === 'lp-sleep');
+    expect(sl.body).toContain('หนี้การนอนสะสม 2 ชม.');
+    // สรุปสัปดาห์
+    const wk = (days, food, kcal) => W.decide('21:00', 0, Object.assign(baseSt(dayN(0)), { foodCount: food, week: { days, kcal, protein: 90 } })).find(x => x.tag === 'lp-week');
+    expect(W.WORDS.week_good.some(w => wk(6, 3, 1900).body.includes(w))).toBe(true);
+    expect(W.WORDS.week_low.some(w => wk(3, 3, 1900).body.includes(w))).toBe(true);
+    const hi = wk(6, 3, 2300); expect(hi.body).toContain('เฉลี่ยเกินเป้า 300 แคล/วัน'); expect(hi.body).not.toContain('ต้องคุม');
+    expect(wk(6, 3, 1900).url).toBe(A); expect(wk(6, 0, 1900).url).toBe(A + '?chat=1');
+    // ยากินยาคงเดิมทุกตัวอักษร
+    const med = (at) => W.decide(at, 2, Object.assign(baseSt(dayN(0)), { med: { on: true, taken: false, at: '08:00', name: 'ยาสมมติ' } })).find(x => x.tag === 'lp-med');
+    expect(med('08:00')).toEqual({ pri: 0, title: '💊 ถึงเวลากิน ยาสมมติ', body: 'แตะเพื่อเปิดแอป แล้วกด "กินแล้ว ✓"', url: A + '?med=1&p=p1', tag: 'lp-med' });
+    expect(med('08:30').title).toBe('💊 ยังไม่ได้กด กินยาแล้ว (เตือนครั้งที่ 2)');
+  });
+
+  test('ลิงก์ ?chat=1: เปิดแอปใหม่ → แท็บโค้ช · live → แท็บโค้ช ล้าง URL · ข้อความค้างไม่หาย · ฟอร์มไม่ถูกพาออก · ?add=food ยังใช้ได้', async ({ page }) => {
+    const pr = await openApp(page, { search: '?chat=1' });
+    expect(await page.evaluate(() => tab)).toBe('coach');
+    expect(await page.evaluate(() => location.search)).toBe('');
+    await page.evaluate(() => { go('today'); openLink('?chat=1', true); });
+    expect(await page.evaluate(() => tab)).toBe('coach');
+    const chatN = await page.evaluate(() => (D.chat || []).length);
+    await page.locator('#cmsg').fill('ข้อความค้างสมมติ');
+    await page.evaluate(() => openLink('?chat=1', true));
+    await expect(page.locator('#cmsg')).toHaveValue('ข้อความค้างสมมติ');
+    expect(await page.evaluate(() => (D.chat || []).length)).toBe(chatN);
+    await page.evaluate(() => { openForm('food', 'lunch'); render(); });
+    expect(await page.evaluate(() => tab)).toBe('add');
+    await page.evaluate(() => openLink('?chat=1', true));
+    expect(await page.evaluate(() => tab)).toBe('add');
+    await page.evaluate(() => { go('today'); openLink('?add=food&meal=lunch', true); });
+    await expect.poll(() => page.evaluate(() => tab)).toBe('add');
+    expect(pr).toEqual([]);
   });
 });

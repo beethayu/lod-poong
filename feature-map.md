@@ -39,7 +39,7 @@
 - Bottom Sheet: `#sheet.on` (`openSheet()`, `closeSheet()`, `#shTitle`, `#shBody`, `#shFoot`)
 - ตัวนับเวลาพักฝึก: `#restbar` (`#restT`, `startRest()`, `stopRest()`)
 - สถานะซิงก์/แจ้งเตือน: `#syncdot`, `#toast`, `#busy`, `.netbar`
-- Deep Links (`openLink()` ใน `js/core.js`): `?if=start|end`, `?caff=start`, `?add=food|weight|exercise&meal=...`, `?med=1&p=<pid>`
+- Deep Links (`openLink()` ใน `js/core.js`): `?if=start|end`, `?caff=start`, `?add=food|weight|exercise&meal=...`, `?med=1&p=<pid>`, `?chat=1` (เปิดแชตโค้ช)
 
 ## 3. แผนที่ฟีเจอร์ย่อยตามไฟล์
 
