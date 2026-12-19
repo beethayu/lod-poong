@@ -368,7 +368,7 @@ const canDo = x => myEq().indexOf(x.eq) >= 0 || (myEq().indexOf('gym') >= 0 && x
 const plan = () => (S().plan && S().plan.days && S().plan.days.length ? S().plan : null);
 const unitTxt = x => (x && x.u === 's') ? 'วิ' : 'ครั้ง';
 
-let tSeg = 'today', W = null, libG = '', libAllOn = false, libPick = -1, planOpen = '', setOpen = '', exOpen = '', eqEdit = false;
+let tSeg = 'today', W = null, libG = '', libAllOn = false, libPick = -1, planOpen = '', setOpen = '', exOpen = '', eqEdit = false, tWkOpen = false, tPhaseOpen = false, tCardioOpen = false;
 try { W = JSON.parse(lsGet('lp_work') || 'null'); } catch (e) {}
 function saveW() { lsSet('lp_work', JSON.stringify(W)); }
 
@@ -532,24 +532,58 @@ function trSwap(di, ii, id) { const n = itemOf(id); trEdit(di, ii, it => Object.
 function trDel(di, ii) { if (!confirm('ลบ ' + exName(plan().days[di].items[ii]) + ' ออกจากแผน?')) return; trEdit(di, ii, (it, p) => p.days[di].items.splice(ii, 1)); trOpen = ''; }
 
 // ---------- หน้า ฝึก ----------
+function trainWeekBar(week, mx, L) {
+  const wkMin = week.reduce((s, w) => s + w.exMin, 0);
+  const wkKcal = week.reduce((s, w) => s + w.ex, 0);
+  const wkDays = week.filter(w => w.exMin).length;
+  return `<div class="t-strip t-wk-bar">
+    <button type="button" class="t-strip-hd" onclick="tWkOpen=!tWkOpen;keepScroll()" aria-expanded="${tWkOpen}">
+      <span class="t-st-ico">📊</span>
+      <span class="t-st-lbl">7 วัน</span>
+      <span class="t-dots" aria-hidden="true">${week.map(w => `<i class="${w.exMin ? 'on' : ''}"></i>`).join('')}</span>
+      <span class="t-st-val">${wkDays}/7 วัน · ${fmt(wkMin)} น.</span>
+      <span class="t-chev">${tWkOpen ? '▴' : '▾'}</span>
+    </button>
+    ${tWkOpen ? `<div class="t-strip-body">
+      <div class="stat3c">
+        <div class="sc ex"><small>⏱️ 7 วัน</small><b>${fmt(wkMin)} <small style="display:inline;font-size:12px">นาที</small></b></div>
+        <div class="sc orange"><small>🔥 เผาไป</small><b>${fmt(wkKcal)}</b></div>
+        <div class="sc left"><small>📅 วันที่ขยับ</small><b>${wkDays}/7</b></div>
+      </div>
+      <div class="actbars">${week.map(w => `<div><i class="${w.exMin ? '' : 'zero'}" style="height:${w.exMin / mx * 70}px"></i>${L[new Date(w.d + 'T12:00:00').getDay()]}</div>`).join('')}</div>
+    </div>` : ''}
+  </div>`;
+}
+function trainPhaseBar() {
+  const ph = trainPhase(), z = trainZone2(), pw = planWeek(), sg = phaseSuggest();
+  const open = tPhaseOpen || (typeof planStartEdit !== 'undefined' && planStartEdit);
+  return `<div class="t-strip t-phase-bar">
+    <div class="t-strip-hd t-phase-hd" role="button" tabindex="0" onclick="tPhaseOpen=!tPhaseOpen;keepScroll()" aria-expanded="${open}">
+      <span class="t-st-ico">🏃</span>
+      <span class="t-st-lbl">เฟส ${ph}/4${pw ? ` · สัปดาห์ ${pw}/50` : ''}</span>
+      <span class="t-st-val">Z2 ${z.lo}–${z.hi}${sg ? ' · 🎉' : ''}</span>
+      <button type="button" class="t-guide-btn" onclick="event.stopPropagation();openGuide('run')">📘 คู่มือ</button>
+      <span class="t-chev">${open ? '▴' : '▾'}</span>
+    </div>
+    ${open ? `<div class="t-strip-body t-phase-body">${trainPhaseCard()}</div>` : ''}
+  </div>`;
+}
 function trainHtml() {
   const td = todayIso(), week = [];
   for (let i = 6; i >= 0; i--) { const d = addDays(td, -i); week.push({ d, ...totals(dayLogs(d)) }); }
   const mx = Math.max(30, ...week.map(w => w.exMin)), L = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   const kb = isKbMode();
   const body = kb ? kbTrainHtml() : (W ? workoutHtml() : tSeg === 'plan' ? planHtml() : tSeg === 'lib' ? libHtml() : trainToday());
-  return `<div class="hd tall"><div class="hd-in"><div class="hd-top"><div class="hd-title">🏋️ ฝึก</div>${W ? '' : `<button class="hd-btn" onclick="openForm('exercise')" aria-label="เพิ่ม">＋</button>`}</div>
-      ${W || kb ? '' : `<div class="seg-dk">${[['today', 'วันนี้'], ['plan', 'แผน'], ['lib', 'ท่าทั้งหมด']].map(([k, n]) => `<button class="${tSeg === k ? 'on' : ''}" onclick="tSeg='${k}';libPick=-1;render()">${n}</button>`).join('')}</div>`}</div></div>
-    <div class="wrap">
-      ${W ? '' : `<div class="float"><div class="stat3c"><div class="sc ex"><small>⏱️ 7 วัน</small><b>${fmt(week.reduce((s, w) => s + w.exMin, 0))} <small style="display:inline;font-size:12px">นาที</small></b></div>
-          <div class="sc orange"><small>🔥 เผาไป</small><b>${fmt(week.reduce((s, w) => s + w.ex, 0))}</b></div><div class="sc left"><small>📅 วันที่ขยับ</small><b>${week.filter(w => w.exMin).length}/7</b></div></div>
-        ${tSeg === 'today' ? `<div class="actbars">${week.map(w => `<div><i class="${w.exMin ? '' : 'zero'}" style="height:${w.exMin / mx * 70}px"></i>${L[new Date(w.d + 'T12:00:00').getDay()]}</div>`).join('')}</div><div style="height:12px"></div>` : ''}</div>`}
+  return `<div class="hd ${W ? 'tall' : 't-hero'}"><div class="hd-in"><div class="hd-top"><div class="hd-title">🏋️ ฝึก</div>${W ? '' : `<button class="hd-btn" onclick="openForm('exercise')" aria-label="เพิ่ม">＋</button>`}</div>
+      ${W || kb ? '' : `<div class="seg-dk t-seg">${[['today', 'วันนี้'], ['plan', 'แผน · อุปกรณ์'], ['lib', 'ท่าทั้งหมด']].map(([k, n]) => `<button class="${tSeg === k ? 'on' : ''}" onclick="tSeg='${k}';libPick=-1;render()">${n}</button>`).join('')}</div>`}</div></div>
+    <div class="wrap ${W ? '' : 't-body'}">
+      ${!W && (kb || tSeg === 'today') ? trainWeekBar(week, mx, L) : ''}
       ${body}
     </div>`;
 }
 function eqSetupHtml(first) {
   const eq = S().equip || [], days = S().train_days || [1, 3, 5];
-  return `<div class="tcard">${first ? '<div class="tch">🏠 เริ่มจากบอกว่ามีอุปกรณ์อะไร</div>' : ''}
+  return `<div class="${first ? 'tcard' : 't-eq-edit'}">${first ? '<div class="tch">🏠 เริ่มจากบอกว่ามีอุปกรณ์อะไร</div>' : ''}
     <div class="flbl" style="margin-top:4px">อุปกรณ์ที่มี (เลือกได้หลายอย่าง)</div>
     <div class="sugg">${EQ.slice(1).map(([k, n, ic]) => `<button class="chip ${eq.indexOf(k) >= 0 ? 'on' : ''}" onclick="toggleEq('${k}')">${ic} ${n}</button>`).join('')}</div>
     ${eq.indexOf('db') >= 0 ? dbSetupHtml() : ''}
@@ -559,6 +593,16 @@ function eqSetupHtml(first) {
     <div class="daypick">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map((n, i) => `<button class="${days.indexOf(i) >= 0 ? 'on' : ''}" onclick="toggleDay(${i})">${n}</button>`).join('')}</div>
     <p class="note" style="margin:8px 0 0">ตัวเปล่าทำได้เสมอ · ม้านั่งใช้เก้าอี้แข็งแรงแทนได้</p>
     ${first ? `<button class="btn pri full" style="margin-top:12px" onclick="eqDone()">ถัดไป ›</button>` : ''}</div>`;
+}
+function eqSectionHtml() {
+  const s = S();
+  return `<div class="tcard t-eq-card">
+    <div class="t-eq-hd">
+      <div class="tch">🏠 อุปกรณ์และวันฝึก</div>
+      <button type="button" class="lnk t-eq-tog" onclick="eqEdit=!eqEdit;keepScroll()">${eqEdit ? 'ปิด' : 'แก้'}</button>
+    </div>
+    ${eqEdit ? eqSetupHtml(false) : `<div class="t2" style="white-space:normal;margin-top:6px;line-height:1.5">${myEq().map(k => (EQ.find(e => e[0] === k) || [])[2] + ' ' + (EQ.find(e => e[0] === k) || [])[1]).join(' · ')}${(s.db_kg || []).length ? ' (' + ((s.db_adj || {}).mode === 'adj' ? 'ดัมเบลปรับ ' + s.db_kg[0] + '–' + s.db_kg[s.db_kg.length - 1] : s.db_kg.join('/')) + ' กก.)' : ''}<br>ฝึกวัน ${(s.train_days || [1, 3, 5]).map(i => ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][i]).join(' ')}</div>`}
+  </div>`;
 }
 function toggleEq(k) { let e = (S().equip || []).slice(); e = e.indexOf(k) >= 0 ? e.filter(x => x !== k) : e.concat([k]); sync('saveSettings', [{ equip: e }], () => { D.settings.equip = e; }); keepScroll(); }
 function setSandKg(v) { const k = Math.max(0, Number(v) || 0); sync('saveSettings', [{ sand_kg: k }], () => { D.settings.sand_kg = k; }); keepScroll(); }
@@ -712,34 +756,49 @@ function saveKbVideo() {
   sync('saveSettings', [{ kb_videos: list }], () => { D.settings.kb_videos = list; });
   closeSheet(); toast('เพิ่มคลิปแล้ว');
 }
-function trainToday() { return (curProfile() === 'p1' ? trainPhaseCard() : '') + trainTodayInner(); }
-function trainTodayInner() {
-  const s = S(), z2 = trainZone2();
+function trainToday() { return (curProfile() === 'p1' ? trainPhaseBar() : '') + trainTodayInner(); }
+function trainCardioBar() {
+  const z2 = trainZone2();
   const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน (กลาง)', '🚴'], ['งานไร่/งานสวน', '🌾']];
   const hardOk = curProfile() !== 'p1' || trainPhase() >= 3;   // ปั่นหนักล็อกในเฟส 1–2
   const bikeProg = [
     ['ปั่นฟื้นตัว 20 น.', 'ปั่นอยู่กับที่ (เบา)', 20, 'เบา · MET 4 · HR <' + z2.bikeLo + ' · พูดคล่อง'],
-    ['ปั่น Zone 2 · 40 น.', 'ปั่นอยู่กับที่ (กลาง)', 40, 'กลาง · MET 6 · HR ' + z2.bikeLo + '–' + z2.bikeHi + ' · ทำได้ 35–55 น. · วอร์ม 5 / โซน 2 30 / คูลดาวน์ 5']
+    ['ปั่น Zone 2 · 40 น.', 'ปั่นอยู่กับที่ (กลาง)', 40, 'กลาง · MET 6 · HR ' + z2.bikeLo + '–' + z2.bikeHi + ' · ทำได้ 35–55 น. · วอร์ม 5 / โซน 2 30 / คูลดาวน์ 5'],
+    ['ปั่นสลับจังหวะ 25 น.', 'ปั่นอยู่กับที่ (หนัก)', 25, 'หนัก · MET 8.5 · เฉพาะวันไฟเขียว · วอร์ม 5 / หนัก 3 สลับเบา 2 × 3 รอบ / คูลดาวน์ 5']
   ];
-  bikeProg.push(['ปั่นสลับจังหวะ 25 น.', 'ปั่นอยู่กับที่ (หนัก)', 25, 'หนัก · MET 8.5 · เฉพาะวันไฟเขียว · วอร์ม 5 / หนัก 3 สลับเบา 2 × 3 รอบ / คูลดาวน์ 5']);
-  const bikeCardHtml = `<div class="tcard" style="margin-top:10px"><div class="tch">🚴 โปรแกรมปั่นอยู่กับที่ (เซฟเข่า)</div>
-    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${bikeProg.map(([lbl, nm, min, desc], i) => {
-      const lock = i === 2 && !hardOk;
-      return `<button class="btn full" style="height:auto;padding:9px 12px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px${lock ? ';opacity:.55' : ''}" ${lock ? 'disabled' : `onclick="openForm('exercise');F.name='${nm}';F.minutes=${min};render()"`}><b>${lbl}${lock ? ' · 🔒 ปลดล็อกเฟส 3' : ''}</b><small class="t2" style="white-space:normal">${desc}</small></button>`;
-    }).join('')}</div></div>`;
-  const quickHtml = `<div class="sec"><h3>⚡ คาร์ดิโอ / จดเร็ว</h3></div>
-    <div class="exq">${quick.map(([n, ic]) => `<button onclick="openForm('exercise');F.name='${n}';render()"><span>${ic}</span>${n}</button>`).join('')}</div>${bikeCardHtml}`;
-  if (!eqReady()) return eqSetupHtml(true) + quickHtml;
+  return `<div class="t-strip t-cardio-bar">
+    <button type="button" class="t-strip-hd" onclick="tCardioOpen=!tCardioOpen;keepScroll()" aria-expanded="${tCardioOpen}">
+      <span class="t-st-ico">⚡</span>
+      <span class="t-st-lbl">คาร์ดิโอ · โปรแกรมปั่น</span>
+      <span class="t-st-val">เดิน · ปั่น Z2</span>
+      <span class="t-chev">${tCardioOpen ? '▴' : '▾'}</span>
+    </button>
+    ${tCardioOpen ? `<div class="t-strip-body">
+      <div class="exq">${quick.map(([n, ic]) => `<button onclick="openForm('exercise');F.name='${n}';render()"><span>${ic}</span>${n}</button>`).join('')}</div>
+      <div class="t-bike-lbl">🚴 โปรแกรมปั่นอยู่กับที่ (เซฟเข่า)</div>
+      <div class="t-bike-list">${bikeProg.map(([lbl, nm, min, desc], i) => {
+        const lock = i === 2 && !hardOk;
+        return `<button class="btn full t-bike-btn${lock ? ' lock' : ''}" ${lock ? 'disabled' : `onclick="openForm('exercise');F.name='${nm}';F.minutes=${min};render()"`}><b>${lbl}${lock ? ' · 🔒 ปลดล็อกเฟส 3' : ''}</b><small class="t2">${desc}</small></button>`;
+      }).join('')}</div>
+    </div>` : ''}
+  </div>`;
+}
+function trainTodayInner() {
+  const s = S();
+  const cardioHtml = trainCardioBar();
+  if (!eqReady()) return eqSetupHtml(true) + cardioHtml;
   const p = plan();
   if (!p) return `<div class="tcard"><div class="tch">📋 ยังไม่มีแผนฝึก</div><p class="note" style="margin:4px 0 12px">เลือกวิธีจัดแผนจากอุปกรณ์ที่มี (${myEq().map(k => (EQ.find(e => e[0] === k) || [])[1]).join(', ')}) · ${(s.train_days || [1, 3, 5]).length} วัน/สัปดาห์</p>
       ${baseCard()}
       ${aiBusy ? aiWork() : ''}<div class="bigbtn2" ${aiBusy ? 'style="display:none"' : ''}><button onclick="aiMakePlan()"><span>✨</span><b>ให้ AI จัด</b><small>ดูอุปกรณ์ + เข่า + เป้าลดพุง</small></button>
         <button onclick="useTemplate()"><span>📋</span><b>แผนแนะนำ</b><small>ทั้งตัว ${(s.train_days || [1, 3, 5]).length} วัน จัดทันที</small></button></div>
-      <button class="btn full" style="margin-top:8px" onclick="tSeg='plan';savePlan({days:[{name:'วัน A',items:[]}]},true)">✏️ จัดเองจากคลังท่า</button></div>` + quickHtml;
+      <button class="btn full" style="margin-top:8px" onclick="tSeg='plan';savePlan({days:[{name:'วัน A',items:[]}]},true)">✏️ จัดเองจากคลังท่า</button></div>` + cardioHtml;
   const di = pickDay >= 0 && pickDay < p.days.length ? pickDay : nextDayIdx(), day = p.days[di], td = todayIso();
   const doneToday = (D.sets || []).some(x => x.date === td && x.day_idx !== '');
   const train = isTrainDay(td);
   const rd = train && !doneToday ? readiness(td) : null, lite = rd && rd.lv !== 'ok';
+  const exAll = logs().filter(l => l.kind === 'exercise').sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1);
+  const ex = exAll.slice(0, 3);
   return `<div class="tcard today-w ${train && !doneToday ? 'go' : ''}">
       <div class="tch">${doneToday ? '✅ วันนี้ฝึกแล้ว เก่งมาก' : train ? '💪 วันนี้วันฝึก' : '😴 วันนี้วันพัก — เดิน 20–30 นาทีพอ'}</div>
       ${rd ? `<div class="rdybox ${rd.lv}"><b>${{ ok: '✓', light: '↓', rest: '☾' }[rd.lv]} ${rd.head}</b><div class="t2">${esc(rd.lv === 'ok' ? rd.why.join(' · ') : rd.cause)}</div>${rd.lv !== 'ok' ? `<div class="t2" style="margin-top:4px">${esc(rd.act)}</div>` : ''}</div>` : ''}
@@ -749,16 +808,14 @@ function trainTodayInner() {
         return `<div class="trow tap ${op ? 'open' : ''}" onclick="if(!event.target.closest('.ted,.hint')){trOpen=trOpen==='${di}-${ii}'?'':'${di}-${ii}';trSw=false;keepScroll()}">${exThumb(x)}<div class="grow"><div class="t1">${esc(exName(it))}${x.k ? ' <span class="kn">เข่าปลอดภัย</span>' : ''}</div>
           <div class="t2">${lite && it.sets > 1 ? `<s style="opacity:.55">${it.sets}</s> ${it.sets - 1}` : it.sets} × ${it.lo}–${it.hi} ${unitTxt(x)}${num(it.kg) ? ' · ' + num(it.kg) + ' กก.' : ''}</div><div class="t2">${lastTxt(it)}</div>
           ${pr ? `<button class="hint ${pr.dir}" onclick="applyProg(${di},${ii})">${pr.dir === 'up' ? '⬆️' : '⬇️'} ${pr.text} · <u>ปรับแผน</u></button>` : ''}
-          ${op ? trEditor(di, ii, it, x) : ''}</div></div>`; }).join('') || '<div class="empty">วันนี้ยังไม่มีท่า — ไปที่แท็บ แผน</div>'}
+          ${op ? trEditor(di, ii, it, x) : ''}</div></div>`; }).join('') || '<div class="empty">วันนี้ยังไม่มีท่า — ไปที่แท็บ แผน · อุปกรณ์</div>'}
       ${day.items.length ? `<p class="note" style="margin:8px 0 0">แตะท่า = ปรับ ง่ายไป/ยากไป · เซ็ต · ครั้ง · น้ำหนัก · เปลี่ยนท่า</p>` : ''}
       ${day.items.length ? (lite ? `<div style="display:flex;gap:8px"><button class="btn pri full startbtn" style="flex:1;background:${rd.lv === 'rest' ? '#4A4FB8' : '#A85E00'}" onclick="startWorkout(${di},true)">▶ ฝึกแบบเบา</button><button class="btn full" style="flex:1;height:52px;margin-top:12px;font-size:16px" onclick="startWorkout(${di})">ฝึกตามแผน</button></div>`
         : `<button class="btn pri full startbtn" onclick="startWorkout(${di})">▶ เริ่มฝึก ${esc(day.name)}</button>`) : ''}
     </div>
-    <div class="sec"><h3>🏠 อุปกรณ์และวันฝึก</h3><a class="lnk" onclick="eqEdit=!eqEdit;keepScroll()">${eqEdit ? 'ปิด' : 'แก้'}</a></div>
-    ${eqEdit ? eqSetupHtml(false) : `<div class="card pad t2" style="white-space:normal">${myEq().map(k => (EQ.find(e => e[0] === k) || [])[2] + ' ' + (EQ.find(e => e[0] === k) || [])[1]).join(' · ')}${(s.db_kg || []).length ? ' (' + ((s.db_adj || {}).mode === 'adj' ? 'ดัมเบลปรับ ' + s.db_kg[0] + '–' + s.db_kg[s.db_kg.length - 1] : s.db_kg.join('/')) + ' กก.)' : ''}<br>ฝึกวัน ${(s.train_days || [1, 3, 5]).map(i => ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][i]).join(' ')}</div>`}
-    ${quickHtml}
-    <div class="sec"><h3>🕒 ล่าสุด</h3></div>
-    <div class="meal m-ex" style="margin-top:0">${(() => { const ex = logs().filter(l => l.kind === 'exercise').sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1).slice(0, 10); return ex.length ? ex.map(l => logRow(l)).join('') : '<div class="empty">ยังไม่มีการออกกำลัง</div>'; })()}</div>`;
+    ${cardioHtml}
+    <div class="h-sec"><h3>🕒 ล่าสุด</h3>${exAll.length > 3 ? `<a class="lnk" onclick="go('diary')">ดูทั้งหมด ›</a>` : ''}</div>
+    <div class="meal m-ex t-recent" style="margin-top:0">${ex.length ? ex.map(l => logRow(l)).join('') : '<div class="empty">ยังไม่มีการออกกำลัง</div>'}</div>`;
 }
 
 // ---------- กำลังฝึก ----------
@@ -833,16 +890,17 @@ function tickRest() {
   document.getElementById('restT').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
 }
 
-// ---------- แท็บ แผน ----------
+// ---------- แท็บ แผน · อุปกรณ์ ----------
 function planHtml() {
   const p = plan(), s = S();
+  const eqBlock = eqSectionHtml();
   const head = `<div class="tcard"><div class="tch">📋 แผนฝึก ${(s.train_days || [1, 3, 5]).length} วัน/สัปดาห์</div>
       ${baseCard()}
       ${aiBusy ? aiWork() : ''}<div class="bigbtn2" style="margin-top:10px${aiBusy ? ';display:none' : ''}"><button onclick="aiMakePlan()"><span>✨</span><b>${p ? 'AI จัดใหม่' : 'ให้ AI จัด'}</b></button><button onclick="useTemplate()"><span>📋</span><b>แผนแนะนำ</b></button></div>
       <div class="flbl">พักระหว่างเซ็ต (ท่าตัวเปล่า · ท่าถือน้ำหนักพัก 90 วิ)</div>
       <div class="chips">${[45, 60, 90].map(v => `<button class="chip ${(num(s.rest) || 60) === v ? 'on' : ''}" onclick="sync('saveSettings',[{rest:${v}}],()=>{D.settings.rest=${v}});">${v} วิ</button>`).join('')}</div></div>`;
-  if (!p) return head + `<div class="empty">ยังไม่มีแผน — เลือก AI จัด หรือ แผนแนะนำ ด้านบน<br><button class="btn" style="margin-top:10px" onclick="savePlan({days:[{name:'วัน A',items:[]}]},true)">✏️ เริ่มจัดเอง</button></div>`;
-  return head + p.days.map((d, di) => `<div class="pday"><div class="pdh"><input value="${esc(d.name)}" onchange="renameDay(${di},this.value)"><button class="xbtn2" onclick="delDay(${di})" aria-label="ลบวัน">🗑️</button></div>
+  if (!p) return eqBlock + head + `<div class="empty">ยังไม่มีแผน — เลือก AI จัด หรือ แผนแนะนำ ด้านบน<br><button class="btn" style="margin-top:10px" onclick="savePlan({days:[{name:'วัน A',items:[]}]},true)">✏️ เริ่มจัดเอง</button></div>`;
+  return eqBlock + head + p.days.map((d, di) => `<div class="pday"><div class="pdh"><input value="${esc(d.name)}" onchange="renameDay(${di},this.value)"><button class="xbtn2" onclick="delDay(${di})" aria-label="ลบวัน">🗑️</button></div>
       ${d.items.map((it, ii) => { const x = exOf(it.id) || {}, key = di + '-' + ii, on = planOpen === key;
         return `<button class="row" onclick="planOpen=planOpen==='${key}'?'':'${key}';keepScroll()">${exThumb(x)}
             <div class="grow"><div class="t1">${esc(exName(it))}</div><div class="t2">${it.sets} × ${it.lo}–${it.hi} ${unitTxt(x)}${num(it.kg) ? ' · ' + num(it.kg) + ' กก.' : ''}</div></div><span class="t2">${on ? '▴' : '▾'}</span></button>

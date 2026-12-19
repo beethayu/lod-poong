@@ -350,6 +350,7 @@ test.describe('สูตรคำนวณ', () => {
 
   test('ปั่นหนัก: เฟส 1–2 เป็นปุ่มล็อกกดไม่ได้ เฟส 3 กดได้', async ({ page }) => {
     await tab(page, 'train');
+    await page.locator('#app .t-cardio-bar .t-strip-hd').click();
     const hard = page.locator('#app button', { hasText: 'ปั่นสลับจังหวะ 25 น.' });
     for (const ph of [1, 2]) {
       await page.evaluate(p => { D.settings.train_phase = p; render(); }, ph);
@@ -467,6 +468,7 @@ test.describe('สูตรคำนวณ', () => {
     await page.evaluate(t => { D.settings.plan_start = t; }, TODAY);
     await tab(page, 'train');
     expect(await page.evaluate(() => planWeek())).toBe(1);
+    await page.locator('#app .t-phase-hd').click();
     await page.locator('#app a', { hasText: 'แก้' }).first().click();
     await page.locator('#psDate').fill(dayBack(7));
     await page.locator('#app button', { hasText: 'บันทึก' }).first().click();
@@ -1263,4 +1265,88 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
       expect(await smallButtons(page)).toEqual([]);
     });
   }
+});
+
+test.describe('หน้าฝึกใหม่: แถบย่อ 7 วัน/เฟส · รูปการ์ตูน flatSvg ครบ · แท็บแผน·อุปกรณ์ · โหมด KB', () => {
+  test('หน้าฝึก p1: แท็บย่อย, แถบย่อ 7 วัน/เฟส, รูป flatSvg ครบทุกท่า, ย้ายอุปกรณ์ไปแผน, คาร์ดิโอพับ + ล่าสุด 3 รายการ', async ({ page }) => {
+    const pr = await openApp(page, { noFonts: true });
+    await page.evaluate(td => {
+      Object.assign(D.settings, { eq_ok: true, equip: ['db', 'bench', 'bar', 'sand'], train_days: [1, 3, 5], train_phase: 1, plan_start: td });
+      D.settings.plan = templatePlan();
+      D.log = [1, 2, 3, 4, 5].map(i => ({ log_id: 'EX' + i, date: addDays(td, -i), time: '07:00', kind: 'exercise', name: 'เดินเร็ว ' + i, minutes: 20 + i, kcal: 120 + i * 10 }));
+      tSeg = 'today'; tWkOpen = false; tPhaseOpen = false; tCardioOpen = false; eqEdit = false; W = null;
+      tab = 'train'; render();
+    }, TODAY);
+
+    // 1) แท็บย่อยครบ 3 แท็บ
+    await expect(page.locator('#app .t-seg button')).toHaveText(['วันนี้', 'แผน · อุปกรณ์', 'ท่าทั้งหมด']);
+
+    // 2) แถบย่อ 7 วัน พับอยู่ก่อน แตะแล้วกางกราฟแท่ง 7 วัน
+    await expect(page.locator('#app .t-wk-bar .actbars')).toHaveCount(0);
+    await page.locator('#app .t-wk-bar .t-strip-hd').click();
+    await expect(page.locator('#app .t-wk-bar .actbars > div')).toHaveCount(7);
+    await page.locator('#app .t-wk-bar .t-strip-hd').click();
+    await expect(page.locator('#app .t-wk-bar .actbars')).toHaveCount(0);
+
+    // 3) แถบย่อ เฟส 1/4 พับอยู่ก่อน แตะกางดูรายละเอียด Zone 2 / ด่านวิ่ง + ปุ่มคู่มือ
+    await expect(page.locator('#app .t-phase-body')).toHaveCount(0);
+    await page.locator('#app .t-phase-hd').click();
+    await expect(page.locator('#app .t-phase-body')).toContainText('HR Zone 2');
+    await page.locator('#app .t-phase-hd').click();
+
+    // 4) โปรแกรมเวทวันนี้ + ปุ่มเริ่มฝึก + รูปการ์ตูน flatSvg (เสื้อกล้ามแดง #D9452B กางเกงดำ #26292C) ครบทุกท่า
+    const dayCount = await page.evaluate(() => plan().days[nextDayIdx()].items.length);
+    await expect(page.locator('#app .today-w .trow')).toHaveCount(dayCount);
+    await expect(page.locator('#app .today-w .trow .exfig svg')).toHaveCount(dayCount);
+    const flatColors = await page.evaluate(() => Array.from(document.querySelectorAll('#app .today-w .trow .exfig svg')).every(svg => {
+      const h = svg.innerHTML;
+      return h.includes('#D9452B') && h.includes('#26292C');
+    }));
+    expect(flatColors).toBe(true);
+    await expect(page.locator('#app .today-w .startbtn')).toBeVisible();
+
+    // 5) อุปกรณ์และวันฝึกไม่คั่นกลางหน้า "วันนี้" แต่อยู่ในแท็บ "แผน · อุปกรณ์"
+    await expect(page.locator('#app .t-eq-card')).toHaveCount(0);
+    await page.locator('#app .t-seg button', { hasText: 'แผน · อุปกรณ์' }).click();
+    await expect(page.locator('#app .t-eq-card')).toBeVisible();
+    await page.locator('#app .t-eq-tog').click();
+    await expect(page.locator('#app .t-eq-edit')).toBeVisible();
+    await page.locator('#app .t-seg button', { hasText: 'วันนี้' }).click();
+
+    // 6) คาร์ดิโอ/ปั่นพับได้ + ประวัติล่าสุดไม่เกิน 3 รายการ
+    await expect(page.locator('#app .t-cardio-bar .exq')).toHaveCount(0);
+    await page.locator('#app .t-cardio-bar .t-strip-hd').click();
+    await expect(page.locator('#app .t-cardio-bar .exq button')).toHaveCount(3);
+    await expect(page.locator('#app .t-cardio-bar .t-bike-btn')).toHaveCount(3);
+    await expect(page.locator('#app .t-recent .row')).toHaveCount(3);
+
+    // 7) กดเริ่มฝึกเข้าหน้ากำลังฝึก (workoutHtml) นับเซ็ตได้เหมือนเดิม
+    await page.locator('#app .today-w .startbtn').click();
+    await expect(page.locator('#app .wex').first()).toBeVisible();
+    await expect(page.locator('#app .wex .cir').first()).toBeVisible();
+    await page.evaluate(() => { W = null; saveW(); render(); });
+
+    // 8) ไม่ล้นจอแนวนอนที่ 320 / 390 / 430px
+    for (const w of [320, 390, 430]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      const over = await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; });
+      expect(over, 'หน้าฝึกล้นแนวนอนที่ ' + w + 'px').toBeLessThanOrEqual(0);
+    }
+    expect(pr).toEqual([]);
+  });
+
+  test('หน้าฝึก p2 โหมดคลิป Kettlebell: แสดงแถบ 7 วัน + การ์ดคลิป โดยไม่โชว์เฟส/แท็บเวท', async ({ page }) => {
+    const pr = await openApp(page, { noFonts: true });
+    await page.evaluate(() => {
+      localStorage.setItem('lp_profile', 'p2');
+      D.profiles = [{ id: 'p2', name: 'โปรไฟล์ 2', sex: 'female', modes: { bp: false, pcos: false, kb: true, ttc: false } }];
+      W = null; tWkOpen = false;
+      tab = 'train'; render();
+    });
+    await expect(page.locator('#app .t-seg')).toHaveCount(0);
+    await expect(page.locator('#app .t-phase-bar')).toHaveCount(0);
+    await expect(page.locator('#app .t-wk-bar')).toBeVisible();
+    await expect(page.locator('#app')).toContainText('ออกกำลังตามคลิป Kettlebell');
+    expect(pr).toEqual([]);
+  });
 });
