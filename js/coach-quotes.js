@@ -309,11 +309,61 @@ function bodyHtml() {
       <div class="sec"><h3>📏 รอบเอว</h3></div>${waistCard()}
     </div>`;
 }
+const PHOTO_KEEP = 40;
+let photoDb = null;
+function photoDbOpen() {
+  if (!photoDb) photoDb = new Promise((ok, bad) => {
+    try {
+      const rq = indexedDB.open('lp_photos', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('lp_photos', { keyPath: 'id' });
+      rq.onsuccess = () => ok(rq.result);
+      rq.onerror = () => bad(rq.error);
+    } catch (e) { bad(e); }
+  });
+  return photoDb;
+}
+function photoGet(id) {
+  return photoDbOpen().then(db => new Promise(ok => {
+    const rq = db.transaction('lp_photos').objectStore('lp_photos').get(id);
+    rq.onsuccess = () => ok(rq.result ? rq.result.src : null);
+    rq.onerror = () => ok(null);
+  })).catch(() => null);
+}
+function photoPut(id, src) {
+  if (!id || !src) return Promise.resolve();
+  return photoDbOpen().then(db => new Promise(ok => {
+    const tx = db.transaction('lp_photos', 'readwrite'), st = tx.objectStore('lp_photos');
+    st.put({ id, src, at: Date.now() });
+    const all = st.getAll();
+    all.onsuccess = () => {
+      const rows = all.result.sort((a, b) => b.at - a.at);
+      rows.slice(PHOTO_KEEP).forEach(r => st.delete(r.id));
+    };
+    tx.oncomplete = () => ok(); tx.onerror = () => ok(); tx.onabort = () => ok();
+  })).catch(() => {});
+}
 const fullCache = {};
+function loadPhoto(fileIds, i) {
+  const id = String(fileIds).split(',')[i];
+  if (fullCache[id]) return Promise.resolve(fullCache[id]);
+  return photoGet(id).then(hit => {
+    if (hit) return (fullCache[id] = hit);
+    return api('getPhoto', [fileIds, i]).then(r => {
+      const src = `data:${r.mime};base64,${r.b64}`;
+      fullCache[id] = src; photoPut(id, src); return src;
+    });
+  });
+}
 function loadFull(p) {
   const put = src => { const el = document.getElementById('ci_' + p.photo_id); if (el) el.innerHTML = `<img src="${src}">`; };
-  if (fullCache[p.file_id]) return put(fullCache[p.file_id]);
-  api('getPhoto', [p.file_id, 0]).then(r => { fullCache[p.file_id] = `data:${r.mime};base64,${r.b64}`; put(fullCache[p.file_id]); }).catch(() => {});
+  loadPhoto(p.file_id, 0).then(put).catch(() => {});
+}
+function cacheSentPhotos(d, imgs) {
+  try {
+    const m = d && d.sent && d.sent.msg_id, row = m && (D.chat || []).find(c => c.msg_id === m);
+    const ids = String((row && row.photo_id) || (d && d.sent && d.sent.photo_id) || '').split(',').filter(Boolean);
+    ids.forEach((id, i) => { if (imgs[i]) { const src = 'data:image/jpeg;base64,' + imgs[i]; fullCache[id] = src; photoPut(id, src); } });
+  } catch (e) {}
 }
 function delPhoto(id) { if (confirm('ลบรูปนี้?')) run('deletePhoto', [id], 'กำลังลบ…', () => { bLeft = ''; toast('ลบแล้ว'); }); }
 
@@ -435,6 +485,7 @@ function sendChat(q) {
     const t0 = pending && pending.t0;
     if (d && d.sent && d.sent.msg_id && d.sent.ms && typeof d.sent.ms === 'object') COACH_TIMING[d.sent.msg_id + 'R'] = { wall: t0 ? Date.now() - t0 : null, ms: d.sent.ms };
     stopWaitTick(); pending = null; chatErr = null; applyDelta(d); scrollChat();
+    if (imgs.length) cacheSentPhotos(d, imgs);
     if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
   }).catch(e => {
     if (pending && pending.canceled) return;
@@ -483,9 +534,11 @@ function renderThumbs() {
 function showPhoto(ids) {
   const list = String(ids).split(',').filter(Boolean);
   openSheet('รูป', '<div class="empty"><span class="spin sm"></span> กำลังโหลดรูป…</div>');
-  Promise.all(list.map((_, i) => api('getPhoto', [ids, i]))).then(r => {
-    document.getElementById('shBody').innerHTML = r.map(p => `<img class="photo" style="margin-bottom:8px" src="data:${p.mime};base64,${p.b64}">`).join('');
-  }).catch(e => { document.getElementById('shBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  const body = document.getElementById('shBody');
+  body.innerHTML = list.map((_, i) => `<div class="photo-slot" id="phs_${i}" style="margin-bottom:8px"><div class="empty"><span class="spin sm"></span></div></div>`).join('');
+  list.forEach((_, i) => loadPhoto(ids, i).then(src => {
+    const el = document.getElementById('phs_' + i); if (el) el.innerHTML = `<img class="photo" src="${src}">`;
+  }).catch(e => { const el = document.getElementById('phs_' + i); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }));
 }
 // iOS: คีย์บอร์ดขึ้น → ซ่อนเมนูล่าง ให้ช่องพิมพ์ติดคีย์บอร์ด
 if (window.visualViewport) {

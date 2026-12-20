@@ -11,6 +11,16 @@ const HOME_ = { name: 'HouseMenu', head: ['code', 'group', 'th', 'en', 'kcal', '
 const OIL_REF_ = ['K34', 'K41'];
 const STAPLE_RE_ = [/^แป้งมันสำปะหลัง/, /^แป้งข้าวโพด/, /^น้ำตาลทราย/, /^ซีอิ๊วขาว/, /^ซีอิ๊วดำ/, /^ซอสหอยนางรม|^น้ำมันหอย/, /^น้ำปลา/, /^คะน้า/, /^ผักกาดขาว/, /^กะหล่ำปลี/];   // น้ำมันปาล์มโอเลอิน / น้ำมันถั่วเหลือง (ค่าต่อ 100 ก.) — น้ำมันผัด/ทอดใช้รหัสนี้
 
+// หอยจ๊อ = ไส้ปู/หมูห่อฟองเต้าหู้ ไม่ใช่หอย (สะกดได้หลายแบบ · ตาราง Thai FCD เขียน "หอยจ้อ")
+const HOYJO_RE_ = /[หฮ][่้]?อยจ[๊้]?อ/;
+// คำที่มีชื่อสัตว์แต่ไม่ใช่เนื้อสัตว์ชนิดนั้น → ตัดออกก่อนเช็กวัตถุดิบหลัก
+const FAKE_MEAT_RE_ = new RegExp(HOYJO_RE_.source + '|ซอสหอยนางรม|น้ำมันหอย|ปูอัด|กระเพาะปลา', 'g');
+// เมนูที่ชื่อไม่บอกไส้ → วัตถุดิบที่ต้องมีให้ AI เลือกเสมอ (เทียบกับชื่อเต็มในตาราง)
+const FILLING_HINTS_ = [
+  { menu: HOYJO_RE_, need: [/^ปูม้า/, /^ปูทะเล/, /^หมู,\s*สับ/, /^หมู,\s*เนื้อ/, /^ฟองเต้าหู้/, /^แป้งสาลี/] },
+  { menu: /ขนมจีบ/, need: [/^หมู,\s*สับ/, /^หมู,\s*เนื้อ/, /^กุ้ง(กุลาดำ|แชบ๊วย)/, /^แป้งสาลี/] }
+];
+
 var refCache__ = null;
 function foodRef_() {
   if (refCache__) return refCache__;
@@ -72,6 +82,8 @@ function refCandidates_(text, n) {
   const out = scored.slice(0, n || 60).map(x => x[1]);
   // ข้าวสุก/ข้าวเหนียวนึ่งใส่เสมอเมื่อพูดถึงข้าว (ชื่อในตารางยาว เช่น "ข้าวเจ้า, หุงสุก" คะแนนตัวอักษรต่ำ)
   if (/ข้าว/.test(text)) ref.filter(riceRef_).forEach(r => { if (out.indexOf(r) < 0) out.push(r); });
+  // หอยจ๊อ/ฮ่อยจ๊อ สะกดไม่ตรงกับตาราง (หอยจ้อ) คะแนนตัวอักษรต่ำ → ใส่เมนูนั้นให้เสมอ
+  if (HOYJO_RE_.test(text)) ref.filter(r => HOYJO_RE_.test(String(r.th || ''))).forEach(r => { if (out.indexOf(r) < 0) out.push(r); });
   return out;
 }
 function riceRef_(r) { return r.group === 'A' && /ข้าว/.test(r.th) && /สุก|นึ่ง|หุง/.test(r.th);
@@ -159,8 +171,10 @@ function applyIngredients_(e) {
   }
   // กันวัตถุดิบหลักหาย (5 ธ.ค. 69 "ไก่ทอด" = ไข่ไก่ 120 ก. + น้ำมัน 30 ก. ไม่มีเนื้อไก่เลย แล้วถูกจำเป็นเมนูบ้าน BAN39)
   // ชื่อเมนูมีเนื้อสัตว์ แต่ไม่มีวัตถุดิบชนิดนั้น (ไข่ไก่/ไข่เป็ด ไม่นับเป็นไก่/เป็ด) = สูตรผิด ไม่ใช้
-  const nm = String(e.name || '').replace(/ไข่(ไก่|เป็ด)/g, '');
-  const pn = parts.map(x => String(x.n).replace(/ไข่(ไก่|เป็ด)/g, '')).join('|');
+  const noFake = s => String(s || '').replace(/ไข่(ไก่|เป็ด)/g, '').replace(FAKE_MEAT_RE_, '');
+  const nm = noFake(e.name), pn = parts.map(x => noFake(x.n)).join('|');
+  // หอยจ๊อที่ใส่เนื้อหอยจริง = AI จับคู่ผิดจากชื่อ (20 ธ.ค. 69 ได้หอยแมลงภู่)
+  if (HOYJO_RE_.test(String(e.name || '')) && !/หอย/.test(nm) && /หอย/.test(pn)) { e._ingWhy = 'หอยจ๊อไม่ใช่หอย'; return null; }
   const meat = ['ไก่', 'หมู', 'เนื้อ', 'กุ้ง', 'ปลา', 'หมึก', 'เป็ด', 'ปู', 'หอย'].find(w => nm.indexOf(w) >= 0 && pn.indexOf(w) < 0 &&
     !(w === 'เนื้อ' && /เนื้อ(ไก่|หมู|ปลา|ปู|กุ้ง)/.test(nm)) && !(w === 'ปลา' && /น้ำปลา|ปลาร้า/.test(nm)));
   if (meat) { e._ingWhy = 'ไม่มีวัตถุดิบหลัก ' + meat; return null; }
@@ -207,13 +221,17 @@ function ingredientCandidates_(text, n) {
     (powderOk || !(/^ซุป|^ผงปรุง/.test(refName_(r)) && num_(r.kcal) >= 300)));
   if (!all.length) return [];
   // ให้คะแนนตามต้นชื่อวัตถุดิบที่อยู่ในข้อความ: "บวบเหลี่ยม" → ต้นชื่อ "บวบ" เจอใน "บวบผัดไข่" (อย่างน้อย 3 ตัวอักษร)
-  const txt = String(text || '').replace(/\s+/g, '');
+  const txt = String(text || '').replace(/\s+/g, '').replace(new RegExp(HOYJO_RE_.source, 'g'), '|');   // ตัด "หอยจ๊อ" ออก ไม่ให้คำว่า "หอย" ดึงหอยทุกชนิดมา
   const scored = all.map(r => {
     const head = refName_(r).replace(/\s+/g, '');
     let k = head.length; while (k >= 3 && txt.indexOf(head.slice(0, k)) < 0) k--;
     return [k >= 3 ? k : 0, r];
   }).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]);
   const out = scored.slice(0, n || 50).map(x => x[1]);
+  FILLING_HINTS_.filter(h => h.menu.test(String(text || ''))).forEach(h => h.need.forEach(re => {
+    const hit = all.filter(r => re.test(String(r.th || ''))), r = hit.find(x => !/ดอง|เค็ม|แห้ง|ทอด|ผัด/.test(x.th)) || hit[0];
+    if (r && out.indexOf(r) < 0) out.push(r);
+  }));
   const by = foodRef_().byCode;
   OIL_REF_.concat(['H19']).forEach(c => { const r = by[c]; if (r && out.indexOf(r) < 0) out.push(r); });
   // ของที่อยู่ในแทบทุกจานแต่ผู้ใช้ไม่พิมพ์ (น้ำราด/ผัด: แป้ง น้ำตาล ซอส · ผักใบ) — ไม่มีให้เลือก AI จะยัดวัตถุดิบอื่นแทน (3 ธ.ค. ใช้ "เส้นใหญ่ 310 ก." แทนน้ำราด)

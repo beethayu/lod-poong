@@ -32,7 +32,7 @@
 | **คู่มือ 50 สัปดาห์** (`guide`) | `sum` | `js/guides.js` | `guideHtml()` | `openGuide(sec)` (`eat`/`clock`/`lift`/`run`) · `.g-tab[data-sec="..."]`, `.g-chk[data-id="..."]`, `.g-tog` |
 | **รูปหุ่น & รอบเอว** (`body`) | `today` | `js/coach-quotes.js` | `bodyHtml()` | การ์ดรูปหุ่น (`go('body')`) · อัปโหลด `#bodyFile`, รอบเอว `#waistc` |
 | **ประวัติ IF** (`ifh`) | `today` | `js/today.js` | `ifhHtml()` | จากการ์ด IF (`go('ifh')`) |
-| **คลังคำคม** (`quotes`) | `sum` (p2: `today`) | `js/coach-quotes.js` | `qHtml()` | จาก `.qcard` (`go('quotes')`) |
+| **คลังคำคม** (`quotes`) | `sum` | `js/coach-quotes.js` | `qHtml()` | จาก `.qcard` (`go('quotes')`) |
 | **รายงานความดัน** (`bprep`) | `today` | `js/today.js` | `bprepHtml()` | จากการ์ดความดัน `#bprep` (`go('bprep')`) |
 
 **Overlay / Global Selectors (`index.html` + `js/core.js`):**
@@ -67,13 +67,15 @@
 ### `js/diary-food.js` — ไดอารี่, ฟอร์มอาหาร/แยกส่วนประกอบ, ออกกำลังกาย
 - **ไดอารี่:** `diaryHtml()`, `weekStrip()`, `statFloat()`, `logRow()`, `toggleRow()`, `shiftDay()`
 - **ฟอร์มจด/แก้:** `addHtml()`, `openForm()`, `editLog()`, `saveForm()`, `delLog()`, `aiEstimate()` (`#aiBtn`, `#saveBtn`)
-- **อาหารแยกส่วนประกอบ (Parts) & ปรับสัดส่วน:** `initParts()`, `stepFood()`, `unitFood()`, `sizeFood()`, `stepPart()`, `unitPart()`, `sizePart()`, `parseQty()`, `mkU()`, `uStepperHtml()`, `openAddPart()`, `aiEstimatePart()`, `partsEditHtml()`, `editPartGram()`, `editPartKcal()`, `syncPartsTotals()` (`#partsBox`, `#addPartBox`)
+- **อาหารแยกส่วนประกอบ (Parts) & ปรับสัดส่วน:** `initParts()`, `stepFood()`, `unitFood()`, `ratioFood()`, `stepPart()`, `unitPart()`, `ratioPart()`, `parseQty()`, `mkU()`, `uStepperHtml()`, `openAddPart()`, `aiEstimatePart()`, `partsEditHtml()`, `editPartGram()`, `editPartKcal()`, `syncPartsTotals()` (`#partsBox`, `#addPartBox`)
 - **หน้าเลือกอาหารเร็ว (`pick`):** `pickListHtml()`, `quickAdd()` (กด ＋ ครั้งแรก), `pickStep()` (`.pstep` ปรับ/ลบ `log_id` เดิม), `pickScaleParts()`
+- **ปุ่มปรับปริมาณ:** `uStepperHtml()`, `uDefaultStep()` (กรัม ≤30/31–99/≥100 → 5/10/25), `ratioFood()` / `ratioPart()` (ชิป `U_RATIOS` เฉพาะของกรัมล้วน `gramBase`)
 - **ค้นฐานอาหารในหน้า `pick`:** `catSectionsHtml()`, `catSearch()`, `catBase()`, `catAdd()` (＋ เฉพาะของซองแบบ serving / เมนูบ้านที่มีกรัม), `catOpen()` (FoodRef และของซอง 100g เปิดฟอร์ม 100 ก.), `calcRefNutr()` / `calcProdNutr()` (ปัดเศษเหมือน `applyRef_` / `applyProduct_`), `refreshCat()` (`#pcat`)
 - **สูตรแคลออกกำลัง:** `bikeHrMet()`, `exMet()`, `exKcal()`, `exPrev()` (`#bikeExtra`, `#exPrev`)
 
 ### `js/coach-quotes.js` — แชตโค้ช AI, คำคม, รูปหุ่น & รอบเอว
 - **แชตโค้ช:** `coachHtml()`, `sendChat()`, `coachTimingHtml()` (เวลาใต้คำตอบ), `applyDelta()`, `undoMsg()`, `clearChat()`, `onPhoto()` (`#photoFile`), `showPhoto()`, `maybeTip()`, `coachCard()`, `coachSummaryCard()`
+- **แคชรูปในเครื่อง:** `loadPhoto()` (หน่วยความจำ → IndexedDB `lp_photos` → `getPhoto`), `photoGet()`, `photoPut()` (เก็บ `PHOTO_KEEP` = 40 รูป), `cacheSentPhotos()` (หลังส่งแชต), `showPhoto()` (ขึ้นทีละรูป), `loadFull()`
 - **รูปหุ่น & AI เทียบรูป:** `bodyHtml()`, `bodyCard()`, `takePhoto()`, `onBodyFile()`, `delPhoto()`, `pcBlock()`, `pcRun()` (เรียก `comparePhotos` แบบ `.aiwork` ไม่บังจอ)
 - **รอบเอว:** `waistMini()`, `waistCard()` (`#waistc`), `saveWaist()`
 - **คำคม:** `quoteTodayCard()`, `quoteBox()`, `loadQuotes()`, `qHtml()`, `qJudge()`, `qSave()` (`.qcard`, `.qth`)
@@ -97,6 +99,7 @@
 **Endpoint Allowance (`API_ALLOW_` ใน `gas/Api.gs`):**
 - **Core (`Code.gs`):** `initSetup`, `getAll`, `saveSettings`, `saveLog`, `deleteLog`, `saveBp`, `deleteBp`, `saveMed`, `saveSup`, `saveCycle`, `deleteCycle`, `saveSym`, `saveWorkout`, `setGeminiKey`, `changeApiKey`, `listProfiles`, `verifyPin`, `saveProfile`
 - **AI & Photo (`Coach.gs`):** `coachSend`, `coachUndo`, `clearChat`, `getTip`, `getPhoto`, `estimateFood`, `savePhoto`, `deletePhoto`, `aiPlan`, `comparePhotos`
+- **กันตัวเลขอาหารเพี้ยน:** `reconcileParts_()` + `capParts_()` (เพดานตามกรัม), `PLATE_RE_` ใน `Coach.gs` · `FAKE_MEAT_RE_`, `FILLING_HINTS_`, `refCandidates_()`, `ingredientCandidates_()` ใน `FoodRef.gs` · เทสต์ `tests/food-ai.spec.mjs`
 - **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`, `getFoodCatalog` (ฐานอาหารย่อ refs/prods/units ให้หน้า pick ค้นในเครื่อง)
 - **Health & Garmin (`Health.gs`, `Garmin.gs`):** `importHealth`, `garminTokens`, `importGarmin`, `garminSyncNow`, `setGhToken`
 - **Push & Telegram (`Push.gs`, `Telegram.gs`):** `savePushSub`, `pushInfo`, `pushStatus`, `pushStatusAll`, `pushMark`, `pushGone`, `tgInfo`, `saveTgConfig`, `tgTest`

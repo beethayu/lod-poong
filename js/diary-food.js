@@ -60,7 +60,7 @@ function parseQty(qty) {
   if (m && qtyNum(m[1]) > 0) return { amt: qtyNum(m[1]), unit: m[2], rest: q.slice(m[0].length), known: true, gram: false, count: UNITS_COUNT.indexOf(m[2]) >= 0 };
   return { amt: 1, unit: 'ที่', rest: '', known: false, gram: false, count: false };
 }
-function uDefaultStep(u) { return u.gm ? (u.baseG >= 100 ? 25 : 10) : (u.count ? 1 : 0.5); }
+function uDefaultStep(u) { return u.gm ? (u.baseG >= 100 ? 25 : u.baseG > 30 ? 10 : 5) : (u.count ? 1 : 0.5); }
 // u = สถานะหน่วยของรายการเดียว: baseAmt/baseG = จำนวน/กรัมตอนเริ่ม (ฐาน) · amt = จำนวนตอนนี้ · gm = โหมดกรัม
 function mkU(qty, noteG) {
   const q = parseQty(qty), ng = noteG > 0 ? noteG : 0;
@@ -78,20 +78,23 @@ function uToggleUnit(u) {
   u.amt = u.gm ? r1(u.baseG * r) : roundAmt(u.baseAmt * r);
   u.step = uDefaultStep(u);
 }
-function uToggleStep(u) { u.step = u.gm ? (u.step === 10 ? 25 : 10) : (u.step === 0.5 ? 1 : 0.5); }
 function uFromRatio(u, r) { u.amt = u.gm ? r1(u.baseG * r) : roundAmt(u.baseAmt * r); }
 function scaleGrams(text, r) { return String(text || '').replace(/(\d+(?:\.\d+)?)\s*ก\./g, (m, n) => r1(Math.max(0, Number(n) * r)) + ' ก.'); }
 function scaleQtyStr(q, r) {
   const p = parseQty(q); if (!p.known) return q;
   return `${fmtAmt(p.amt * r)} ${p.unit}${p.rest}`;
 }
-function uStepperHtml(u, dec, inc, unitFn, stepFn) {
+const U_RATIOS = [[0.5, '½'], [0.75, '¾'], [1, '1×'], [1.5, '1.5×']];
+function uStepperHtml(u, dec, inc, unitFn, ratioCall) {
   const g = !u.gm && u.baseG > 0 ? ` <small>≈ ${fmt(Math.round(u.baseG * uRatio(u)))} ก.</small>` : '';
   const toggle = u.baseG > 0 && !u.gramBase ? `<button type="button" class="us-chip" onclick="${unitFn}">${u.gm ? 'ดูเป็น ' + esc(u.unit) : 'ดูเป็น ก.'}</button>` : '';
+  const cur = uRatio(u);
+  const ratios = u.gm && u.gramBase && u.baseG > 0
+    ? U_RATIOS.map(x => `<button type="button" class="us-chip${Math.abs(cur - x[0]) < 0.01 ? ' on' : ''}" onclick="${ratioCall}${x[0]})">${x[1]}</button>`).join('') : '';
   return `<div class="us-row"><button type="button" class="us-b" onclick="${dec}" aria-label="ลดจำนวน">−</button>
     <div class="us-v"><b>${fmtAmt(u.amt)}</b> ${esc(u.gm ? 'ก.' : u.unit)}${g}</div>
     <button type="button" class="us-b" onclick="${inc}" aria-label="เพิ่มจำนวน">+</button></div>
-    <div class="us-opts">${toggle}<button type="button" class="us-chip" onclick="${stepFn}">ก้าวละ ${u.step}${u.gm ? ' ก.' : ''}</button></div>`;
+    ${toggle || ratios ? `<div class="us-opts">${toggle}${ratios}</div>` : ''}`;
 }
 const RICE_PART_RE = /^ข้าว(\s*(สวย|เหนียว|กล้อง|ไรซ์เบอ(ร์)?รี่|หอมมะลิ|ขาว|เจ้า))?(\s*(หุง)?สุก|\s*นึ่ง)?$/;
 function partGrams(s) {
@@ -109,7 +112,7 @@ function initSingleBase() {
 }
 function renderFoodStep() {
   const el = document.getElementById('fScaleBar');
-  if (el && F && F._su) el.innerHTML = uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'sizeFood()');
+  if (el && F && F._su) el.innerHTML = uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'ratioFood(');
 }
 function initParts() {
   if (!F) return;
@@ -165,7 +168,7 @@ function foodStepReady() {
 }
 function stepFood(dir) { if (foodStepReady()) { uStep(F._su, dir); applyFoodU(); } }
 function unitFood() { if (foodStepReady()) { uToggleUnit(F._su); applyFoodU(); } }
-function sizeFood() { if (foodStepReady()) { uToggleStep(F._su); renderFoodStep(); } }
+function ratioFood(r) { if (foodStepReady()) { uFromRatio(F._su, r); F._su.touched = true; applyFoodU(); } }
 function openAddPart() {
   if (!F || F.kind !== 'food') return;
   readForm();
@@ -264,7 +267,7 @@ function confirmAddPart() {
   toast('เพิ่ม "' + np.n + '" ลงจานแล้ว');
 }
 function partMacroTxt(p) { return `โปรตีน ${r1(num(p.p))} · คาร์บ ${r1(num(p.c))} · ไขมัน ${r1(num(p.f))} ก.`; }
-function partStepHtml(i) { return uStepperHtml(F._pu[i], `stepPart(${i},-1)`, `stepPart(${i},1)`, `unitPart(${i})`, `sizePart(${i})`); }
+function partStepHtml(i) { return uStepperHtml(F._pu[i], `stepPart(${i},-1)`, `stepPart(${i},1)`, `unitPart(${i})`, `ratioPart(${i},`); }
 function partsEditHtml() {
   if (!F || F.kind !== 'food' || !F._parts || F._parts.length < 2) return '';
   const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
@@ -305,7 +308,7 @@ function applyPartU(i) {
 }
 function stepPart(i, dir) { if (partOk(i)) { uStep(F._pu[i], dir); applyPartU(i); } }
 function unitPart(i) { if (partOk(i)) { uToggleUnit(F._pu[i]); applyPartU(i); } }
-function sizePart(i) { if (partOk(i)) { uToggleStep(F._pu[i]); updatePartUi(i, false, false); } }
+function ratioPart(i, r) { if (partOk(i)) { uFromRatio(F._pu[i], r); F._pu[i].touched = true; applyPartU(i); } }
 function partSyncQty(i, r) {
   const u = F._pu && F._pu[i]; if (!u || !(r > 0)) return;
   uFromRatio(u, r);
@@ -410,7 +413,7 @@ function addHtml() {
         <label class="fm carb"><span>คาร์บ</span><div class="fmi"><input id="f_carb" type="text" inputmode="decimal" placeholder="0" value="${v('carb')}" oninput="onFoodNumEdit('carb',this.value)"><small>ก.</small></div></label>
         <label class="fm fat"><span>ไขมัน</span><div class="fmi"><input id="f_fat" type="text" inputmode="decimal" placeholder="0" value="${v('fat')}" oninput="onFoodNumEdit('fat',this.value)"><small>ก.</small></div></label>
       </div>
-      ${hasP ? '' : `<div class="ustep" id="fScaleBar" style="margin-top:10px">${uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'sizeFood()')}</div>`}
+      ${hasP ? '' : `<div class="ustep" id="fScaleBar" style="margin-top:10px">${uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'ratioFood(')}</div>`}
     </div><div class="note" id="aiNote" style="margin:6px 2px 0"></div>`;
     rows = `${sumCard}
       <div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
