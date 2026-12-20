@@ -222,7 +222,7 @@ function qHtml() {
   };
   const shown = qCat === 'all' ? pool : qCat === 'fav' ? pool.filter(q => fav.includes(q.id)) : pool.filter(q => q.cat === qCat);
   const groups = Object.keys(Q_CAT).map(k => [k, shown.filter(q => q.cat === k)]).filter(g => g[1].length);
-  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go(curProfile()==='p2'?'today':'sum')">‹</button><div class="grow"><div class="hd-title">คลังคำคม</div><div class="hd-sub">${pool.length} คำคม · ติดดาว ${fav.filter(id => pool.some(q => q.id === id)).length}</div></div><button class="hd-btn" onclick="qAdd=!qAdd;keepScroll()" aria-label="เพิ่มคำคม">＋</button></div>
+  return `<div class="hd"><div class="hd-in"><div class="hd-top"><button class="hd-btn" onclick="go('sum')">‹</button><div class="grow"><div class="hd-title">คลังคำคม</div><div class="hd-sub">${pool.length} คำคม · ติดดาว ${fav.filter(id => pool.some(q => q.id === id)).length}</div></div><button class="hd-btn" onclick="qAdd=!qAdd;keepScroll()" aria-label="เพิ่มคำคม">＋</button></div>
       <div class="qchips">${cats.map(c => `<button class="chip ${qCat === c[0] ? 'on' : ''}" onclick="qCat='${c[0]}';qOpen='';keepScroll()">${c[1]}</button>`).join('')}</div></div></div>
     <div class="wrap">
       ${qAdd ? `<div class="sec"><h3>➕ เพิ่มคำคมของฉัน</h3></div><div class="card pad">

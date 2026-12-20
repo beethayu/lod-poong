@@ -839,7 +839,6 @@ function todayHtml() {
       <div class="h-sec"><h3>โฟกัสวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
       ${homeTrainCard(td)}
       ${homeWeightCard(tg, td)}
-      ${isP2 ? quoteTodayCard(tg) : ''}
       ${homeCareGroup(td, fold)}
       ${homeHealthGroup(s, tg, td, t, budget, fold)}
     </div>`;
