@@ -9,7 +9,7 @@
 | Entry & Shell | `index.html`, `styles.css`, `sw.js`, `manifest.json` | โครง SPA, `APP_BUILD`, แถบ `.bnav`, ช่องแชต `#compose`, `#sheet`, `#restbar`, `#syncdot`, Service Worker |
 | Frontend JS (เรียงตามลำดับโหลด) | `js/core.js` → `js/diary-food.js` → `js/coach-quotes.js` → `js/train.js` → `js/sum-settings.js` → `js/today.js` | **ต้องโหลด `core.js` ก่อน และ `today.js` ท้ายสุด** |
 | Lazy-load & Data | `js/guides.js`, `guides.json`, `quotes.json` | `guides.js` โหลดครั้งแรกเมื่อเรียก `openGuide()` (ไม่ถ่วงหน้าแรก) |
-| Backend (GAS) | `gas/Api.gs`, `Code.gs`, `Coach.gs`, `FoodRef.gs`, `Products.gs`, `Health.gs`, `Garmin.gs`, `Push.gs`, `Telegram.gs` | Web App API (`POST text/plain {fn, args, k, p, pt}` → `{ok, result}`) ผูก Google Sheets |
+| Backend (GAS) | `gas/Api.gs`, `Code.gs`, `Coach.gs`, `FoodRef.gs`, `Products.gs`, `Health.gs`, `Garmin.gs`, `Push.gs`, `Telegram.gs`, `Backup.gs` | Web App API (`POST text/plain {fn, args, k, p, pt}` → `{ok, result}`) ผูก Google Sheets |
 | Push Worker | `push-worker/worker.js`, `push-worker/wrangler.toml` | Cloudflare Worker ส่ง Web Push (`/health`, `/test`, `/run` + Cron) |
 | Sync & Tools | `garmin/sync.py`, `tools/check.mjs`, `tools/sync_drive.py` | ดึงข้อมูล Garmin เข้า GAS · ด่านตรวจก่อนส่งงาน · รวมโค้ดขึ้น Google Drive (มีเฉพาะในเครื่อง) |
 | CI/CD | `.github/workflows/static.yml`, `gas-deploy.yml`, `garmin-sync.yml` | Deploy GitHub Pages (แทนค่า `APP_BUILD` + คัดเฉพาะไฟล์เว็บลง `_site`), Deploy GAS (`clasp`), Sync Garmin (07:17 / 12:17 / 16:47 น.) |
@@ -100,6 +100,7 @@
 - **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`, `getFoodCatalog` (ฐานอาหารย่อ refs/prods/units ให้หน้า pick ค้นในเครื่อง)
 - **Health & Garmin (`Health.gs`, `Garmin.gs`):** `importHealth`, `garminTokens`, `importGarmin`, `garminSyncNow`, `setGhToken`
 - **Push & Telegram (`Push.gs`, `Telegram.gs`):** `savePushSub`, `pushInfo`, `pushStatus`, `pushStatusAll`, `pushMark`, `pushGone`, `tgInfo`, `saveTgConfig`, `tgTest`
+- **Backup (`Backup.gs`, เฉพาะ `p1`):** `backupInfo`, `backupSetup` · Trigger `backupWeeklyTick` · เทสต์ `tests/backup.spec.mjs`
 
 **ชีตหลัก (`SH_` ใน `gas/Code.gs`):** `Log`, `Chat`, `Settings`, `Tips`, `BodyPhotos`, `Sets`, `Daily`, `BP`, `Med`, `Sup`, `Cycle`, `Sym` (โปรไฟล์อื่นเติม prefix `<pid>_` ยกเว้นชีตร่วม `FoodRef`, `FoodUnits`, `HouseMenu`, `Products`)
 
