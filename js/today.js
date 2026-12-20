@@ -749,9 +749,9 @@ function homeWeightCard(tg, td) {
   }
   return `<div class="${cls}${hasWp && avg7 != null && wpProgress(w0, goal, avg7) >= 100 ? ' hit' : ''}" id="wpcard">${topHtml}${progHtml}</div>`;
 }
-function tdlRow(k, open, ico, label, val, lv, act, body, nav) {
+function tdlRow(k, open, ico, label, val, lv, act, body, nav, id) {
   const tap = nav ? nav : `tdlFold('${k}')`;
-  return `<div class="tdl-it${open ? ' open' : ''}"><div class="tdl-row" role="button" tabindex="0" onclick="${tap}">
+  return `<div class="tdl-it${open ? ' open' : ''}"${id ? ` id="${id}"` : ''}><div class="tdl-row" role="button" tabindex="0" onclick="${tap}">
     <span class="tdl-ico">${ico}</span><span class="tdl-l">${esc(label)}</span><span class="tdl-v${lv ? ' ' + lv : ''}">${esc(val)}</span>
     ${act || ''}<span class="tdl-chev">${nav ? '›' : open ? '▴' : '▾'}</span></div>${open && body ? `<div class="tdl-body">${body()}</div>` : ''}</div>`;
 }
@@ -760,6 +760,30 @@ function tdlFold(k) {
   if (k === 'if') ifMode = ''; if (k === 'caff') caffMode = '';
   if (m && !foldGet()[k]) { keepScroll(); return; }
   foldToggle(k);
+}
+function homeCareGroup(td, fold) {
+  const showBp = isBpMode(), showCyc = isCycMode(), showTtc = isTtcMode();
+  if (!showBp && !showCyc && !showTtc) return '';
+  const rows = [];
+  if (showBp) {
+    const bpList = (D.bp || []).filter(r => String(r.date) === td);
+    const bpLast = bpList.find(r => r.slot === 'pm') || bpList.find(r => r.slot === 'am') || bpList[bpList.length - 1];
+    const bpVal = bpLast ? (BP_DOT[bpLast.level] || '') + ' ' + bpLast.sys + '/' + bpLast.dia : 'เตือน 19:00 น.';
+    const bpLv = bpLast ? (bpLast.level === 'red' ? 'red' : bpLast.level === 'orange' || bpLast.level === 'yellow' ? 'warn' : 'ok') : '';
+    const bpAct = `<button class="tdl-act" onclick="event.stopPropagation();openBpForm('${td}')">＋ วัด</button>`;
+    rows.push(tdlRow('bp', !!fold.bp, '🩺', 'ความดัน', bpVal, bpLv, bpAct, () => bpCardHtml(td, true), null, 'bpcard'));
+  }
+  if (showCyc) {
+    const { openRow, day } = pcosStatus(td);
+    const cycVal = openRow ? 'วันที่ ' + day : 'ไม่อยู่ในรอบ';
+    rows.push(tdlRow('cyc', !!fold.cyc, '🌸', 'รอบเดือน', cycVal, openRow ? 'ok' : '', '', () => pcosCardHtml(td, true), null, 'cyccard'));
+  }
+  if (showTtc) {
+    const c = S().ttc_chk || {}, n = TTC_CHK.filter(([id]) => c[id]).length;
+    rows.push(tdlRow('ttc', !!fold.ttc, '🩺', 'เช็กลิสต์คุยกับหมอ', '(' + n + '/' + TTC_CHK.length + ')', n === TTC_CHK.length ? 'ok' : '', '', () => ttcChkHtml(true), null, 'ttccard'));
+  }
+  return `<div class="h-sec"><h3>${showTtc ? 'ดูแลเฉพาะตัว · เตรียมมีบุตร' : 'ดูแลเฉพาะตัว'}</h3></div>
+  <div class="tdl hg-card${showTtc ? ' ttc' : ''}">${rows.join('')}</div>`;
 }
 function homeHealthGroup(s, tg, td, t, budget, fold) {
   const goal = num(s.step_goal) || 8000, si = stepInfo(td), nd = hasGarmin() ? neatDrop(td) : null;
@@ -777,17 +801,22 @@ function homeHealthGroup(s, tg, td, t, budget, fold) {
   const pnLv = ev ? (ev.barLv === 'red' ? 'red' : ev.barLv === 'warn' ? 'warn' : ev.barLv === 'ok' ? 'ok' : '') : '';
   const w = waists(), lw = w.length ? w[w.length - 1] : null, photos = D.photos || [], due = photos.length && nextPhotoDate() <= td;
   const phVal = due ? 'ถึงรอบถ่ายรูป' : lw ? 'เอว ' + num(lw.waist) + ' ซม.' : 'ยังไม่ได้วัด';
+  const hasSup = supItems().some(i => i.on !== false);
   const grLink = id => `<a class="lnk tdl-lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('${id}');if(e)e.scrollIntoView()},50)">กราฟ ›</a>`;
+  const watchBody = () => gm
+    ? `<div class="tdl-sub">${gmBtn()}${grLink('c_rhr')}</div>${bodyCardToday(td)}${hungerCard(td)}${rhrCalmCard(td)}`
+    : `<div class="card pad"><div class="t2" style="white-space:normal">⌚ Apple Watch · กรอกก้าวหรือเวลานอนเองได้ และรองรับการซิงก์ผ่าน Apple Health ในอนาคต</div></div>${hungerCard(td)}`;
   return `<div class="h-sec"><h3>สุขภาพ & ติดตาม</h3><a class="lnk" onclick="go('sum')">สรุป ›</a></div>
   <div class="hg-wrap">
     <div class="tdl hg-card">
       ${tdlRow('steps', !!fold.steps, '👣', 'ก้าว', stVal, nd ? 'warn' : si && si.steps >= goal ? 'ok' : '', '', () => `${(D.daily || []).length ? `<div class="tdl-sub">${grLink('c_steps')}</div>` : ''}${stepCard(td)}`)}
-      ${tdlRow('body', !!fold.body, '⌚', 'ร่างกาย · Garmin', bdParts.join(' · ') || (gm ? 'รอข้อมูล' : 'ดูเพิ่ม'), bdLv, '', () => `<div class="tdl-sub">${gm ? gmBtn() : ''}${gm || (D.daily || []).length ? grLink('c_rhr') : ''}</div>${gm ? bodyCardToday(td) : ''}${hungerCard(td)}${gm ? rhrCalmCard(td) : ''}`)}
+      ${tdlRow('body', !!fold.body, '⌚', gm ? 'ร่างกาย · Garmin' : 'Apple Watch', bdParts.join(' · ') || (gm ? 'รอข้อมูล' : 'ดูเพิ่ม'), bdLv, '', watchBody)}
     </div>
     <div class="tdl hg-card">
       ${tdlRow('caff', !!(fold.caff || caffMode), '☕', 'คาเฟอีน', cfVal, late ? 'warn' : cfDone ? 'ok' : '', '', () => caffCard())}
       ${tdlRow('plan', !!fold.plan, '📋', 'ตามแผนไหม', pnVal, pnLv, '', () => `${ev ? planCardHtml(ev, true) : '<div class="card pad"><div class="t2" style="white-space:normal">ยังไม่ได้จดอาหารหรือน้ำวันนี้ จดมื้อแรกแล้วการ์ดนี้จะบอกว่าตามแผนไหม</div></div>'}${cyclingBarHtml(td, tg)}`)}
       ${tdlRow('photo', false, '📸', 'รูปหุ่น · รอบเอว', phVal, due ? 'warn' : '', '', null, "go('body')")}
+      ${!hasSup ? tdlRow('supadd', !!fold.supadd, '💊', 'อาหารเสริม', 'ยังไม่มีรายการ · กดเพิ่ม', '', '', () => supQuickFormHtml(true)) : ''}
     </div>
   </div>`;
 }
@@ -806,14 +835,12 @@ function todayHtml() {
       ${homeBentoHtml(s, td, t, fold)}
       ${medBarHtml(td)}
       ${supCardHtml(td)}
-      ${ttcChkHtml()}
-      ${bpCardHtml(td)}
-      ${pcosCardHtml(td)}
       ${isP2 ? p2RepeatMealsCard(td) : ''}
       <div class="h-sec"><h3>โฟกัสวันนี้</h3><a class="lnk" onclick="go('diary')">ไดอารี่ ›</a></div>
       ${homeTrainCard(td)}
       ${homeWeightCard(tg, td)}
       ${isP2 ? quoteTodayCard(tg) : ''}
+      ${homeCareGroup(td, fold)}
       ${homeHealthGroup(s, tg, td, t, budget, fold)}
     </div>`;
 }
@@ -1463,12 +1490,12 @@ function medUndo(td) {
   toast('ยกเลิกแล้ว');
   keepScroll();
 }
-function bpCardHtml(td) {
+function bpCardHtml(td, inFold) {
   if (!isBpMode()) return '';
   const list = (D.bp || []).filter(r => String(r.date) === td);
   const am = list.find(r => r.slot === 'am'), pm = list.find(r => r.slot === 'pm');
   const chip = (label, slot, r) => `<button class="bpchip ${r ? esc(r.level) : ''}" onclick="openBpForm('${td}','${slot}')"><small>${label}</small><strong>${r ? (BP_DOT[r.level] || '') + ' ' + r.sys + '/' + r.dia : 'ยังไม่วัด'}</strong></button>`;
-  return `<div class="bpcard" id="bpcard"><div class="bpcard-hd"><b>🩺 ความดันวันนี้</b><button class="lnk" onclick="go('bprep')">📋 สรุปให้หมอ</button></div>
+  return `<div class="bpcard"${inFold ? '' : ' id="bpcard"'}><div class="bpcard-hd"><b>🩺 ความดันวันนี้</b><button class="lnk" onclick="go('bprep')">📋 สรุปให้หมอ</button></div>
     <div class="bpchips">${chip('☀️ เช้า', 'am', am)}${chip('🌙 เย็น', 'pm', pm)}</div>
     <button class="btn full" style="margin-top:8px;min-height:44px" onclick="openBpForm('${td}')">＋ จดความดัน</button></div>`;
 }
@@ -1562,6 +1589,14 @@ function supTimeOpts() {
   }
   return out;
 }
+function supQuickFormHtml(inline) {
+  return `<div class="sup-form${inline ? ' sup-form-in' : ''}">
+    <input id="supNameIn" type="text" maxlength="40" placeholder="ชื่ออาหารเสริม" aria-label="ชื่ออาหารเสริม" value="${esc(supNewName)}" oninput="supNewName=this.value">
+    <select aria-label="เวลาเตือนอาหารเสริม" onchange="supNewAt=this.value">${supTimeOpts().map(t => `<option value="${t}"${t === supNewAt ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    <button class="btn pri sm" style="min-height:44px" onclick="supQuickSave()">บันทึก</button>
+    ${inline ? '' : `<button class="btn sm" style="min-height:44px" onclick="supAdding=false;keepScroll()">ยกเลิก</button>`}
+  </div>`;
+}
 function supQuickSave() {
   const name = String(supNewName || '').trim();
   if (!name) { toast('ใส่ชื่ออาหารเสริม'); return; }
@@ -1572,6 +1607,8 @@ function supQuickSave() {
   const next = cur.concat([item]);
   sync('saveSettings', [{ sup_list: next }], () => { D.settings.sup_list = next; });
   supNewName = ''; supNewAt = '08:00'; supAdding = false; supOpen = true;
+  const f = foldGet();
+  if (f.supadd) { delete f.supadd; lsSet('lp_fold', JSON.stringify(f)); }
   toast('เพิ่มอาหารเสริมแล้ว ✓');
   keepScroll();
 }
@@ -1590,12 +1627,7 @@ function supCardHtml(td) {
     return `<button class="sup-pill${on ? ' on' : ''}" aria-pressed="${on}" onclick="supTick('${esc(i.id)}')"><span class="sup-mark">${on ? '✓' : '○'}</span><b>${esc(i.name)}</b><small>${esc(i.at)}</small></button>`;
   }).join('');
   const canAdd = (Array.isArray(S().sup_list) ? S().sup_list.length : all.length) < SUP_MAX;
-  const form = supAdding ? `<div class="sup-form">
-    <input id="supNameIn" type="text" maxlength="40" placeholder="ชื่ออาหารเสริม" aria-label="ชื่ออาหารเสริม" value="${esc(supNewName)}" oninput="supNewName=this.value">
-    <select aria-label="เวลาเตือนอาหารเสริม" onchange="supNewAt=this.value">${supTimeOpts().map(t => `<option value="${t}"${t === supNewAt ? ' selected' : ''}>${t}</option>`).join('')}</select>
-    <button class="btn pri sm" style="min-height:44px" onclick="supQuickSave()">บันทึก</button>
-    <button class="btn sm" style="min-height:44px" onclick="supAdding=false;keepScroll()">ยกเลิก</button>
-  </div>` : '';
+  const form = supAdding ? supQuickFormHtml(false) : '';
   return `<div class="bpcard supcard" id="supcard">
     <div class="bpcard-hd"><b>💊 อาหารเสริมวันนี้ <span class="sm">${n}/${items.length}</span></b>
       <div class="sup-hd-r">${allDone && !supAdding ? '<button class="lnk" onclick="supOpen=false;keepScroll()">พับ ▴</button>' : ''}${canAdd ? `<button class="sup-add-btn" onclick="supAdding=!supAdding;supOpen=true;keepScroll()">＋ เพิ่ม</button>` : ''}</div>
@@ -1670,11 +1702,11 @@ function wpBarHtml(td) {
 
 // ---------- เช็กลิสต์คุยกับหมอ (เฉพาะโหมดเตรียมมีบุตร) ----------
 const TTC_CHK = [['bpmed', 'ทบทวนยาความดัน'], ['folic', 'ถามหมอเรื่องโฟลิกและเช็กซ้ำกับอาหารเสริมอื่น'], ['supall', 'ให้หมอดูอาหารเสริมทุกตัว'], ['bp', 'ค่าความดัน'], ['sugar', 'ตรวจน้ำตาล'], ['pcos', 'แผนดูแล PCOS']];
-function ttcChkHtml() {
+function ttcChkHtml(inFold) {
   if (!isTtcMode()) return '';
   const c = S().ttc_chk || {}, n = TTC_CHK.filter(([id]) => c[id]).length;
   const rows = TTC_CHK.map(([id, t]) => `<button class="ttcrow${c[id] ? ' on' : ''}" aria-pressed="${!!c[id]}" onclick="ttcChkTap('${id}')"><span class="ttcbox">${c[id] ? '✓' : ''}</span><span>${esc(t)}</span></button>`).join('');
-  return `<div class="bpcard ttccard" id="ttccard">
+  return `<div class="bpcard ttccard"${inFold ? '' : ' id="ttccard"'}>
     <div class="ttc-badge">🌿 โหมดเตรียมมีบุตร · เตือนวัดความดัน 19:00 น.</div>
     <div class="bpcard-hd"><b>🩺 เรื่องที่ควรคุยกับหมอ</b><span class="sm">${n}/${TTC_CHK.length}</span></div>
     ${rows}
@@ -1759,7 +1791,7 @@ function pcosStatus(td) {
   const tags = symRow && symRow.tags ? String(symRow.tags).split(',').map(x => x.trim()).filter(x => PCOS_TAGS.indexOf(x) >= 0) : [];
   return { openRow, day, tags };
 }
-function pcosCardHtml(td) {
+function pcosCardHtml(td, inFold) {
   if (!isCycMode()) return '';
   const { openRow, day, tags } = pcosStatus(td);
   const title = openRow ? `🌸 รอบเดือน · วันที่ ${day}` : '🌸 รอบเดือน · ไม่อยู่ในรอบ';
@@ -1769,7 +1801,7 @@ function pcosCardHtml(td) {
     ? `<button class="btn full" style="min-height:44px" onclick="cycleTap()">จบรอบวันนี้</button>`
     : `<button class="btn pri full" style="min-height:44px" onclick="cycleTap()">🌸 เริ่มรอบวันนี้</button>`;
   const chips = PCOS_TAGS.map((t, i) => `<button class="pcos-tag ${tags.indexOf(t) >= 0 ? 'on' : ''}" onclick="toggleSymTag(${i})">${esc(t)}</button>`).join('');
-  return `<div class="bpcard" id="cyccard"><div class="bpcard-hd"><b>${title}</b>${undoBtn}</div>${mainBtn}<div class="pcos-tags">${chips}</div><button class="lnk cyc-hist" onclick="go('cyc')">ประวัติรอบ ›</button></div>`;
+  return `<div class="bpcard"${inFold ? '' : ' id="cyccard"'}><div class="bpcard-hd"><b>${title}</b>${undoBtn}</div>${mainBtn}<div class="pcos-tags">${chips}</div><button class="lnk cyc-hist" onclick="go('cyc')">ประวัติรอบ ›</button></div>`;
 }
 function cycleTap() {
   const td = todayIso();

@@ -212,8 +212,8 @@ test('หน้าแรกใหม่ (p1): หัวเขียววงก�
   await expect(page.locator('#app .h-train')).toBeVisible();
   await expect(page.locator('#wpcard')).toContainText('แนวโน้ม 14 วัน');
   await expect(page.locator('#wpcard')).toContainText('ด่านวิ่ง ≤100 กก.');
-  // 4) โซนสุขภาพ & ติดตาม: 5 แถวพับได้ แตะกางในที่
-  await expect(page.locator('#app .tdl-row')).toHaveCount(5);
+  // 4) โซนสุขภาพ & ติดตาม: 6 แถวพับได้เมื่ออาหารเสริมว่าง แตะกางในที่
+  await expect(page.locator('#app .tdl-row')).toHaveCount(6);
   await expect(page.locator('#app .tdl-body')).toHaveCount(0);
   for (const r of await page.locator('#app .tdl-row').all()) expect((await r.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await page.locator('#app .tdl-row', { hasText: 'ก้าว' }).click();
@@ -1125,7 +1125,7 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
     await expect(page.locator('#wpcard .wp-bar')).toHaveCount(0);
   });
 
-  test('หน้าแรกใหม่ (p2 / โหมด ttc): หัวโทนอ่อนโยน · 3 แถบแมโคร · Bento น้ำ/IF · เช็กลิสต์หมอ + เตือนความดัน 19:00', async ({ page }) => {
+  test('หน้าแรกใหม่ (p2 / โหมด ttc): หัวโทนอ่อนโยน · 3 แถบแมโคร · Bento น้ำ/IF · กล่องดูแลเฉพาะตัวพับใต้โฟกัส · Apple Watch', async ({ page }) => {
     const problems = await setup(page, { sex: 'female', modes: { ttc: true, bp: true, pcos: true }, settings: { sup_list: SUPL } });
     await page.evaluate(() => {
       localStorage.setItem('lp_profile', 'p2');
@@ -1137,22 +1137,30 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
     await expect(page.locator('#hb_water')).toBeVisible();
     await expect(page.locator('#hb_if')).toBeVisible();
     await expect(page.locator('#supcard .sup-pill')).toHaveCount(2);
-    await expect(page.locator('#ttccard')).toContainText('เตือนวัดความดัน 19:00 น.');
-    await expect(page.locator('#ttccard .ttcrow')).toHaveCount(6);
     await expect(page.locator('#bpcard')).toBeVisible();
     await expect(page.locator('#cyccard')).toBeVisible();
+    await expect(page.locator('#ttccard')).toBeVisible();
+    await expect(page.locator('#app .tdl-body')).toHaveCount(0);
+    await expect(page.locator('#app .tdl-row')).toHaveCount(8);
+    // ดูแลเฉพาะตัวอยู่ใต้โฟกัสวันนี้ (#wpcard)
+    const [wpY, bpY] = await page.evaluate(() => ['#wpcard', '#bpcard'].map(s => document.querySelector(s).getBoundingClientRect().top));
+    expect(bpY).toBeGreaterThan(wpY);
+    await page.locator('#ttccard .tdl-row').click();
+    await expect(page.locator('#ttccard')).toContainText('เตือนวัดความดัน 19:00 น.');
+    await expect(page.locator('#ttccard .ttcrow')).toHaveCount(6);
     await expect(page.locator('#wpcard')).not.toContainText('ด่านวิ่ง');
-    await expect(page.locator('#app .tdl-row')).toHaveCount(5);
     expect(await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollWidth - a.clientWidth; })).toBeLessThanOrEqual(0);
     expect(problems).toEqual([]);
   });
 
   test('ttc เปิด: เช็กลิสต์หมอ 6 ข้อ + ข้อความคงที่ · ไม่มีปุ่มตรวจหน้ายิ้ม · การ์ดรอบเดือนใบเดียวแม้เปิด pcos ด้วย', async ({ page }) => {
     await setup(page, { modes: { ttc: true, pcos: true } });
+    await expect(page.locator('#cyccard')).toHaveCount(1);
+    await expect(page.locator('#ttccard')).toContainText('(0/6)');
+    await page.locator('#ttccard .tdl-row').click();
     await expect(page.locator('#ttccard .ttcrow')).toHaveCount(6);
     await expect(page.locator('#ttccard')).toContainText('ห้ามหยุดยาเอง');
     await expect(page.locator('#ttccard')).toContainText('อาจตั้งครรภ์ ให้ติดต่อแพทย์เรื่องยาทันที');
-    await expect(page.locator('#cyccard')).toHaveCount(1);
     await expect(page.locator('#app button', { hasText: /หน้ายิ้ม/ })).toHaveCount(0);
     await page.locator('#ttccard .ttcrow').first().click();
     expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSettings', args: [{ ttc_chk: { bpmed: true } }] });
@@ -1165,6 +1173,7 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
       D.cycle = [{ cyc_id: 'C1', start: '2026-09-01', end: '2026-09-05' }, { cyc_id: 'C2', start: '2026-09-30', end: '2026-10-03' }, { cyc_id: 'C3', start: '2026-11-02', end: '2026-11-06' }, { cyc_id: 'C4', start: '2026-12-10', end: '' }];
       render();
     });
+    await page.locator('#cyccard .tdl-row').click();
     await page.locator('#cyccard .cyc-hist').click();
     expect(await page.evaluate(() => tab)).toBe('cyc');
     const txt = await page.locator('#app').innerText();
@@ -1238,6 +1247,34 @@ test.describe('หน้าจอ: อาหารเสริม / เป้า
     // โปรไฟล์อื่น: รายการไม่ปนกัน
     await page.evaluate(() => { SS = null; D.settings.sup_list = []; tab = 'today'; render(); });
     await expect(page.locator('#supcard')).toHaveCount(0);
+  });
+
+  test('อาหารเสริมว่าง: มีแถวเพิ่มในสุขภาพ & ติดตาม (ไม่ชน #supcard) และกดเพิ่มรายการแรกได้', async ({ page }) => {
+    await setup(page, { sex: 'male' });
+    await expect(page.locator('#supcard')).toHaveCount(0);
+    const row = page.locator('#app .hg-wrap .tdl-row', { hasText: 'อาหารเสริม' });
+    await expect(row).toContainText('ยังไม่มีรายการ · กดเพิ่ม');
+    await row.click();
+    await page.locator('#supNameIn').fill('รายการแรกทดสอบ');
+    await page.locator('#app .hg-wrap .sup-form button', { hasText: 'บันทึก' }).click();
+    expect((await calls(page)).pop()).toMatchObject({ fn: 'saveSettings' });
+    await expect(page.locator('#supcard .sup-pill')).toHaveCount(1);
+    await expect(page.locator('#app .hg-wrap .tdl-row', { hasText: 'อาหารเสริม' })).toHaveCount(0);
+  });
+
+  test('โปรไฟล์ไม่มี Garmin (!hasGarmin): แถวร่างกายแสดง Apple Watch โดยไม่มีคำว่า Garmin และกางดูได้', async ({ page }) => {
+    await setup(page, { sex: 'female', modes: { ttc: true } });
+    await page.evaluate(() => {
+      localStorage.setItem('lp_profile', 'p2');
+      D.profiles = [{ id: 'p2', name: 'โปรไฟล์ 2', sex: 'female', modes: { bp: true, pcos: true, kb: false, ttc: true } }];
+      tab = 'today'; render();
+    });
+    const watchRow = page.locator('#app .hg-wrap .tdl-row', { hasText: 'Apple Watch' });
+    await expect(watchRow).toHaveCount(1);
+    await expect(page.locator('#app .hg-wrap')).not.toContainText('Garmin');
+    await watchRow.click();
+    await expect(page.locator('#app .hg-wrap .tdl-body')).toContainText('Apple Health');
+    await expect(page.locator('#app .hg-wrap .tdl-body')).not.toContainText('Garmin');
   });
 
   test('ลิงก์ sup=1&p= และ bp=1&p= เลื่อนไปการ์ดที่ถูกต้อง เหมือน med=1', async ({ page }) => {
