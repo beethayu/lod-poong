@@ -64,10 +64,9 @@ async function openApp(page, { noFonts = false, saves = null, calls = null, cata
       return route.fulfill({ json: { ok: true, result: reads[fn] || {} }, headers: { 'access-control-allow-origin': '*' } });
     }
     if (!noFonts && (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com')) {
-      const res = await route.fetch().catch(() => null);
-      if (res) return route.fulfill({ response: res });
+      try { const res = await route.fetch(); return await route.fulfill({ response: res }); } catch {}
     }
-    return route.fulfill({ body: '', contentType: 'text/css' });
+    return route.fulfill({ body: '', contentType: 'text/css' }).catch(() => {});
   });
   await page.clock.setFixedTime(new Date(TODAY + 'T12:00:00+07:00'));
   await page.addInitScript(d => {

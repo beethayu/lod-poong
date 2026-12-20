@@ -342,6 +342,14 @@ function photoPut(id, src) {
     tx.oncomplete = () => ok(); tx.onerror = () => ok(); tx.onabort = () => ok();
   })).catch(() => {});
 }
+function photoDel(id) {
+  if (!id) return Promise.resolve();
+  return photoDbOpen().then(db => new Promise(ok => {
+    const tx = db.transaction('lp_photos', 'readwrite');
+    tx.objectStore('lp_photos').delete(id);
+    tx.oncomplete = () => ok(); tx.onerror = () => ok(); tx.onabort = () => ok();
+  })).catch(() => {});
+}
 const fullCache = {};
 function loadPhoto(fileIds, i) {
   const id = String(fileIds).split(',')[i];
@@ -365,7 +373,15 @@ function cacheSentPhotos(d, imgs) {
     ids.forEach((id, i) => { if (imgs[i]) { const src = 'data:image/jpeg;base64,' + imgs[i]; fullCache[id] = src; photoPut(id, src); } });
   } catch (e) {}
 }
-function delPhoto(id) { if (confirm('ลบรูปนี้?')) run('deletePhoto', [id], 'กำลังลบ…', () => { bLeft = ''; toast('ลบแล้ว'); }); }
+function delPhoto(id) {
+  if (!confirm('ลบรูปนี้?')) return;
+  const row = (D.photos || []).find(x => x.photo_id === id);
+  const fids = String((row && row.file_id) || '').split(',').filter(Boolean);
+  run('deletePhoto', [id], 'กำลังลบ…', () => {
+    fids.forEach(fid => { delete fullCache[fid]; photoDel(fid); });
+    bLeft = ''; toast('ลบแล้ว');
+  });
+}
 
 let tipState = '';
 // สถานะวันนี้ที่โค้ชควรรู้: o = แคลเกิน, n = เหลือ < 200 · p = โปรตีนขาด ≥ 15 ก.
