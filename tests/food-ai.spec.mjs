@@ -11,10 +11,13 @@ const read = f => fs.readFileSync(path.join(gas, f), 'utf8');
 let id = 0;
 const ctx = vm.createContext({
   console,
-  Utilities: { getUuid: () => 'uuid-' + (++id), formatDate: () => '2026-12-20 12:00:00' },
+  Utilities: { getUuid: () => 'uuid-' + (++id), formatDate: (d, tz, f) => {
+    const x = new Date(d.getTime() + 7 * 3600000).toISOString();
+    return f === 'yyyy-MM-dd' ? x.slice(0, 10) : f === 'HH:mm' ? x.slice(11, 16) : x.slice(0, 10) + ' ' + x.slice(11, 19);
+  } },
   Session: { getScriptTimeZone: () => 'Asia/Bangkok' }
 });
-['Code.gs', 'FoodRef.gs', 'Coach.gs'].forEach(f => vm.runInContext(read(f), ctx, { filename: f }));
+fs.readdirSync(gas).filter(f => f.endsWith('.gs')).sort().forEach(f => vm.runInContext(read(f), ctx, { filename: f }));
 const plain = x => JSON.parse(JSON.stringify(x));
 
 const row = (code, group, th, kcal, protein, fat, carb) => ({ code, group, th, kcal, protein, fat, carb, alias: '' });
@@ -108,14 +111,135 @@ test('พรอมต์: กฎกินหลายคนอยู่ต้น
 const food = (name, kcal, extra) => Object.assign({ kind: 'food', log_id: 'L' + (++id), date: '2026-12-20', time: '12:00', meal: 'lunch', name, qty: '1/4 จาน', kcal, protein: 1, carb: 2, fat: 3, note: '' }, extra);
 test('รวมจาน: ชื่อ "ข้าว + กับ N อย่าง" ยอดรวมและรายการย่อยครบ', () => {
   const out = ctx.mergePlate_([food('ข้าวสวย', 100), food('ผัดไทย', 130), food('หอยจ๊อ', 80), food('คะน้าน้ำมันหอย', 40)]);
-  assert.equal(out.length, 1); assert.equal(out[0].name, 'ข้าว + กับ 3 อย่าง'); assert.equal(out[0].kcal, 350);
+  assert.equal(out.length, 1); assert.equal(out[0].name, 'ข้าว + ผัดไทย, หอยจ๊อ, คะน้าน้ำมันหอย'); assert.equal(out[0].qty, '1 จาน'); assert.equal(out[0].kcal, 350);
   assert.equal(JSON.parse(out[0].parts).length, 4);
 });
 test('แถวรวมทั้งชื่อเดิมและชื่อใหม่ ไม่ถูกรวมซ้ำ', () => {
-  ['ข้าวราดแกง', 'ข้าว + กับ 2 อย่าง'].forEach(n => {
+  ['ข้าวราดแกง', 'ข้าว + กับ 2 อย่าง', 'ข้าว + ไข่พะโล้, พะแนงหมู'].forEach(n => {
     const out = ctx.mergePlate_([food(n, 500), food('ข้าวสวย', 100), food('ไข่เจียว', 130)]);
     assert.deepEqual(plain(out.map(e => e.name)), [n, 'ข้าวสวย', 'ไข่เจียว']);
   });
+});
+
+test('รวมจาน: หมูปิ้ง 5 ไม้ แยกแถว · ไข่พะโล้กับพะแนงรวมกับข้าว', () => {
+  const out = ctx.mergePlate_([food('หมูปิ้ง', 300, { qty: '5 ไม้' }), food('ข้าวสวย', 100, { qty: '1 จาน' }), food('ไข่พะโล้', 80, { qty: '1 ฟอง' }), food('พะแนงหมู', 200, { qty: '2 ทัพพี' })]);
+  assert.deepEqual(plain(out.map(e => [e.name, e.qty, e.kcal])), [['หมูปิ้ง', '5 ไม้', 300], ['ข้าว + ไข่พะโล้, พะแนงหมู', '1 จาน', 380]]);
+});
+test('รวมจาน: ของแยกชิ้น/ภาชนะ ผลไม้ ขนม เครื่องดื่ม ไม่ถูกดูด · กับข้าวเหลืออย่างเดียว = ไม่รวม', () => {
+  const apart = [['หมูปิ้ง', '1'], ['ไก่เสียบไม้', '1'], ['แกงถุง', '1 ถุง'], ['ซุป', '1 กล่อง'], ['กล้วยน้ำว้า', '1 ลูก'], ['ส้ม', '1 ลูก'], ['ขนมชั้น', '1 ชิ้น'], ['บัวลอย', '1 ถ้วย'], ['ลาเต้', '1'], ['ชาเย็น', '1']];
+  apart.forEach(([n, qty]) => {
+    const out = ctx.mergePlate_([food('ข้าวสวย', 100), food('ไข่เจียว', 130), food(n, 90, { qty })]);
+    assert.equal(out.length, 3, n);
+  });
+  ['ส้มตำ', 'ขนมจีน', 'ฟักทองผัดไข่', 'มะม่วงยำ'].forEach(n => assert.equal(ctx.mergePlate_([food('ข้าวสวย', 100), food('ไข่เจียว', 130), food(n, 90, { qty: '1 ช้อน' })]).length, 1, n));
+});
+test('ชื่อแถวรวม: เกิน 3 อย่าง = 3 ชื่อ + อีก N · ชื่อยาวไม่ถูกตัดกลางคำ', () => {
+  assert.equal(ctx.plateName_(['ก', 'ข', 'ค', 'ง', 'จ']), 'ข้าว + ก, ข, ค และอีก 2 อย่าง');
+  const long = ['แกง'.repeat(18), 'ผัด'.repeat(18), 'ต้ม'.repeat(18)];
+  assert.equal(ctx.plateName_(long), 'ข้าว + ' + long[0] + ' และอีก 2 อย่าง');
+  assert.equal(ctx.plateName_(['ก'.repeat(130), 'ข']), 'ข้าว + กับ 2 อย่าง');
+});
+
+// ---------- 4) ทางลัดไม่ถาม AI ----------
+// ค่าทั้งหมดเป็นค่าสมมติ
+const home = Object.assign(row('BAN1', 'HOME', 'ต้มจืดสมมติ', 40, 4, 2, 2), { recipe: 'X6:100 X11:50 (รวม 300 ก.)' });
+const extra = [home,
+  Object.assign(row('Y1', 'H', 'ไข่ต้มสมมติ', 150, 12, 10, 1), { alias: 'ไข่ต้ม' }),
+  Object.assign(row('Y2', 'A', 'ข้าวเจ้า, หุงสุก', 130, 2, 0, 28), { alias: 'ข้าวสวย' }),
+  Object.assign(row('Y3', 'T', 'ก๋วยจั๊บหนึ่ง', 90, 5, 3, 9), { alias: 'ก๋วยจั๊บ' }),
+  Object.assign(row('Y4', 'T', 'ก๋วยจั๊บสอง', 95, 5, 3, 9), { alias: 'ก๋วยจั๊บ' }),
+  Object.assign(row('Y5', 'G', 'ปลาสมมติ, สด', 90, 18, 2, 0), { alias: 'ปลาสมมติ' }),
+  row('Y6', 'T', 'โจ๊กสมมติ', 60, 3, 2, 8)];
+const prd = (code, name, o) => Object.assign({ code, name, brand: '', barcode: '', serving_g: '', kcal: 10, protein: 1, fat: 0, carb: 1, per: 'serving' }, o);
+ctx.testExtra = extra;
+ctx.testProds = [prd('PRD1', 'กาแฟดำ'), prd('PRD2', 'นมสมมติ', { per: '100g', serving_g: 200, kcal: 50 }), prd('PRD3', 'โจ๊กสมมติ', { kcal: 120 }), prd('PRD4', 'บาร์สมมติ', { brand: 'ยี่ห้อเอ', serving_g: 40, kcal: 160 })];
+vm.runInContext(`testList = testList.concat(testExtra);
+  refCache__ = { list: testList, byCode: Object.fromEntries(testList.map(r => [r.code, r])) };
+  prodCache__ = { list: testProds, byCode: Object.fromEntries(testProds.map(p => [p.code, p])), byBar: {} };`, ctx);
+ctx.foodUnits_ = () => [{ unit: 'ฟอง', grams: 50, applies: 'ไข่' }, { unit: 'ทัพพี', grams: 60, applies: 'ข้าวสวย ข้าวกล้อง' }];
+const fast = (t, chat) => { const e = ctx.fastFood_(t, chat || []); return e && plain(e); };
+const pick = (t, keys) => { const e = fast(t); assert.ok(e, t); return keys.map(k => e[k]); };
+
+test('ทางลัด: ของประจำ > เมนูบ้าน > ตาราง · กรัมรู้แน่', () => {
+  assert.deepEqual(pick('กาแฟดำ 1 แก้ว', ['product', 'servings', 'qty']), ['PRD1', 1, '1 แก้ว']);
+  assert.deepEqual(pick('ดื่มกาแฟดำ มื้อเช้า', ['product', 'meal']), ['PRD1', 'breakfast']);
+  assert.deepEqual(pick('นมสมมติ 1 กล่อง', ['product', 'grams']), ['PRD2', 200]);
+  assert.deepEqual(pick('นมสมมติ 150 กรัม', ['product', 'grams']), ['PRD2', 150]);
+  assert.deepEqual(pick('ยี่ห้อเอ บาร์สมมติ 2 ซอง', ['product', 'servings']), ['PRD4', 2]);
+  assert.deepEqual(pick('โจ๊กสมมติ', ['product', 'ref']), ['PRD3', undefined]);
+  assert.deepEqual(pick('ต้มจืดสมมติ', ['ref', 'grams', 'qty']), ['BAN1', 300, '1 จาน (300 ก.)']);
+  assert.deepEqual(pick('กินต้มจืดสมมติ 2 ชาม มื้อเย็น', ['ref', 'grams', 'meal']), ['BAN1', 600, 'dinner']);
+  assert.deepEqual(pick('ไข่ต้ม ๒ ฟอง', ['ref', 'grams', 'qty']), ['Y1', 100, '2 ฟอง (100 ก.)']);
+  assert.deepEqual(pick('ข้าวสวย 1.5 ทัพพี มื้อเที่ยง', ['ref', 'grams', 'meal']), ['Y2', 90, 'lunch']);
+  assert.deepEqual(pick('ข้าวสวย 120 ก.', ['ref', 'grams', 'qty']), ['Y2', 120, '120 ก.']);
+});
+test('ทางลัด: ไม่ตรงทั้งชื่อ กำกวม ของดิบ ไม่รู้กรัม หรือมีคำเหลือ = null', () => {
+  ['ไข่ต้มยางมะตูม 1 ฟอง', 'ไข่ 2 ฟอง', 'ก๋วยจั๊บ 100 ก.', 'ปลาสมมติ 100 ก.', 'หมู, สับ, ดิบ 100 ก.',
+    'ไข่ต้ม', 'ไข่ต้ม 1 จาน', 'ข้าวสวย 1 ฟอง', 'ต้มจืดสมมติ 1 ทัพพี', 'กาแฟดำ 1 ชิ้น', 'กาแฟดำ 200 ก.', 'บาร์สมมติ 50 ก.',
+    'กาแฟดำ 1 แก้ว ครับ', 'กาแฟดำ ตอนเช้า', 'กาแฟดำ 0 แก้ว', 'กาแฟดำ 30 แก้ว', 'ข้าวสวย 4000 ก.'].forEach(t => assert.equal(fast(t), null, t));
+});
+test('ทางลัด: คำถาม แก้/ลบ หลายเมนู แบ่งกิน วันเวลา น้ำเปล่า ออกกำลัง = null', () => {
+  ['กาแฟดำกี่แคล', 'กาแฟดำได้ไหม', 'กาแฟดำ?', 'แก้ กาแฟดำ 2 แก้ว', 'ลบกาแฟดำ', 'ผิด กาแฟดำ', 'ไม่ใช่ กาแฟดำ',
+    'กาแฟดำ + ไข่ต้ม 1 ฟอง', 'กาแฟดำ, โจ๊กสมมติ', 'กาแฟดำและโจ๊กสมมติ', 'โจ๊กสมมติกับกาแฟดำ', 'กาแฟดำ\nโจ๊กสมมติ',
+    'กินกัน 4 คน โจ๊กสมมติ', 'แบ่งโจ๊กสมมติ', 'ข้าวสวยครึ่งทัพพี', 'เมื่อวาน กาแฟดำ', 'กาแฟดำ 08:30', 'กาแฟดำ 8 โมง', 'กาแฟดำ วันที่ 3',
+    'น้ำเปล่า 1 แก้ว', 'น้ำ 500', 'วิ่ง 30 นาที', 'น้ำหนัก 90'].forEach(t => assert.equal(fast(t), null, t));
+});
+test('ทางลัด: โค้ชเพิ่งถามกลับ (❓) = null · ถ้า undone แล้วใช้ได้', () => {
+  const q = undone => [{ role: 'model', text: 'จดแล้ว\n\n❓ กี่ชิ้น', undone }];
+  assert.equal(fast('กาแฟดำ', q('')), null);
+  assert.ok(fast('กาแฟดำ', q(true)));
+});
+
+// ---------- 5) coachSend จริง (ชีตจำลอง) ----------
+const db = { Log: [], Chat: [], Daily: [], Sets: [] };
+const sheetOf = def => db[def.name] || (db[def.name] = []);
+let gemini = 0, off = 0, prompt = '';
+ctx.rows_ = def => sheetOf(def).map(r => Object.assign({}, r));
+ctx.appendMany_ = (def, list) => { sheetOf(def).push(...plain(list)); };
+ctx.hasSheet_ = () => true;
+ctx.settings_ = () => Object.assign(plain(vm.runInContext('DEFAULT_SET_', ctx)), { plan: { days: [{ name: 'บนสมมติ', items: [{ name: 'ท่าสมมติ', sets: 3, lo: 8, hi: 12 }] }] }, equip: ['db'] });
+ctx.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+ctx.geminiCall_ = parts => { gemini++; prompt = parts[0].text; return JSON.stringify({ reply: 'จดแล้ว', entries: [] }); };
+ctx.prefetchOff_ = () => { off++; };
+
+test('coachSend ทางลัด: ไม่เรียก Gemini/เน็ต บันทึก 1 แถว ส่งซ้ำไม่เบิ้ล', () => {
+  const r = ctx.coachSend('กาแฟดำ 1 แก้ว', []);
+  assert.deepEqual([gemini, off, r.sent.model, r.sent.ms.ai, r.sent.entries], [0, 0, 'fast', 0, 1]);
+  assert.equal(db.Log.length, 1); assert.equal(db.Log[0].kcal, 10); assert.match(db.Log[0].note, /ของประจำ PRD1/);
+  assert.equal(db.Chat.length, 2); assert.match(db.Chat[1].text, /ของประจำ PRD1/); assert.match(db.Chat[1].text, /วันนี้กินแล้ว 10 แคล/);
+  const again = ctx.coachSend('กาแฟดำ 1 แก้ว', []);
+  assert.deepEqual([again.sent.dup, db.Log.length, gemini], [true, 1, 0]);
+});
+test('coachSend ทางลัดจากตาราง: แคลคิดตามกรัม', () => {
+  const r = ctx.coachSend('ไข่ต้ม 2 ฟอง', []);
+  assert.deepEqual(plain([r.sent.model, r.logAdd[0].kcal, r.logAdd[0].qty, gemini]), ['fast', 150, '2 ฟอง (100 ก.)', 0]);
+});
+test('coachSend: ไม่เข้าทางลัด หรือ fastFood_ พัง = ไป Gemini', () => {
+  ctx.coachSend('กินข้าวมันไก่สมมติ 1 จาน', []);
+  assert.equal(gemini, 1);
+  const keep = ctx.fastFood_;
+  ctx.fastFood_ = () => { throw new Error('boom'); };
+  const r = ctx.coachSend('โจ๊กสมมติ', []);
+  ctx.fastFood_ = keep;
+  assert.equal(gemini, 2); assert.notEqual(r.sent.model, 'fast');
+});
+
+// ---------- 6) บริบทย่อตอนจดอาหาร ----------
+test('foodOnly: เฉพาะข้อความจดอาหารล้วน', () => {
+  ['กินข้าวมันไก่ 1 จาน', 'หมูปิ้ง 5 ไม้', 'มื้อเช้า โจ๊ก'].forEach(t => assert.ok(ctx.foodOnly_(t), t));
+  ['', 'สวัสดี', 'กินอะไรดี', 'กินแล้วเวทได้ไหม', 'กินข้าว 1 จาน แล้วปวดท้อง', 'นอน 5 ชม. กิน กาแฟ', 'น้ำหนัก 90 กก.', 'ชั่งได้ 90 โล กินข้าว'].forEach(t => assert.ok(!ctx.foodOnly_(t), t));
+});
+test('foodOnly: ค่าที่คืนเท่าเดิมทุกตัว ตัดแค่บรรทัดฝึก/นอน', () => {
+  const today = ctx.today_(), s = ctx.settings_();
+  db.Daily.push({ date: today, steps: 3000, sleep_min: 300, sleep_from: '01:00', sleep_to: '06:00' });
+  db.Sets.push({ date: today, session_id: 'S1', ex_name: 'ท่าสมมติ', reps: 10, kg: 5, feel: '' });
+  const q = { th: 'คำคมสมมติ' };
+  const full = plain(ctx.coachContext_(s, db.Log, today, q, { compact: true }));
+  const slim = plain(ctx.coachContext_(s, db.Log, today, q, { compact: true, foodOnly: true }));
+  const { text: a, ...va } = full, { text: b, ...vb } = slim;
+  assert.deepEqual(vb, va);
+  [/อุปกรณ์:/, /แผนวัน/, /ฝึก \d{4}/, /การนอน/, /คำคม/, /ชวนเดิน/].forEach(re => { assert.match(a, re); assert.doesNotMatch(b, re); });
+  [/โปรไฟล์:/, /เป้าต่อวัน:/, /วันนี้กินแล้ว/, /รายการวันนี้:/].forEach(re => assert.match(b, re));
 });
 
 process.stdout.write(`\nAll ${passed} food-ai tests passed.\n`);

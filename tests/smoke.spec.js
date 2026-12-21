@@ -601,7 +601,7 @@ test.describe('สูตรคำนวณ', () => {
     }
   });
 
-  test('pick ค้นฐานอาหาร: ประวัติ · ของซอง + · เมนูบ้านมีกรัม + · FoodRef ไม่มี + เปิดฟอร์ม 100 ก.', async ({ page }) => {
+  test('pick ค้นฐานอาหาร: ประวัติ · ของซอง · เมนูบ้าน · ตาราง มี + ทุกแถว · แตะชื่อเปิดฟอร์ม 100 ก.', async ({ page }) => {
     const calls = [];
     const pr = await openApp(page, { calls, catalog: FAKE_CAT });
     await page.evaluate(() => {
@@ -623,11 +623,12 @@ test.describe('สูตรคำนวณ', () => {
     await page.locator('#pq').fill('เมนูบ้าน');
     const home = page.locator('.prow', { hasText: 'เมนูบ้านสมมติ' });
     await expect(home.locator('.plus')).toBeVisible();
-    await expect(page.locator('.prow', { hasText: 'เมนูบ้านไม่มีกรัม' }).locator('.plus')).toHaveCount(0);
+    await expect(page.locator('.prow', { hasText: 'เมนูบ้านไม่มีกรัม' }).locator('.plus')).toBeVisible();
     await page.locator('#pq').fill('ของทดสอบ');
     const ref = page.locator('.prow', { hasText: 'ของทดสอบ ก' });
     await expect(ref).toBeVisible();
-    await expect(ref.locator('.plus')).toHaveCount(0);
+    await expect(ref.locator('.plus')).toBeVisible();
+    await expect(ref.locator('.mac')).toContainText('โปรตีน');
     await ref.locator('.pb').click();
     await expect(page.locator('#f_qty')).toHaveValue('100 ก.');
     await expect(page.locator('#f_kcal')).toHaveValue('123');
@@ -1383,6 +1384,164 @@ test.describe('หน้าฝึกใหม่: แถบย่อ 7 วัน
     await expect(page.locator('#app .t-phase-bar')).toHaveCount(0);
     await expect(page.locator('#app .t-wk-bar')).toBeVisible();
     await expect(page.locator('#app')).toContainText('ออกกำลังตามคลิป Kettlebell');
+    expect(pr).toEqual([]);
+  });
+});
+
+// ข้อมูลสมมติล้วน
+test.describe('กล่องรอโค้ช + จดเร็ว', () => {
+  const reply = (id, model) => ({ delta: true, logAdd: [], chat: [
+    { msg_id: id, role: 'user', text: 'ทดสอบ', at: TODAY + ' 12:00:00' },
+    { msg_id: id + 'R', role: 'model', text: 'ตอบสมมติ ' + id, at: TODAY + ' 12:00:05', log_ids: '' }],
+    sent: { msg_id: id, entries: 0, model, ms: { prep: 10, ai: 0, write: 1000, total: 1100 } } });
+  const startWait = (page, n = 0) => page.evaluate(nn => { D.gemini = 'k'; go('coach'); pending = { text: 'ทดสอบ', n: nn, t0: Date.now() }; render(); startWaitTick(); }, n);
+  const ageWait = (page, sec) => page.evaluate(s => { pending.t0 = Date.now() - s * 1000; }, sec);
+
+  test('3 ขั้นตามเวลา · ช้ากว่าปกติ · ยกเลิกโผล่ที่ 18 วิ · tick ไม่ render ทั้งหน้า · ไม่ล้น 390px', async ({ page }) => {
+    const pr = await openApp(page);
+    await startWait(page);
+    await page.waitForFunction(() => apiLive === 0 && tipState !== 'loading');
+    await page.evaluate(() => { document.querySelector('.waitbox').dataset.keep = '1'; });
+    const stat = page.locator('#waitStat'), on = page.locator('.wstep.on'), cancel = page.locator('#waitCancel');
+    await expect(page.locator('.wstep')).toHaveCount(3);
+    await expect(stat).toHaveText('น่าจะกำลังส่งข้อความ… 0 วิ · ปกติ 5–12 วิ');
+    await ageWait(page, 5);
+    await expect(stat).toContainText('น่าจะกำลังคิดแคล… 5 วิ');
+    await expect(on).toContainText('โค้ชคิดแคล');
+    await ageWait(page, 11);
+    await expect(on).toContainText('บันทึก');
+    await ageWait(page, 17);
+    await expect(stat).toHaveText('ช้ากว่าปกติ 17 วิ · ปกติ 5–12 วิ');
+    await expect(cancel).toBeHidden();
+    await ageWait(page, 18);
+    await expect(cancel).toBeVisible();
+    expect((await cancel.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('.waitbox')).toHaveAttribute('data-keep', '1');
+    expect(await page.evaluate(() => { const a = document.getElementById('app'), r = document.querySelector('.waitbox').getBoundingClientRect(); return a.scrollWidth <= a.clientWidth && r.right <= 390; })).toBe(true);
+    await cancel.click();
+    expect(await page.evaluate(() => pending.canceled)).toBe(true);
+    expect(pr.filter(x => !x.startsWith('dialog'))).toEqual([]);
+  });
+
+  test('ช่วงปกติจากประวัติเวลา: ต้องมี ≥3 ครั้ง · แยกข้อความ/มีรูป · เก็บ ≤10 ตัวเลข', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const out = [waitRange(false), waitRange(true)];
+      waitRecord(false, 3000); waitRecord(false, 4000);
+      out.push(waitRange(false));
+      waitRecord(false, 6000);
+      out.push(waitRange(false), waitRange(true));
+      for (let i = 0; i < 15; i++) waitRecord(true, 9000 + i * 100);
+      out.push(JSON.parse(localStorage.getItem('lp_wait')).p.length);
+      return out;
+    });
+    expect(r).toEqual([[5, 12], [8, 18], [5, 12], [3, 4], [8, 18], 10]);
+  });
+
+  test('บันทึกเวลาเฉพาะรอบที่ผ่าน AI · fast แสดง "จดไว ไม่ผ่าน AI"', async ({ page }) => {
+    for (const [model, count] of [['fast', 0], ['gemini-x', 1]]) {
+      const p = await page.context().newPage();
+      await openApp(p, { coachReply: reply('M' + count, model) });
+      await p.evaluate(() => { localStorage.removeItem('lp_wait'); D.gemini = 'k'; go('coach'); });
+      await p.locator('#cmsg').fill('ทดสอบ');
+      await p.evaluate(() => { sendChat(); pending.t0 -= 4000; });
+      const bub = p.locator('.mrow.m .bub', { hasText: 'ตอบสมมติ M' + count });
+      await expect(bub).toBeVisible();
+      if (model === 'fast') { await expect(bub.locator('.at')).toContainText('จดไว ไม่ผ่าน AI'); await expect(bub.locator('.at')).not.toContainText('AI 0 วิ'); }
+      else await expect(bub.locator('.at')).toContainText('AI 0 วิ');
+      expect(await p.evaluate(() => waitHist().t.length)).toBe(count);
+      await p.close();
+    }
+  });
+
+  test('รูปส่งโค้ชย่อด้านยาว 1024 · รูปหุ่นคง 1600', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(async () => {
+      const c = document.createElement('canvas'); c.width = 2400; c.height = 1200;
+      const file = new File([await new Promise(ok => c.toBlob(ok, 'image/png'))], 'a.png', { type: 'image/png' });
+      const size = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.width); i.src = src; });
+      return [await size('data:image/jpeg;base64,' + await shrinkImage(file)), String(makeThumb).includes('1600')];
+    });
+    expect(r).toEqual([1024, true]);
+  });
+
+  test('pick ค้นไม่เจอ: ถามโค้ช AI เติมช่องพิมพ์ ไม่ส่งเอง ไม่ทับร่าง · ฐานยังโหลด = ยังไม่แสดง · escape คำค้น', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls });
+    const q = '<img src=x onerror=alert(1)>\'"ไม่มีเมนูนี้';
+    await page.evaluate(() => openPick('lunch'));
+    await page.waitForFunction(() => FOOD_CAT && !FOOD_CAT_BUSY);
+    await page.evaluate(() => { FOOD_CAT_BUSY = Promise.resolve(); });
+    await page.locator('#pq').fill(q);
+    await expect(page.locator('.askai')).toHaveCount(0);
+    await page.evaluate(() => { FOOD_CAT_BUSY = null; pickList(); });
+    await expect(page.locator('.askai')).toHaveText('💬 ถามโค้ช AI: “' + q + '”');
+    await expect(page.locator('#plist > :first-child')).toHaveClass('askai');
+    await expect(page.locator('#plist img')).toHaveCount(0);
+    await page.evaluate(() => { document.getElementById('cmsg').value = 'ร่างเดิม'; });
+    await page.locator('.askai').click();
+    await expect(page.locator('#cmsg')).toHaveValue('ร่างเดิม\n' + q);
+    expect(await page.evaluate(() => [tab, pending])).toEqual(['coach', null]);
+    expect(calls).toEqual([]);
+    expect(pr).toEqual([]);
+  });
+
+  test('หน้า add: บันทึกด่วนเมื่อมีชื่อ+แคล · กดรัวบันทึกครั้งเดียว', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls });
+    await page.evaluate(() => openForm('food', 'lunch'));
+    const btn = page.locator('#saveBtn');
+    await page.locator('#f_kcal').fill('350');
+    await expect(btn).toHaveText('บันทึก (350 แคล)');
+    await page.locator('#f_name').fill('เมนูด่วนสมมติ');
+    await expect(btn).toHaveText('บันทึกด่วน (350 แคล)');
+    await page.evaluate(() => { const b = document.getElementById('saveBtn'); b.click(); b.click(); saveForm(); });
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0].args[0]).toMatchObject({ name: 'เมนูด่วนสมมติ', kcal: 350, meal: 'lunch' });
+    expect(await page.evaluate(() => D.log.filter(l => l.name === 'เมนูด่วนสมมติ').length)).toBe(1);
+    expect(pr).toEqual([]);
+  });
+
+  test('ปรับ P/C/F ตามแคลใหม่: ไม่มี parts · ฐานเดิม ไม่คูณทบ ไม่เปลี่ยนเอง', async ({ page }) => {
+    const pr = await openApp(page);
+    await page.evaluate(() => { D.log.push({ log_id: 'MF1', date: todayIso(), time: '12:00', kind: 'food', meal: 'lunch', name: 'เมนูสมมติ', qty: '1 จาน', kcal: 400, protein: 20, carb: 40, fat: 10 }); editLog('MF1'); });
+    const fix = page.locator('#macroFix'), vals = () => Promise.all(['protein', 'carb', 'fat'].map(n => page.locator('#f_' + n).inputValue()));
+    await expect(fix).toBeHidden();
+    await page.locator('#f_kcal').fill('5');
+    await page.locator('#f_kcal').fill('600');
+    expect(await vals()).toEqual(['20', '40', '10']);
+    await fix.click();
+    expect(await vals()).toEqual(['30', '60', '15']);
+    await expect(fix).toBeHidden();
+    await page.locator('#f_kcal').fill('800');
+    await fix.click();
+    expect(await vals()).toEqual(['40', '80', '20']);
+    await page.locator('#f_protein').fill('33');
+    await page.locator('#f_kcal').fill('400');
+    await fix.click();
+    expect(await vals()).toEqual(['16.5', '40', '10']);
+    expect(pr).toEqual([]);
+  });
+
+  test('ปรับ P/C/F ตามแคลใหม่: มี parts ผลรวมส่วนย่อยตรงกับยอดรวม', async ({ page }) => {
+    const calls = [];
+    const pr = await openApp(page, { calls });
+    await page.evaluate(() => {
+      const parts = [{ n: 'ข้าว', q: '1 ทัพพี', k: 100, p: 2, c: 22, f: 0, s: '80 ก.' }, { n: 'กับสมมติ', q: '1 ที่', k: 200, p: 12, c: 8, f: 9, s: '' }, { n: 'ไข่สมมติ', q: '1 ฟอง', k: 100, p: 6, c: 1, f: 7, s: '' }];
+      D.log.push({ log_id: 'MF2', date: todayIso(), time: '12:00', kind: 'food', meal: 'lunch', name: 'จานสมมติ', qty: '1 จาน', kcal: 400, protein: 20, carb: 31, fat: 16, parts: JSON.stringify(parts) });
+      editLog('MF2');
+    });
+    await page.locator('#f_kcal').fill('501');
+    await page.locator('#macroFix').click();
+    const r = await page.evaluate(() => ({ k: F._parts.map(p => p.k), sum: ['p', 'c', 'f'].map(x => r1(F._parts.reduce((a, p) => a + p[x], 0))), tot: [F.protein, F.carb, F.fat] }));
+    expect(r.k.reduce((a, b) => a + b, 0)).toBe(501);
+    expect(r.tot).toEqual(r.sum);
+    await expect(page.locator('#f_kcal')).toHaveValue('501');
+    await page.locator('#saveBtn').click();
+    await expect.poll(() => calls.length).toBe(1);
+    const o = calls[0].args[0], ps = JSON.parse(o.parts);
+    expect([o.kcal, ps.reduce((a, p) => a + p.k, 0)]).toEqual([501, 501]);
+    expect(o.protein).toBe(Math.round(ps.reduce((a, p) => a + p.p, 0) * 10) / 10);
     expect(pr).toEqual([]);
   });
 });

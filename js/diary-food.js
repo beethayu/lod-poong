@@ -116,6 +116,7 @@ function renderFoodStep() {
 }
 function initParts() {
   if (!F) return;
+  delete F._mbase;
   const ps = F.kind === 'food' ? partsOf(F) : [];
   if (ps.length >= 2) {
     F._parts = ps.map(p => ({ n: String(p.n || '').trim(), q: String(p.q || '').trim(),
@@ -128,20 +129,68 @@ function initParts() {
     initSingleBase();
   }
 }
+// รายการใหม่ที่มีชื่อ + แคลแล้ว = กดบันทึกได้เลย (ปุ่มเดียวกับบันทึกปกติ)
+function saveLabel() {
+  const tk = Math.max(0, Math.round(num(F.kcal)));
+  if (!(tk > 0)) return 'บันทึก';
+  return `${!F.log_id && String(F.name || '').trim() ? 'บันทึกด่วน' : 'บันทึก'} (${fmt(tk)} แคล)`;
+}
 function updateSaveBtn() {
   const sb = document.getElementById('saveBtn');
   if (!sb || !F || F.kind !== 'food') return;
-  const tk = Math.max(0, Math.round(num(F.kcal)));
-  sb.textContent = tk > 0 ? `บันทึก (${fmt(tk)} แคล)` : 'บันทึก';
+  sb.textContent = saveLabel();
+}
+// ---------- แก้แคลเอง → ปรับ P/C/F ตามสัดส่วนจากค่าก่อนแก้ (กดปุ่มเท่านั้น) ----------
+function keepMacroBase() {
+  if (F._mbase) return;
+  const k = num(F.kcal), p = num(F.protein), c = num(F.carb), f = num(F.fat);
+  if (k > 0 && (p > 0 || c > 0 || f > 0)) F._mbase = { k, p, c, f, parts: F._parts && F._parts.length >= 2 ? F._parts.map(x => Object.assign({}, x)) : null };
+}
+function macroFixNeeded() {
+  const b = F && F._mbase, k = Math.round(num(F && F.kcal));
+  if (!b || !(k > 0)) return false;
+  if (b.parts) return k !== Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
+  return ['protein', 'carb', 'fat'].some((n, i) => Math.abs(num(F[n]) - r1([b.p, b.c, b.f][i] * k / b.k)) > 0.05);
+}
+function updateMacroFix() {
+  const el = document.getElementById('macroFix');
+  if (el) el.style.display = macroFixNeeded() ? 'flex' : 'none';
+}
+function applyMacroFix() {
+  if (!macroFixNeeded()) return;
+  readForm();
+  const b = F._mbase, k = Math.round(num(F.kcal));
+  if (!b.parts) {
+    const r = k / b.k;
+    setField('protein', r1(b.p * r)); setField('carb', r1(b.c * r)); setField('fat', r1(b.f * r));
+    initSingleBase(); renderFoodStep(); updateMacroFix();
+    return;
+  }
+  const r = k / b.parts.reduce((a, p) => a + num(p.k), 0);
+  if (!(r > 0) || !isFinite(r)) return;
+  const ps = b.parts.map(p => Object.assign({}, p, { k: Math.round(num(p.k) * r), p: r1(num(p.p) * r), c: r1(num(p.c) * r), f: r1(num(p.f) * r) }));
+  // เศษจากการปัดไปลงรายการที่แคลมากสุด ให้ผลรวมส่วนย่อย = แคลรวม
+  const big = ps.reduce((m, p) => p.k > m.k ? p : m, ps[0]);
+  big.k = Math.max(0, big.k + k - ps.reduce((a, p) => a + p.k, 0));
+  F._parts = ps;
+  F._pbase = ps.map(p => { const g = partGrams(p.s); return { k: p.k, p: p.p, c: p.c, f: p.f, g: g > 0 ? g : null, s: p.s }; });
+  F._pu = ps.map((p, i) => mkU(p.q, F._pbase[i].g));
+  F.kcal = k;
+  ['p', 'c', 'f'].forEach((x, i) => { F[['protein', 'carb', 'fat'][i]] = r1(ps.reduce((a, p) => a + num(p[x]), 0)); });
+  F.parts = JSON.stringify(ps);
+  const sc = document.getElementById('app').scrollTop;
+  render(); document.getElementById('app').scrollTop = sc;
 }
 function onFoodNumEdit(field, val) {
   if (!F || F.kind !== 'food') return;
+  if (field === 'kcal') keepMacroBase(); else delete F._mbase;
   F[field] = val;
   if (!F._parts || F._parts.length < 2) {
     initSingleBase();
     renderFoodStep();
   }
   updateSaveBtn();
+  updateMacroFix();
 }
 function onQtyEdit(val) {
   if (!F || F.kind !== 'food') return;
@@ -150,6 +199,7 @@ function onQtyEdit(val) {
 }
 function applyFoodU() {
   const u = F._su, b = F._sbase, r = uRatio(u);
+  delete F._mbase;
   setField('kcal', Math.max(0, Math.round(b.k * r)));
   setField('protein', Math.max(0, r1(b.p * r)));
   setField('carb', Math.max(0, r1(b.c * r)));
@@ -158,6 +208,7 @@ function applyFoodU() {
   if (u.noteG > 0) setField('note', scaleGrams(b.note, r));
   renderFoodStep();
   updateSaveBtn();
+  updateMacroFix();
 }
 function foodStepReady() {
   if (!F || F.kind !== 'food' || (F._parts && F._parts.length >= 2)) return false;
@@ -346,6 +397,7 @@ function editPartKcal(i, val) {
 }
 function syncPartsTotals() {
   if (!F || !F._parts || !F._parts.length) return;
+  delete F._mbase; updateMacroFix();
   const totK = Math.round(F._parts.reduce((a, p) => a + num(p.k), 0));
   setField('kcal', totK);
   setField('protein', r1(F._parts.reduce((a, p) => a + num(p.p), 0)));
@@ -413,14 +465,15 @@ function addHtml() {
         <label class="fm carb"><span>คาร์บ</span><div class="fmi"><input id="f_carb" type="text" inputmode="decimal" placeholder="0" value="${v('carb')}" oninput="onFoodNumEdit('carb',this.value)"><small>ก.</small></div></label>
         <label class="fm fat"><span>ไขมัน</span><div class="fmi"><input id="f_fat" type="text" inputmode="decimal" placeholder="0" value="${v('fat')}" oninput="onFoodNumEdit('fat',this.value)"><small>ก.</small></div></label>
       </div>
+      <button type="button" class="btn full" id="macroFix" style="display:${macroFixNeeded() ? 'flex' : 'none'};margin-top:10px" onclick="applyMacroFix()">ปรับ P/C/F ตามแคลใหม่</button>
       ${hasP ? '' : `<div class="ustep" id="fScaleBar" style="margin-top:10px">${uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'ratioFood(')}</div>`}
     </div><div class="note" id="aiNote" style="margin:6px 2px 0"></div>`;
     rows = `${sumCard}
       <div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
-      <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน" oninput="onQtyEdit(this.value)"')}</div>
+      <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="F.name=this.value;updateSaveBtn();suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน" oninput="onQtyEdit(this.value)"')}</div>
       ${hasP ? partsEditHtml() : (F._addPart ? addPartFormHtml(true) : `<button type="button" class="paddbtn solo" onclick="openAddPart()">＋ เพิ่มส่วนประกอบ</button>`)}
       <div class="flbl">เคยกิน (แตะเพื่อใช้ค่าเดิม)</div><div class="sugg" id="sugg">${suggHtml(F.name)}</div>`;
-    foot = `<div class="fstick"><div class="in">${hasP ? '' : `<button type="button" class="btn" id="aiBtn" style="flex:1" onclick="aiEstimate()">✨ ประมาณ</button>`}<button type="button" class="btn pri" id="saveBtn" style="flex:1.6" onclick="saveForm()">${totK > 0 ? `บันทึก (${fmt(totK)} แคล)` : 'บันทึก'}</button></div></div>`;
+    foot = `<div class="fstick"><div class="in">${hasP ? '' : `<button type="button" class="btn" id="aiBtn" style="flex:1" onclick="aiEstimate()">✨ ประมาณ</button>`}<button type="button" class="btn pri" id="saveBtn" style="flex:1.6" onclick="saveForm()">${saveLabel()}</button></div></div>`;
   } else if (k === 'exercise') {
     const isBike = /ปั่น/.test(F.name || '');
     rows = `<div class="flbl">ทำอะไร (แตะเลือก หรือพิมพ์เอง)</div><div class="sugg">${EX_MET.filter(([n]) => n !== 'ปั่นจักรยาน' && !/^ปั่นอยู่กับที่ \(/.test(n)).map(([n]) => `<button class="chip ${F.name === n ? 'on' : ''}" onclick="readForm();F.name='${n}';render()">${n}</button>`).join('')}</div>
@@ -499,12 +552,25 @@ function pickListHtml() {
       <button class="star ${on ? 'on' : ''}" onclick="toggleFav('${l.log_id}')" aria-label="รายการโปรด">${on ? '★' : '☆'}</button>${act}</div>`;
   }).join('');
   const empty = !list.length ? `<div class="empty">${q ? 'ยังไม่เคยจด "' + esc(P.q) + '"' : P.seg === 'fav' ? 'ยังไม่มีรายการโปรด — ไปที่ ประวัติ แล้วแตะ ☆ อาหารที่กินประจำ' : 'ยังไม่มีประวัติ จดไปเรื่อย ๆ แล้วจะขึ้นตรงนี้'}</div>` : '';
-  return `${list.length ? `<div class="card">${rows}</div><p class="note" style="margin:6px 2px">แตะ ＋ = จดเลย (ค่าเดิม) · แตะชื่อ = แก้ปริมาณก่อนจด · ☆ = รายการโปรด</p>` : empty}
+  // ไม่เจอทั้งประวัติและฐานอาหาร (ฐานยังโหลดอยู่ = ยังไม่สรุป)
+  const none = q && !list.length && !FOOD_CAT_BUSY && !catSearch(P.q, list).length;
+  const ask = none ? `<button type="button" class="askai" onclick="askCoach()">💬 ถามโค้ช AI: “${esc(P.q.trim())}”</button>` : '';
+  return `${ask}${list.length ? `<div class="card">${rows}</div><p class="note" style="margin:6px 2px">แตะ ＋ = จดเลย (ค่าเดิม) · แตะชื่อ = แก้ปริมาณก่อนจด · ☆ = รายการโปรด</p>` : empty}
     ${catSectionsHtml(P.q, list)}
     <div class="sec"><h3>${q ? 'ไม่ใช่อันนี้?' : 'เมนูใหม่'}</h3></div>
     <div class="card"><button class="row" onclick="pickNew(true)"><div class="ico">✨</div><div class="grow"><div class="t1">ให้ AI ประมาณ${q ? ' "' + esc(P.q) + '"' : ''}</div><div class="t2">พิมพ์ชื่อ + ปริมาณ แล้ว AI เติมแคลให้</div></div><span>›</span></button>
       <button class="row" onclick="pickNew(false)"><div class="ico">✏️</div><div class="grow"><div class="t1">กรอกเอง</div><div class="t2">รู้ค่าจากฉลาก/แอปอื่น</div></div><span>›</span></button>
       <button class="row" onclick="go('coach')"><div class="ico">📷</div><div class="grow"><div class="t1">ถ่ายรูปอาหาร/ฉลากส่งโค้ช</div><div class="t2">AI ดูรูปแล้วจดให้</div></div><span>›</span></button></div>`;
+}
+// ไปแท็บโค้ชพร้อมเติมคำค้น ไม่ส่งเอง · มีข้อความร่างอยู่ = ต่อบรรทัดใหม่
+function askCoach() {
+  const q = String(P && P.q || '').trim(); if (!q) return;
+  P = null; go('coach');
+  const ta = document.getElementById('cmsg'); if (!ta) return;
+  const draft = ta.value.replace(/\s+$/, '');
+  if (!draft) ta.value = q;
+  else if (draft.split('\n').indexOf(q) < 0) ta.value = draft + '\n' + q;
+  growTa(ta);
 }
 function pickTime() { return P.date === todayIso() ? nowHM() : { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[P.meal]; }
 function quickAdd(id) {
@@ -578,7 +644,6 @@ function catIdx() {
   FOOD_IDX = { src: FOOD_CAT, items, units };
   return FOOD_IDX;
 }
-const catInstant = it => (it.t === 'prod' && it.per === 'serving') || (it.t === 'home' && it.g > 0);
 function catFoodName(it) { return it.brand ? it.name + ' (' + it.brand + ')' : it.name; }
 // หน่วยที่ตรงชัดเจนเพียงอันเดียว (applies มีชื่ออาหาร) → ใช้หน่วยนั้น ไม่งั้นใช้ 100 ก.
 function catUnitFor(it, ix) {
@@ -629,11 +694,10 @@ function catSectionsHtml(q, hist) {
   return catSearch(q, hist).map(([title, ids]) => {
     const rows = ids.map(i => {
       const it = ix.items[i], l = catBase(i), key = pickKey(l), on = P.items[key];
-      const act = !catInstant(it) ? '<span class="pgo">›</span>'
-        : on ? `<div class="pstep"><button type="button" class="ps-b" onclick="pickStep('cat:${i}',-1)" aria-label="ลดจำนวน">−</button><span class="ps-v">${fmtAmt(on.u.amt)}</span><button type="button" class="ps-b" onclick="pickStep('cat:${i}',1)" aria-label="เพิ่มจำนวน">+</button></div>`
+      const act = on ? `<div class="pstep"><button type="button" class="ps-b" onclick="pickStep('cat:${i}',-1)" aria-label="ลดจำนวน">−</button><span class="ps-v">${fmtAmt(on.u.amt)}</span><button type="button" class="ps-b" onclick="pickStep('cat:${i}',1)" aria-label="เพิ่มจำนวน">+</button></div>`
         : `<button class="plus" onclick="catAdd(${i})" aria-label="เพิ่ม"><span>+</span></button>`;
       return `<div class="prow"><button class="pb" onclick="catOpen(${i})"><div class="t1">${esc(l.name)}</div>
-        <div class="t2"><b style="color:var(--ink)">${fmt(l.kcal)} แคล</b> · ${esc(l.qty)}${it.t === 'ref' || it.t === 'home' && !(it.g > 0) ? ' · แตะเพื่อใส่ปริมาณ' : ''}</div><div class="mac">${macroTxt(l)}</div></button>${act}</div>`;
+        <div class="t2"><b style="color:var(--ink)">${fmt(l.kcal)} แคล</b> · ${esc(l.qty)}${it.t === 'ref' || it.t === 'home' && !(it.g > 0) ? ' · แตะชื่อเพื่อแก้ปริมาณ' : ''}</div><div class="mac">${macroTxt(l)}</div></button>${act}</div>`;
     }).join('');
     return `<div class="sec"><h3>${title}</h3></div><div class="card">${rows}</div>`;
   }).join('');
@@ -702,9 +766,11 @@ function aiEstimate() {
   api('estimateFood', [F.name, F.qty]).then(r => {
     if (tab !== 'add') return;
     ['qty', 'kcal', 'protein', 'carb', 'fat'].forEach(n => setField(n, r[n]));
+    delete F._mbase;
     initSingleBase();
     renderFoodStep();
     updateSaveBtn();
+    updateMacroFix();
     if (btn) { btn.disabled = false; btn.textContent = '✨ ประมาณใหม่'; }
     if (note) note.textContent = '≈ ค่าประมาณ' + (r.note ? ' · ' + r.note : '') + ' — แก้ตัวเลขได้ก่อนบันทึก';
   }).catch(e => {
@@ -755,6 +821,7 @@ function readForm() {
   });
 }
 function saveForm() {
+  if (!F) return;   // กดรัว: ฟอร์มถูกบันทึกและปิดไปแล้ว
   readForm();
   const o = Object.assign({}, F); delete o.back; delete o.placeholder;
   if (o.kind === 'food' && F._parts) {

@@ -279,6 +279,11 @@
   .mrow.u .bub { background: linear-gradient(135deg,#2f7a6b,#1E4D45); color: #fff; border-bottom-right-radius: 6px; }
   .mrow.m .bub { background: #fff; border: 1px solid #DCEDE4; border-bottom-left-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
   .bub .at { display: block; font-size: 11px; opacity: .6; margin-top: 2px; text-align: right; }
+  .bub.waitbox { color: var(--muted); white-space: normal; min-width: 0; }
+  .wstep { font-size: 13px; opacity: .55; } .wstep.on { opacity: 1; font-weight: 700; color: var(--brand); font-size: 15px; }
+  .wstat { margin-top: 6px; font-size: 13.5px; }
+  .waitbox .btn { width: 100%; margin-top: 8px; }
+  .askai { display: block; width: 100%; min-height: 44px; margin: 8px 0; padding: 10px 14px; border: 1px solid var(--brand); border-radius: 12px; background: #fff; color: var(--brand); font-size: 15px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
   .bub .ph { display: block; font-size: 13px; opacity: .9; margin-bottom: 2px; }
   .ec2 { margin-left: 38px; width: calc(86% - 38px); background: #fff; border-radius: 16px; overflow: hidden; border: 1px solid #CFE8DA; box-shadow: 0 2px 8px rgba(23,105,77,.08); }
   .ec2 .eh { background: linear-gradient(90deg,#E3F5EC,#F3FBF7); color: #17694D; font-weight: 700; font-size: 13.5px; padding: 8px 12px; display: flex; justify-content: space-between; }
@@ -703,9 +708,9 @@
     .prow .plus span { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--brand); color: var(--brand); display: grid; place-items: center; font-size: 20px; line-height: 1; font-weight: 600; }
     .prow .plus.done span { background: var(--brand); color: #fff; }
     .pstep { display: flex; align-items: center; flex: none; margin-right: 6px; }
-    .pstep .ps-b { width: 40px; height: 44px; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: var(--brand); }
+    .pstep .ps-b { width: 44px; height: 44px; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: var(--brand); }
     .pstep .ps-v { min-width: 26px; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
-    .mac { font-size: 12.5px; color: var(--muted); }
+    .mac { font-size: 13px; color: var(--muted); }
     .mac b { font-weight: 600; }
     .exprev { padding: 12px 14px; border-top: 1px solid var(--line); background: var(--brand-soft); color: var(--brand-d); font-size: 14px; }
     .aibox .note { margin: 6px 2px 0; }

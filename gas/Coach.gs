@@ -137,6 +137,7 @@ function caffCut_(recBed) {
 // สรุปข้อมูลจริงให้ AI เห็น (quote = คำคมวันนี้จากการ์ด ไม่ส่งก็ได้)
 function coachContext_(s, log, today, quote, opt) {
   const compact = !!(opt && opt.compact);
+  const foodOnly = !!(opt && opt.foodOnly);   // จดอาหารล้วน: ไม่ใส่บรรทัดฝึก/นอน/คำคม/NEAT/ชวนเดิน (ค่าที่คืนเท่าเดิม)
   const daily = {};
   if (hasSheet_(SH_.DAILY)) rows_(SH_.DAILY).forEach(r => daily[r.date] = r);
   const cyc = cyclingInfo_(s, daily, today);
@@ -189,12 +190,12 @@ function coachContext_(s, log, today, quote, opt) {
     if (g.length) p.push(g.join(', '));
     if (p.length) dl.push(`- ${d}: ${p.join(' · ')}`);
   }
-  if (dl.length) { lines.push('ก้าวเดิน / การนอน / ร่างกาย (จากนาฬิกา Garmin, นอนและ HRV = คืนก่อนวันนั้น · Body Battery 0–100 · ความเครียด 0–100 ยิ่งต่ำยิ่งดี):'); dl.forEach(x => lines.push(x)); }
+  if (dl.length && !foodOnly) { lines.push('ก้าวเดิน / การนอน / ร่างกาย (จากนาฬิกา Garmin, นอนและ HRV = คืนก่อนวันนั้น · Body Battery 0–100 · ความเครียด 0–100 ยิ่งต่ำยิ่งดี):'); dl.forEach(x => lines.push(x)); }
   // หนี้การนอน 7 วัน + ความสม่ำเสมอเวลาเข้านอน + เวลาเข้านอนแนะนำคืนนี้ + พฤติกรรมรบกวนการนอน
   const trainedToday = sets.some(x => String(x.date) === today) || td.some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name));
   const ss = sleepStats_(daily, today, trainedToday);
   const cCut = caffCut_(ss.recBed), cCutMin = hmToMin_(cCut) || 840;
-  if (ss.n7 > 0 || ss.bedAvg) {
+  if (!foodOnly && (ss.n7 > 0 || ss.bedAvg)) {
     lines.push(`สรุปการนอน 7 คืนล่าสุด: นอนไม่ถึง 6 ชม. ${ss.short7}/${ss.n7} คืน (5 คืนล่าสุด ${ss.short5}/${ss.n5}) · หนี้การนอนสะสม ${ss.debtHr} ชม.` +
       (ss.bedAvg ? ` · เข้านอนเฉลี่ย ${ss.bedAvg} (±${ss.bedSd} น.)${ss.bedSd > 60 ? ' [เวลาเข้านอนแกว่ง >60 น.]' : ''}` : '') +
       (ss.recBed ? ` · แนะนำเข้านอนคืนนี้ ${ss.recBed}` : '') + ` · จุดตัดคาเฟอีน ${cCut}`);
@@ -232,15 +233,15 @@ function coachContext_(s, log, today, quote, opt) {
     if (lateEx.length) hits.push('ออกกำลังหนักช่วงค่ำ (' + lateEx.map(l => l.time + ' ' + l.name).slice(0, 2).join(', ') + ')');
     if (hits.length) slBeh.push(`- ก่อนคืน ${d}${shortTag}: ${hits.join(' · ')}`);
   }
-  if (slBeh.length) {
+  if (slBeh.length && !foodOnly) {
     lines.push('พฤติกรรมที่อาจรบกวนการนอน (7 วันล่าสุด — ใช้เชื่อมโยงกับคืนที่นอนสั้นได้):');
     slBeh.forEach(b => lines.push(b));
   }
   // เตือนจากข้อมูลร่างกาย (ตรงกับ hungerCard / rhrAlert ในหน้าเว็บ)
   const tx = daily[today] || {};
-  if (num_(tx.sleep_min) > 0 && num_(tx.sleep_min) < 360) lines.push('⚠️ เมื่อคืนนอนไม่ถึง 6 ชม. → วันนี้มักหิวง่าย (Al Khatib 2017: นอนน้อยกินเพิ่ม ~385 แคล/วัน) ถ้าถามเรื่องกิน แนะนำแบบอิ่มนาน โปรตีนสูง ไม่ดุ');
+  if (!foodOnly && num_(tx.sleep_min) > 0 && num_(tx.sleep_min) < 360) lines.push('⚠️ เมื่อคืนนอนไม่ถึง 6 ชม. → วันนี้มักหิวง่าย (Al Khatib 2017: นอนน้อยกินเพิ่ม ~385 แคล/วัน) ถ้าถามเรื่องกิน แนะนำแบบอิ่มนาน โปรตีนสูง ไม่ดุ');
   const yx = daily[addDays_(today, -1)] || {};
-  if (num_(yx.sleep_min) > 0 && num_(yx.sleep_min) < 360) {
+  if (!foodOnly && num_(yx.sleep_min) > 0 && num_(yx.sleep_min) < 360) {
     const yt = tot(day(addDays_(today, -1)));
     if (day(addDays_(today, -1)).filter(l => l.kind === 'food').length >= 2 && yt.kcal > tg.kcal * 0.5 && yt.kcal <= tg.kcal + (yt.ex + stepK(addDays_(today, -1))) * eb + 100)
       lines.push('⭐ เมื่อวานนอนไม่ถึง 6 ชม. แต่ยังคุมอาหารอยู่ในเป้า (วันที่ยาก) → ชมเรื่องนี้สั้น ๆ ได้');
@@ -301,7 +302,7 @@ function coachContext_(s, log, today, quote, opt) {
         if (ss.isDebt) sigs.push('อดนอนสะสม (' + ss.short5 + ' ใน 5 คืน)');
         if (bbLow) sigs.push('Body Battery ตอนตื่นต่ำ (' + bbW + ')');
         if (stHi) sigs.push('ความเครียดสูง (' + (num_(tx.stress) > 50 ? num_(tx.stress) : num_(yx.stress)) + ')');
-        lines.push(`⚠️ สัญญาณ NEAT ตก: ก้าว 3 วันล่าสุดเฉลี่ย ${Math.round(avgSteps)} · ปกติ ${Math.round(medSteps)} (−${Math.round((1 - avgSteps / medSteps) * 100)}%) ร่วมกับ${sigs.join(' และ ')} → ร่างกายอาจกำลังลดการขยับตัวเพื่อประหยัดพลังงาน${ss.isDebt ? ' (อธิบายให้ผู้ใช้เข้าใจว่าก้าวตกมาจากอดนอนสะสม ไม่ใช่ขี้เกียจ)' : ''} แนะนำกินให้ถึงเป้า พักฟื้น ไม่ตัดแคลเพิ่ม`);
+        if (!foodOnly) lines.push(`⚠️ สัญญาณ NEAT ตก: ก้าว 3 วันล่าสุดเฉลี่ย ${Math.round(avgSteps)} · ปกติ ${Math.round(medSteps)} (−${Math.round((1 - avgSteps / medSteps) * 100)}%) ร่วมกับ${sigs.join(' และ ')} → ร่างกายอาจกำลังลดการขยับตัวเพื่อประหยัดพลังงาน${ss.isDebt ? ' (อธิบายให้ผู้ใช้เข้าใจว่าก้าวตกมาจากอดนอนสะสม ไม่ใช่ขี้เกียจ)' : ''} แนะนำกินให้ถึงเป้า พักฟื้น ไม่ตัดแคลเพิ่ม`);
       }
     }
   }
@@ -331,7 +332,7 @@ function coachContext_(s, log, today, quote, opt) {
       mealMap[k].kcal += num_(l.kcal); mealMap[k].carb += num_(l.carb);
     });
     const bigMeal = Object.keys(mealMap).some(k => mealMap[k].kcal >= 600 || mealMap[k].carb >= 60);
-    if (stLeft >= 2000 || bigMeal) {
+    if (!foodOnly && (stLeft >= 2000 || bigMeal)) {
       const why = [];
       if (stLeft >= 2000) why.push('ยังเหลือก้าวอีก ' + Math.round(stLeft) + ' ก้าว');
       if (bigMeal) why.push('วันนี้มีมื้อใหญ่/คาร์บสูง');
@@ -356,12 +357,12 @@ function coachContext_(s, log, today, quote, opt) {
   else if (trip && today > trip.to && today <= addDays_(trip.to, 3)) lines.push(`ผู้ใช้เพิ่งกลับจากเดินทาง (${trip.to}) น้ำหนักอาจขึ้น 1–2 กก. จากน้ำ/เกลือ/แป้ง จะลงเองใน 3–5 วัน อย่าตกใจ`);
   // เป้าสัปดาห์ที่ผู้ใช้เลือก
   if (s.wk_goal && s.wk_goal.ids && s.wk_goal.ids.length) lines.push('เป้าสัปดาห์นี้ที่ผู้ใช้เลือกเอง (เริ่ม ' + s.wk_goal.week + ', ทำให้ได้ ' + (s.wk_goal.n || 5) + ' วัน): ' + s.wk_goal.ids.map(k => WK_NAMES_[k] || k).join(' · ') + ' — ชมเมื่อทำได้ ชวนทำต่อ ไม่ต้องตั้งเป้าใหม่ทับ');
-  quoteLines_(quote).forEach(l => lines.push(l));
+  if (!foodOnly) quoteLines_(quote).forEach(l => lines.push(l));
   // การฝึก
   const eq = { none: 'ตัวเปล่า', db: 'ดัมเบล', band: 'ยางยืด', bar: 'บาร์โหนประตู', bench: 'ม้านั่ง/เก้าอี้', ez: 'EZ bar', sand: 'แซนด์แบ็ก (ชอบแบกเดิน/ลันจ์)', gym: 'ยิม' };
   const plan = s.plan && s.plan.days ? s.plan : null;
-  lines.push('อุปกรณ์: ' + ((s.equip || []).map(k => eq[k] || k).join(', ') || 'ยังไม่ได้ตั้ง') + (s.db_kg && s.db_kg.length ? ' · ดัมเบล' + (s.db_adj && s.db_adj.mode === 'adj' ? 'ปรับน้ำหนัก ' + s.db_adj.min + '–' + s.db_adj.max + ' กก. ปรับทีละ ' + s.db_adj.step + ' กก. · ' : ' ') + s.db_kg.join('/') + ' กก.' : '') + (s.sand_kg ? ' · แซนด์แบ็ก ' + s.sand_kg + ' กก.' : ''));
-  if (plan) plan.days.forEach((d, i) => lines.push(`แผนวัน ${i + 1} "${d.name}": ` + (d.items || []).map(x => `${x.name} ${x.sets}×${x.lo}-${x.hi}${x.kg ? ' @' + x.kg + 'กก.' : ''}`).join(', ')));
+  if (!foodOnly) lines.push('อุปกรณ์: ' + ((s.equip || []).map(k => eq[k] || k).join(', ') || 'ยังไม่ได้ตั้ง') + (s.db_kg && s.db_kg.length ? ' · ดัมเบล' + (s.db_adj && s.db_adj.mode === 'adj' ? 'ปรับน้ำหนัก ' + s.db_adj.min + '–' + s.db_adj.max + ' กก. ปรับทีละ ' + s.db_adj.step + ' กก. · ' : ' ') + s.db_kg.join('/') + ' กก.' : '') + (s.sand_kg ? ' · แซนด์แบ็ก ' + s.sand_kg + ' กก.' : ''));
+  if (plan && !foodOnly) plan.days.forEach((d, i) => lines.push(`แผนวัน ${i + 1} "${d.name}": ` + (d.items || []).map(x => `${x.name} ${x.sets}×${x.lo}-${x.hi}${x.kg ? ' @' + x.kg + 'กก.' : ''}`).join(', ')));
   const ses = {};
   sets.forEach(x => {
     const o = ses[x.session_id] = ses[x.session_id] || { date: x.date, ex: {}, hard: {} };
@@ -374,7 +375,7 @@ function coachContext_(s, log, today, quote, opt) {
   sesKeys.forEach(k => {
     const hNames = Object.keys(ses[k].hard);
     if (hNames.length) { hardSes++; hardEx += hNames.length; }
-    if (showSes.indexOf(k) >= 0) lines.push(`ฝึก ${ses[k].date}: ` + Object.keys(ses[k].ex).map(n => n + ' ' + ses[k].ex[n].join('/')).join(', ') + (hNames.length ? ' [รู้สึกยาก: ' + hNames.join(', ') + ']' : ''));
+    if (!foodOnly && showSes.indexOf(k) >= 0) lines.push(`ฝึก ${ses[k].date}: ` + Object.keys(ses[k].ex).map(n => n + ' ' + ses[k].ex[n].join('/')).join(', ') + (hNames.length ? ' [รู้สึกยาก: ' + hNames.join(', ') + ']' : ''));
   });
   // สัญญาณ Reactive Deload: กด "ยาก" ติดกันหลายท่า/หลายวัน ร่วมกับอดนอนสะสมหรือ Body Battery ต่ำ/ชีพจรพักสูง
   if ((hardSes >= 2 || hardEx >= 3) && (ss.isDebt || bbLow || rhr3Up)) {
@@ -479,7 +480,10 @@ function coachSend(text, images, mime, quote) {
       Date.now() - new Date(String(prevU.at).replace(' ', 'T') + '+07:00').getTime() < 15 * 60000) {
     return { delta: true, sent: { msg_id: prevU.msg_id, entries: 0, dup: true }, chat: [], logAdd: [], logDel: [] };
   }
-  const ctx = coachContext_(s, log, today, quote, { compact: true });
+  // ทางลัด: จดได้เลยจากของประจำ/เมนูบ้าน/ตาราง (พลาด = ถาม AI ตามปกติ)
+  let fast = null;
+  if (!pages.length) { try { fast = fastFood_(text, chat); } catch (e) { fast = null; } }
+  const ctx = coachContext_(s, log, today, quote, { compact: true, foodOnly: foodOnly_(text) });
   const msgId = newId_('M');
 
   // รูปเก็บ Drive
@@ -496,6 +500,9 @@ function coachSend(text, images, mime, quote) {
       return (c.role === 'user' ? 'ผู้ใช้' : 'โค้ช') + ` (${String(c.at).slice(5, 16)}): ` + (t.length > 250 && q ? t.slice(0, 250) + ' …' + q : t.slice(0, 250)) + (c.photo_id && c.role === 'user' ? ' [แนบรูป]' : ''); });
   const lastUser = chat.filter(c => c.role === 'user' && !isTrue_(c.undone)).pop();
   const lastEntries = lastUser ? log.filter(l => l.msg_id === lastUser.msg_id) : [];
+  let data = fast ? { reply: 'จดแล้ว', ask: '', replace_last: false, entries: [fast] } : null;
+  let tAi0 = Date.now();
+  if (!data) {
   const d = new Date(today + 'T12:00:00+07:00');
   // ตารางอ้างอิงเฉพาะเมนูที่น่าจะเกี่ยว (กัน prompt ยาวเกิน) · มีรูป = เพิ่มอาหารปรุงสำเร็จทั้งหมวด + ข้าวสุก
   // รวมชื่ออาหารที่เพิ่งจดด้วย: พิมพ์แก้สั้นๆ ("ไม่ใช่ 3 ช้อน 1 ทัพพี") จะยังเห็นรหัสของเมนูเดิม
@@ -583,9 +590,8 @@ reply:
 - ถ้าถาม: ตอบตรงประเด็นจากข้อมูลจริง 2–6 บรรทัด แนะเมนูไทย/เซเว่นที่หาง่าย พร้อมแคลประมาณ
 - ห้ามใช้ markdown ตาราง ใช้ขึ้นบรรทัดใหม่และ • ได้`;
 
-  let data;
   const parts = [{ text: prompt }].concat(pages.map(p => ({ inline_data: { mime_type: mime, data: p } })));
-  const tAi0 = Date.now();
+  tAi0 = Date.now();
   try {
     const txt = geminiCall_(parts, true);
     data = aiJson_(txt);
@@ -596,6 +602,7 @@ reply:
   }
   // ดึง Open Food Facts ก่อนเข้าล็อก (เว็บนอกช้า/503 ได้ ไม่ให้คำขออื่นต้องรอ)
   try { prefetchOff_(data.entries); } catch (e) {}
+  }
   const tWrite0 = Date.now();
 
   return withLock_(() => {
@@ -730,7 +737,7 @@ reply:
         return true;
       });
     }
-    entries = mergePlate_(entries);   // ข้าว + กับข้าว ≥ 2 อย่างในมื้อเดียว → แถวเดียว "ข้าว + กับ N อย่าง"
+    entries = mergePlate_(entries);   // ข้าว + กับข้าว ≥ 2 อย่างในมื้อเดียว → แถวเดียว "ข้าว + ชื่อกับข้าว"
     appendMany_(SH_.SETS, wSets.filter(x => x.reps > 0));
     appendMany_(SH_.LOG, entries);
     // ตัวเลขยอดวันนี้ ระบบคิดเอง (AI เคยบวกผิด: บอกเหลือ 153 ทั้งที่จริงเหลือ 703) — สูตรเดียวกับหัวแชตในแอป
@@ -771,8 +778,8 @@ reply:
     appendMany_(SH_.CHAT, chatRows);
     return {
       delta: true,
-      sent: { msg_id: msgId, entries: entries.length, model: geminiUsed_, dup: !entries.length && dupFoods.length > 0,
-        ms: { prep: tAi0 - tStart, ai: tWrite0 - tAi0, write: Date.now() - tWrite0, total: Date.now() - tStart, tries: geminiTries_ } },
+      sent: { msg_id: msgId, entries: entries.length, model: fast ? 'fast' : geminiUsed_, dup: !entries.length && dupFoods.length > 0,
+        ms: { prep: tAi0 - tStart, ai: fast ? 0 : tWrite0 - tAi0, write: Date.now() - tWrite0, total: Date.now() - tStart, tries: geminiTries_ } },
       chat: chatRows,
       logAdd: entries,
       logDel: logDel,
@@ -782,10 +789,14 @@ reply:
   });
 }
 
-// ===== รวมจาน: ข้าว 1 อย่าง + กับข้าว ≥ 2 อย่าง ในมื้อ/วันเดียวกัน → แถวเดียว "ข้าว + กับ N อย่าง" =====
-// ค่าแต่ละอย่างเก็บใน parts (แตะแถวในไดอารี่ดูว่าคิดจากอะไร) · ไม่รวม: เครื่องดื่ม ของสำเร็จรูป/ฉลาก แถวที่รวมอยู่แล้ว
+// ===== รวมจาน: ข้าว 1 อย่าง + กับข้าว ≥ 2 อย่าง ในมื้อ/วันเดียวกัน → แถวเดียว "ข้าว + ชื่อกับข้าว" =====
+// ค่าแต่ละอย่างเก็บใน parts (แตะแถวในไดอารี่ดูว่าคิดจากอะไร) · ไม่รวม: เครื่องดื่ม ของสำเร็จรูป/ฉลาก ของแยกชิ้น/ไม้ ผลไม้ ขนม แถวที่รวมอยู่แล้ว
 const RICE_RE_ = /^ข้าว(\s*(สวย|เหนียว|กล้อง|ไรซ์เบอ(ร์)?รี่|หอมมะลิ|ขาว|เจ้า))?(\s*(หุง)?สุก|\s*นึ่ง)?$/;   // ข้าวเปล่าเท่านั้น (ข้าวเหนียวมะม่วง ≠)
-const PLATE_RE_ = /^(ข้าวราดแกง|ข้าว \+ กับ \d+ อย่าง)$/;   // ชื่อแถวรวม (ข้าวราดแกง = ชื่อเดิมก่อน 20 ธ.ค. 69)
+const PLATE_RE_ = /^(ข้าวราดแกง$|ข้าว \+ )/;   // ชื่อแถวรวม (ข้าวราดแกง และ "ข้าว + กับ N อย่าง" = ชื่อเดิม)
+// ของที่กินแยกจากจานข้าว: หน่วยเป็นไม้/ภาชนะ · ปิ้งเสียบไม้ · ขนม/ของหวาน · ผลไม้ (ที่ไม่ได้เอาไปทำกับข้าว) · เครื่องดื่ม
+const APART_QTY_RE_ = /ไม้|ซอง|ห่อ|ถุง|กล่อง|แก้ว|ขวด|กระป๋อง/;
+const APART_NAME_RE_ = /ปิ้ง|เสียบไม้|สะเต๊ะ|^(ขนม(?!จีน)|เค้ก|คุกกี้|ไอศกรีม|ไอติม|ช็อกโกแลต|โดนัท|บัวลอย|ลอดช่อง|พุดดิ้ง|วุ้น(?!เส้น)|ทองหยิบ|ทองหยอด|ฝอยทอง|ของหวาน|เฉาก๊วย|น้ำแข็งไส|เต้าส่วน|สังขยา|ลูกอม|ป๊อปคอร์น|มันฝรั่งทอดกรอบ|กล้วยบวชชี|ข้าวเหนียวมะม่วง|ผลไม้|อเมริกาโน|ลาเต้|คาปู|เอสเปรสโซ|มอคค่า|โค้ก|เป๊ปซี่|สมูทตี้)/;
+const FRUIT_RE_ = /^(กล้วย|ส้ม(?!ตำ)|มะม่วง|แตงโม|สับปะรด|ฝรั่ง|แอปเปิ้?ล|องุ่น|มะละกอสุก|ลำไย|เงาะ|มังคุด|ทุเรียน|ลิ้นจี่|แก้วมังกร|สตรอว์?เบอร์รี|แคนตาลูป|ชมพู่|ลองกอง)(?!.*(ผัด|แกง|ต้ม|ยำ|ตำ|ทอด))/;
 const DRINK_RE_ = /^(กาแฟ|ชา|นม|น้ำ(?!พริก|ตก|จิ้ม)|โกโก้|โอวัลติน|ไมโล|โยเกิร์ต|เบียร์|โซดา|เครื่องดื่ม)/;
 function partsOf_(l) {
   if (!l || !l.parts) return [];
@@ -850,10 +861,20 @@ function reconcileParts_(o, authoritative) {
   o.fat = r1(sum('f'));
   o.parts = ps;
 }
+// ชื่อแถวรวม: กับข้าว 3 ชื่อแรก · ยาวเกินช่องชื่อ (120) = ลดจำนวนชื่อลง ไม่ตัดกลางคำ
+function plateName_(names) {
+  for (let n = Math.min(3, names.length); n > 0; n--) {
+    const s = 'ข้าว + ' + names.slice(0, n).join(', ') + (names.length > n ? ' และอีก ' + (names.length - n) + ' อย่าง' : '');
+    if (s.length <= 120) return s;
+  }
+  return 'ข้าว + กับ ' + names.length + ' อย่าง';
+}
 function mergePlate_(entries) {
   const groups = {};
   entries.forEach(e => {
     if (e.kind !== 'food' || PLATE_RE_.test(String(e.name || '').trim()) || /^รวม \d+ รายการ/.test(e.note || '') || DRINK_RE_.test(String(e.name || '')) || /ฉลากโภชนาการ|Open Food Facts|ของประจำ/.test(e.note || '')) return;
+    const nm = String(e.name || '').trim();
+    if (!RICE_RE_.test(nm) && (APART_QTY_RE_.test(String(e.qty || '')) || APART_NAME_RE_.test(nm) || FRUIT_RE_.test(nm))) return;
     const g = e.date + '|' + e.meal; (groups[g] = groups[g] || []).push(e);
   });
   const merged = {};
@@ -863,7 +884,7 @@ function mergePlate_(entries) {
     const r = rice[0], items = [r].concat(list.filter(e => e !== r));
     const sum = k => Math.round(items.reduce((a, e) => a + num_(e[k]), 0) * 10) / 10;
     const low = items.some(e => /ปริมาณไม่แน่ใจ/.test(e.note || ''));
-    const m = cleanLog_(Object.assign({}, r, { name: 'ข้าว + กับ ' + (items.length - 1) + ' อย่าง', qty: (r.qty ? 'ข้าว ' + r.qty + ' · ' : '') + 'กับ ' + (items.length - 1) + ' อย่าง',
+    const m = cleanLog_(Object.assign({}, r, { name: plateName_(items.slice(1).map(e => String(e.name || '').trim())), qty: '1 จาน',
       kcal: Math.round(sum('kcal')), protein: sum('protein'), carb: sum('carb'), fat: sum('fat'),
       note: ['รวม ' + items.length + ' รายการ', low ? 'ปริมาณไม่แน่ใจ' : ''].filter(Boolean).join(' · '),
       parts: items.map(e => ({ n: e.name, q: e.qty, k: e.kcal, p: e.protein, c: e.carb, f: e.fat, s: e.note })) }));
@@ -872,6 +893,92 @@ function mergePlate_(entries) {
   const out = [], seen = {};
   entries.forEach(e => { const m = merged[e.log_id]; if (!m) out.push(e); else if (!seen[m.log_id]) { seen[m.log_id] = 1; out.push(m); } });
   return out;
+}
+
+// ===== ทางลัดจดอาหาร: ชื่อตรงทั้งชื่อ + รู้ปริมาณแน่ → ไม่ต้องถาม AI (ไม่แน่ใจ = null) =====
+// หลายเมนู · แบ่งกันกิน · คำถาม · แก้/ลบ · ระบุวันเวลา · น้ำเปล่า · ออกกำลัง/น้ำหนัก
+const FAST_NO_RE_ = /[\n+,，&?？]|และ|กับ|กินกัน|แบ่ง|ครึ่ง|แก้(?!ว)|ลบ|ผิด|ไม่ใช่|ไม่ได้|ไม่เอา|ยกเลิก|เปลี่ยน|มั้ย|ไหม|หรือ|อะไร|เท่าไ|กี่|ยังไง|อย่างไร|เมื่อ|พรุ่งนี้|วันก่อน|วันที่|วัน(จันทร์|อังคาร|พุธ|พฤหัส|ศุกร์|เสาร์|อาทิตย์)|โมง|ทุ่ม|ตี\s*\d|บ่าย|เที่ยงคืน|\d{1,2}:\d{2}|\d\s*น\.|น้ำเปล่า|น้ำดื่ม|น้ำแร่|^(ดื่ม)?\s*น้ำ(\s|\d|$)|ออกกำลัง|วิ่ง|เดิน|เวท|ปั่นจักรยาน|ว่ายน้ำ|น้ำหนัก|รอบเอว/;
+function fastNorm_(s) { return String(s || '').toLowerCase().replace(/[\s\u200b]+/g, ''); }
+// ชั้นการจับคู่: ของประจำ > เมนูบ้าน > ตาราง · ชั้นเดียวกันตรงเกิน 1 รายการ หรือเป็นของดิบ = null
+function fastMatch_(name) {
+  const n = fastNorm_(name);
+  if (!n) return null;
+  const refNames = r => [r.th].concat(String(r.alias || '').split('|'));
+  const tiers = [
+    { type: 'product', list: products_().list, names: p => [p.name].concat(p.brand ? [p.brand + p.name, p.name + p.brand] : []) },
+    { type: 'home', list: foodRef_().list.filter(r => r.group === 'HOME'), names: refNames },
+    { type: 'ref', list: foodRef_().list.filter(r => r.group !== 'HOME'), names: refNames }
+  ];
+  for (const t of tiers) {
+    const hit = t.list.filter(x => t.names(x).some(v => fastNorm_(v) === n));
+    if (!hit.length) continue;
+    if (hit.length > 1 || (t.type === 'ref' && /ดิบ|,\s*สด\s*(,|\(|$)/.test(String(hit[0].th)))) return null;
+    return { type: t.type, item: hit[0] };
+  }
+  return null;
+}
+// กรัมต่อ 1 หน่วยตวงที่ระบุชื่ออาหารนี้ (วงเล็บในชื่อหน่วย หรือช่อง applies) · ต้องตรงอันเดียว ไม่งั้น 0
+function fastUnit_(unit, food) {
+  const f = fastNorm_(food);
+  const hit = foodUnitsResolved_().filter(u => {
+    const nm = String(u.unit);
+    if (!(u.grams > 0) || fastNorm_(nm.replace(/\(.*?\)/g, '').replace(/^\s*1(?!\d)/, '')) !== fastNorm_(unit)) return false;
+    const par = nm.match(/\(([^)]*)\)/);
+    return (par ? par[1] : String(u.applies || '')).split(/[,;\/|\s]+/).map(fastNorm_).some(k => k.length > 1 && f.indexOf(k) >= 0);
+  });
+  return hit.length === 1 ? hit[0].grams : 0;
+}
+// "[กิน/ดื่ม] ชื่อ [จำนวน หน่วย] [มื้อ…]" ต้องอ่านได้ครบทุกคำ → entry รูปเดียวกับคำตอบ AI หรือ null
+function fastFood_(text, chat) {
+  const raw = String(text || '').trim().replace(/[๐-๙]/g, d => String(d.charCodeAt(0) - 0x0E50));
+  if (!raw || raw.length > 80 || FAST_NO_RE_.test(raw)) return null;
+  const last = (chat || []).filter(c => c.role === 'model' && !isTrue_(c.undone)).pop();
+  if (last && /(^|\n)❓/.test(String(last.text))) return null;   // ผู้ใช้อาจกำลังตอบคำถามโค้ช
+  let s = raw.replace(/^(กิน|ดื่ม)\s*/, ''), meal = '';
+  const mm = s.match(/\s*มื้อ(เช้า|เที่ยง|กลางวัน|เย็น)$/);
+  if (mm) { meal = { 'เช้า': 'breakfast', 'เที่ยง': 'lunch', 'กลางวัน': 'lunch', 'เย็น': 'dinner' }[mm[1]]; s = s.slice(0, mm.index); }
+  let name = s.trim(), n = null, unit = '', hit = fastMatch_(name);
+  if (!hit) {
+    const m = s.match(/^(.*?)\s*(\d+(?:\.\d+)?)\s*([^\d\s][^\d]*)$/);
+    if (!m) return null;
+    name = m[1].trim(); n = Number(m[2]); unit = m[3].trim(); hit = fastMatch_(name);
+    if (!hit || !(n > 0)) return null;
+  }
+  const it = hit.item, byGram = /^(ก\.?|กรัม|g\.?)$/i.test(unit), household = n === null || byGram ? 0 : fastUnit_(unit, name) * n;
+  const e = { kind: 'food', name: name };
+  if (meal) e.meal = meal;
+  let grams = byGram ? n : household;
+  if (hit.type === 'product') {
+    const per100 = it.per === '100g', sg = num_(it.serving_g);
+    let sv = null;
+    if (n === null || /^(หน่วยบริโภค|หน่วย|แก้ว|ขวด|กระป๋อง|กล่อง|ซอง|ห่อ|ถุง|ถ้วย|กระปุก)$/.test(unit)) { sv = n || 1; grams = per100 ? sg * sv : 0; }
+    else if (!grams) return null;
+    else if (sg > 0) sv = grams / sg;
+    if (per100 ? !(grams > 0) : !(sv > 0)) return null;
+    // applyProduct_ อ่านจำนวนหน่วยบริโภคได้ทศนิยมตำแหน่งเดียว
+    if (sv !== null && (sv > 20 || (!per100 && Math.abs(sv * 10 - Math.round(sv * 10)) > 1e-6))) return null;
+    e.product = it.code;
+    if (sv !== null) e.servings = Math.round(sv * 10) / 10;
+  } else {
+    if (hit.type === 'home' && !grams && (n === null || /^(จาน|ชาม|ที่)$/.test(unit))) grams = houseGrams_(it) * (n || 1);
+    if (!(grams > 0)) return null;
+    e.ref = it.code;
+  }
+  if (grams > 3000) return null;
+  if (grams > 0) e.grams = Math.round(grams * 10) / 10;
+  if (byGram) e.qty = n + ' ก.';
+  else e.qty = (n === null ? (hit.type === 'home' ? '1 จาน' : '1 หน่วยบริโภค') : n + ' ' + unit) + (e.grams && (e.ref || it.per === '100g') ? ` (${e.grams} ก.)` : '');
+  // ลองคิดกับสำเนาก่อน: คิดจากของประจำ/ตารางไม่ได้ = ให้ AI ทำ
+  const probe = Object.assign({}, e);
+  if (e.product ? !applyProduct_(probe, it) : /^AI ประมาณ/.test(applyRef_(probe))) return null;
+  return e;
+}
+
+// ข้อความจดอาหารล้วน (ใช้ตัดบริบทฝึก/นอนออกจากพรอมต์) · ไม่แน่ใจ = false
+function foodOnly_(text) {
+  const t = String(text || '');
+  return /(^|\s)(กิน|ดื่ม)|มื้อ|\d\s*(จาน|ชาม|ถ้วย|แก้ว|ฟอง|ชิ้น|ไม้|ทัพพี|ช้อน|กล่อง|ถุง|ซอง|ห่อ|ขวด|กระป๋อง|ลูก|กรัม|ก\.)/.test(t) &&
+    !/[?？]|มั้ย|ไหม|อะไร|เท่าไ|กี่|ยังไง|อย่างไร|หรือ|ดีป่ะ|ควร|แนะนำ|ช่วย|สรุป|คำคม|ฝึก|เวท|เซ็ต|ท่า|แผน|ออกกำลัง|วิ่ง|เดิน|ก้าว|นอน|หลับ|ตื่น|น้ำหนัก|รอบเอว|กก\.|โล|เจ็บ|ปวด|เหนื่อย|เพลีย|ป่วย|ไข้|เวียน|หิว/.test(t);
 }
 
 // ปุ่ม "ยกเลิก" ในการ์ดแชต → ลบรายการที่จดจากข้อความนั้น

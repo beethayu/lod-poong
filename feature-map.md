@@ -27,7 +27,7 @@
 | **ฝึก** (`train`) | `train` | `js/train.js` | `trainHtml()` | `.bnav button[data-t="train"]` · สลับ sub-tab ผ่านตัวแปร `tSeg` (`today`/`plan`/`lib`/`eq`) |
 | **สรุป** (`sum`) | `sum` | `js/sum-settings.js` | `sumHtml()` | `.bnav button[data-t="sum"]` · `go('sum')` |
 | **ฟอร์มเพิ่ม/แก้** (`add`) | `diary` | `js/diary-food.js` | `addHtml()` | `openForm(kind, meal)` / `editLog(id)` · `?add=food&meal=lunch`, `?add=weight`, `?add=exercise` |
-| **เลือกอาหารเร็ว** (`pick`) | `diary` | `js/diary-food.js` | `pickHtml()` | `openPick(meal)` · ค้นหา `#pq`, รายการ `#plist` |
+| **เลือกอาหารเร็ว** (`pick`) | `diary` | `js/diary-food.js` | `pickHtml()` | `openPick(meal)` · ค้นหา `#pq`, รายการ `#plist`, `askCoach()` เมื่อค้นไม่เจอ · หน้า add: `saveLabel()`, `applyMacroFix()` (`#macroFix`) |
 | **ตั้งค่า** (`set`) | `today` | `js/sum-settings.js` | `setHtml()` | ปุ่ม ⚙️ บนหัวหน้าวันนี้ (`go('set')`) |
 | **คู่มือ 50 สัปดาห์** (`guide`) | `sum` | `js/guides.js` | `guideHtml()` | `openGuide(sec)` (`eat`/`clock`/`lift`/`run`) · `.g-tab[data-sec="..."]`, `.g-chk[data-id="..."]`, `.g-tog` |
 | **รูปหุ่น & รอบเอว** (`body`) | `today` | `js/coach-quotes.js` | `bodyHtml()` | การ์ดรูปหุ่น (`go('body')`) · อัปโหลด `#bodyFile`, รอบเอว `#waistc` |
@@ -74,8 +74,8 @@
 - **สูตรแคลออกกำลัง:** `bikeHrMet()`, `exMet()`, `exKcal()`, `exPrev()` (`#bikeExtra`, `#exPrev`)
 
 ### `js/coach-quotes.js` — แชตโค้ช AI, คำคม, รูปหุ่น & รอบเอว
-- **แชตโค้ช:** `coachHtml()`, `sendChat()`, `coachTimingHtml()` (เวลาใต้คำตอบ), `applyDelta()`, `undoMsg()`, `clearChat()`, `onPhoto()` (`#photoFile`), `showPhoto()`, `maybeTip()`, `coachCard()`, `coachSummaryCard()`
-- **แคชรูปในเครื่อง:** `loadPhoto()` (หน่วยความจำ → IndexedDB `lp_photos` → `getPhoto`), `photoGet()`, `photoPut()` (เก็บ `PHOTO_KEEP` = 40 รูป), `cacheSentPhotos()` (หลังส่งแชต), `showPhoto()` (ขึ้นทีละรูป), `loadFull()`
+- **แชตโค้ช:** `coachHtml()`, `sendChat()`, `coachTimingHtml()` (เวลาใต้คำตอบ), `waitBoxHtml()`/`waitState()`/`waitRange()` (กล่องรอ 3 ขั้น, `lp_wait`), `shrinkImage()` (1024px), `applyDelta()`, `undoMsg()`, `clearChat()`, `onPhoto()` (`#photoFile`), `showPhoto()`, `maybeTip()`, `coachCard()`, `coachSummaryCard()`
+- **แคชรูปในเครื่อง:** `loadPhoto()` (หน่วยความจำ → IndexedDB `lp_photos` → `getPhoto`), `photoGet()`, `photoPut()` (เก็บ `PHOTO_KEEP` = 40 รูป), `photoDel()` (`delPhoto()` เรียกหลังลบรูปหุ่นสำเร็จ), `cacheSentPhotos()` (หลังส่งแชต), `showPhoto()` (ขึ้นทีละรูป), `loadFull()`
 - **รูปหุ่น & AI เทียบรูป:** `bodyHtml()`, `bodyCard()`, `takePhoto()`, `onBodyFile()`, `delPhoto()`, `pcBlock()`, `pcRun()` (เรียก `comparePhotos` แบบ `.aiwork` ไม่บังจอ)
 - **รอบเอว:** `waistMini()`, `waistCard()` (`#waistc`), `saveWaist()`
 - **คำคม:** `quoteTodayCard()`, `quoteBox()`, `loadQuotes()`, `qHtml()`, `qJudge()`, `qSave()` (`.qcard`, `.qth`)
@@ -98,7 +98,7 @@
 
 **Endpoint Allowance (`API_ALLOW_` ใน `gas/Api.gs`):**
 - **Core (`Code.gs`):** `initSetup`, `getAll`, `saveSettings`, `saveLog`, `deleteLog`, `saveBp`, `deleteBp`, `saveMed`, `saveSup`, `saveCycle`, `deleteCycle`, `saveSym`, `saveWorkout`, `setGeminiKey`, `changeApiKey`, `listProfiles`, `verifyPin`, `saveProfile`
-- **AI & Photo (`Coach.gs`):** `coachSend`, `coachUndo`, `clearChat`, `getTip`, `getPhoto`, `estimateFood`, `savePhoto`, `deletePhoto`, `aiPlan`, `comparePhotos`
+- **AI & Photo (`Coach.gs`):** `coachSend` (`fastFood_` ทางลัดไม่ผ่าน AI, `foodOnly_` พรอมต์สั้น, `mergePlate_` รวมจาน), `coachUndo`, `clearChat`, `getTip`, `getPhoto`, `estimateFood`, `savePhoto`, `deletePhoto`, `aiPlan`, `comparePhotos`
 - **กันตัวเลขอาหารเพี้ยน:** `reconcileParts_()` + `capParts_()` (เพดานตามกรัม), `PLATE_RE_` ใน `Coach.gs` · `FAKE_MEAT_RE_`, `FILLING_HINTS_`, `refCandidates_()`, `ingredientCandidates_()` ใน `FoodRef.gs` · เทสต์ `tests/food-ai.spec.mjs`
 - **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`, `getFoodCatalog` (ฐานอาหารย่อ refs/prods/units ให้หน้า pick ค้นในเครื่อง)
 - **Health & Garmin (`Health.gs`, `Garmin.gs`):** `importHealth`, `garminTokens`, `importGarmin`, `garminSyncNow`, `setGhToken`

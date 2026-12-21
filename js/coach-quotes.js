@@ -410,33 +410,60 @@ function coachTimingHtml(id) {
   const ok = v => typeof v === 'number' && isFinite(v) && v >= 0, m = t.ms || {};
   if (!ok(m.total) && !ok(m.ai) && !ok(m.write)) return '';
   const total = ok(t.wall) ? t.wall : m.total;
-  const bits = [];
+  const fast = t.model === 'fast';
+  const bits = fast ? ['จดไว ไม่ผ่าน AI'] : [];
   if (ok(total)) bits.push('ใช้ ' + secTxt(total) + ' วิ');
-  if (ok(m.ai)) bits.push('AI ' + secTxt(m.ai) + ' วิ');
+  if (!fast && ok(m.ai)) bits.push('AI ' + secTxt(m.ai) + ' วิ');
   if (ok(m.write)) bits.push('บันทึก ' + secTxt(m.write) + ' วิ');
   if (!bits.length) return '';
   if (ok(m.tries) && m.tries > 1) bits.push('ลอง ' + m.tries + ' ครั้ง');
   return `<span class="at" style="text-align:left">${bits.join(' · ')}</span>`;
 }
-function waitStageTxt(sec) {
-  if (sec < 5) return 'กำลังอ่าน';
-  if (sec <= 15) return 'กำลังคิดแคล';
-  return 'ใกล้เสร็จ';
-}
 function waitSec() { return pending && pending.t0 ? Math.max(0, Math.floor((Date.now() - pending.t0) / 1000)) : 0; }
-function waitLabel() {
-  const sec = waitSec();
-  return `${waitStageTxt(sec)}… (${sec} วิ)`;
+// เวลารอจริงย้อนหลัง (วินาทีล้วน) แยกข้อความ t / มีรูป p → ช่วง "ปกติ X–Y วิ"
+const WAIT_STORE = 'lp_wait', WAIT_CANCEL_SEC = 18, WAIT_STEPS = ['ส่งข้อความ', 'โค้ชคิดแคล', 'บันทึก'];
+function waitHist() {
+  let h = null;
+  try { h = JSON.parse(lsGet(WAIT_STORE) || 'null'); } catch (e) {}
+  const nums = a => (Array.isArray(a) ? a.filter(v => typeof v === 'number' && isFinite(v) && v > 0) : []).slice(-10);
+  return { t: nums(h && h.t), p: nums(h && h.p) };
+}
+function waitRecord(hasPhoto, ms) {
+  if (!(ms > 0)) return;
+  const h = waitHist(), k = hasPhoto ? 'p' : 't';
+  h[k] = h[k].concat([Math.round(ms / 100) / 10]).slice(-10);
+  lsSet(WAIT_STORE, JSON.stringify(h));
+}
+// ตัดค่าโดดด้านช้าออก (ใช้ราวเปอร์เซ็นไทล์ 80) กันครั้งที่ค้างครั้งเดียวดึงช่วงให้กว้าง
+function waitRange(hasPhoto) {
+  const a = waitHist()[hasPhoto ? 'p' : 't'].sort((x, y) => x - y);
+  if (a.length < 3) return hasPhoto ? [8, 18] : [5, 12];
+  const lo = Math.max(1, Math.round(a[Math.floor((a.length - 1) * 0.1)]));
+  return [lo, Math.max(lo + 1, Math.round(a[Math.floor((a.length - 1) * 0.8)]))];
+}
+// ขั้นเป็นการประมาณจากเวลาอย่างเดียว (หลังบ้านไม่ส่งสถานะระหว่างทาง)
+function waitState() {
+  const sec = waitSec(), hasPhoto = !!(pending && pending.n), [lo, hi] = waitRange(hasPhoto);
+  const slow = sec > hi, step = sec < (hasPhoto ? 4 : 2) ? 0 : slow || sec < Math.max(lo, hi * 0.75) ? 1 : 2;
+  const head = slow ? 'ช้ากว่าปกติ' : 'น่าจะกำลัง' + ['ส่งข้อความ', 'คิดแคล', 'บันทึก'][step] + '…';
+  return { sec, step, text: `${head} ${sec} วิ · ปกติ ${lo}–${hi} วิ` };
+}
+function waitBoxHtml() {
+  const w = waitState();
+  return `<div class="wsteps">${WAIT_STEPS.map((n, i) => `<div class="wstep${i === w.step ? ' on' : ''}" id="wstep${i}">${i + 1}. ${n}</div>`).join('')}</div>
+    <div class="wstat"><span class="typing-dots"><i></i><i></i><i></i></span><span id="waitStat">${w.text}</span></div>
+    <button id="waitCancel" class="btn red" style="display:${w.sec >= WAIT_CANCEL_SEC ? 'flex' : 'none'}" onclick="cancelChatWait()">ยกเลิก</button>`;
 }
 function stopWaitTick() { if (waitTick) { clearInterval(waitTick); waitTick = null; } }
 function startWaitTick() {
   stopWaitTick();
   waitTick = setInterval(() => {
     if (!pending) return stopWaitTick();
-    const el = document.getElementById('waitStat');
-    if (el) el.textContent = waitLabel();
+    const w = waitState(), el = document.getElementById('waitStat');
+    if (el) el.textContent = w.text;
+    WAIT_STEPS.forEach((n, i) => { const s = document.getElementById('wstep' + i); if (s) s.classList.toggle('on', i === w.step); });
     const btn = document.getElementById('waitCancel');
-    if (btn && waitSec() >= 20) btn.style.display = 'inline-flex';
+    if (btn && w.sec >= WAIT_CANCEL_SEC) btn.style.display = 'flex';
   }, 1000);
 }
 function cancelChatWait() {
@@ -498,8 +525,9 @@ function sendChat(q) {
   pending.restore = restore;
   render(); scrollChat(); startWaitTick();
   api('coachSend', [text, imgs, 'image/jpeg', quoteCtx()], false, { ctrl }).then(d => {
-    const t0 = pending && pending.t0;
-    if (d && d.sent && d.sent.msg_id && d.sent.ms && typeof d.sent.ms === 'object') COACH_TIMING[d.sent.msg_id + 'R'] = { wall: t0 ? Date.now() - t0 : null, ms: d.sent.ms };
+    const t0 = pending && pending.t0, sent = d && d.sent, wall = t0 ? Date.now() - t0 : null;
+    if (sent && sent.msg_id && sent.ms && typeof sent.ms === 'object') COACH_TIMING[sent.msg_id + 'R'] = { wall, ms: sent.ms, model: sent.model };
+    if (sent && sent.model !== 'fast' && !sent.dup) waitRecord(!!imgs.length, wall);
     stopWaitTick(); pending = null; chatErr = null; applyDelta(d); scrollChat();
     if (imgs.length) cacheSentPhotos(d, imgs);
     if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
@@ -528,7 +556,7 @@ function shrinkImage(file) {
   return new Promise((ok, bad) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const max = 1024, sc = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -586,7 +614,7 @@ function coachHtml() {
     }
     return out.join('');
   }).join('');
-  const wait = pending ? `<div class="mrow u"><div class="bub">${pending.n ? `<span class="ph">📷 รูป ${pending.n} รูป</span>` : ''}${esc(pending.text)}</div></div><div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub" style="color:var(--muted)"><span class="typing-dots"><i></i><i></i><i></i></span><span id="waitStat">${waitLabel()}</span><button id="waitCancel" class="btn sm red" style="display:${waitSec() >= 20 ? 'inline-flex' : 'none'};margin-left:8px" onclick="cancelChatWait()">ยกเลิก</button></div></div>` : '';
+  const wait = pending ? `<div class="mrow u"><div class="bub">${pending.n ? `<span class="ph">📷 รูป ${pending.n} รูป</span>` : ''}${esc(pending.text)}</div></div><div class="mrow m"><div class="mav">${COACH_SVG}</div><div class="bub waitbox">${waitBoxHtml()}</div></div>` : '';
   const errBox = !pending && chatErr ? `<div class="cerr"><div>⚠️ ${esc(chatErr.msg)}</div><div class="acts"><button class="btn sm pri" onclick="retryChatErr()">🔄 ส่งใหม่</button><button class="btn sm" onclick="chatErr=null;render()">ปิด</button></div></div>` : '';
   return `<div class="cstick"><div class="hd"><div class="hd-in">
       <div class="hd-top"><div class="coachhd grow"><div class="av">${COACH_SVG}</div><div><div class="hd-title" style="font-size:18px">โค้ชลดพุง</div><div class="st">พร้อมจด · ถามได้ทุกเรื่อง</div></div></div>
