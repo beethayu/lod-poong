@@ -623,58 +623,19 @@ function homeHeroHtml(td, t, tg, budget, exAdd, left, over, ttc) {
       </div>
     </div></div>`;
 }
-function homeIfToggle() {
-  const s = S();
-  if (s.if_on) { ifEnd(); return; }
-  const v = todayIso() + 'T' + nowHM();
-  const o = { if_on: v, if_goal: ifGoal(), if_at: ifAt() };
-  sync('saveSettings', [o], () => Object.assign(D.settings, o));
-  toast('⏱️ เริ่ม IF ' + v.slice(11));
-  keepScroll();
-}
 function homeBentoHtml(s, td, t, fold) {
   const wg = num(s.water_goal) || 2500;
-  const wPct = Math.min(100, wg ? t.water / wg * 100 : 0);
-  const goal = ifGoal(), at = ifAt();
-  let ifVal = 'ยังไม่เริ่ม', ifSub = at + '–' + addHM(at, goal), ifPct = 0, ifOn = false;
-  if (s.if_on) {
-    ifOn = true;
-    const st = ifStartMs(s.if_on), min = Math.max(0, (Date.now() - st) / 60000);
-    const end = new Date(st + goal * 3600e3), reached = min >= goal * 60;
-    ifVal = hm(min) + ' ชม.';
-    ifSub = reached ? 'ครบ ' + goal + ' ชม. แล้ว' : 'ครบเป้า ' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0') + ' น.';
-    ifPct = Math.min(100, min / (goal * 60) * 100);
-  } else if (ifDue()) {
-    ifVal = 'ถึงเวลาเริ่ม';
+  const goal = ifGoal(), at = ifAt(), ifOn = !!s.if_on;
+  let ifVal = ifDue() ? 'ถึงเวลาเริ่ม' : at + '–' + addHM(at, goal);
+  if (ifOn) {
+    const st = ifStartMs(s.if_on), min = Math.max(0, (Date.now() - st) / 60000), end = new Date(st + goal * 3600e3);
+    ifVal = min >= goal * 60 ? 'ครบ ' + goal + ' ชม. ✓ · ' + hm(min)
+      : hm(min) + ' ชม. · ครบ ' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0');
   }
-  return `<div class="hbento">
-    <div class="card hb-card" id="hb_water">
-      <div class="hb-tap" role="button" tabindex="0" onclick="foldToggle('water')">
-        <div class="hb-hd"><span class="hb-k">💧 น้ำดื่ม</span><span class="hb-chev">${fold.water ? '▴' : '▾'}</span></div>
-        <div class="hb-val">${fmt(t.water)} <small>/ ${fmt(wg)}</small></div>
-        <div class="hb-sub">${t.water >= wg ? 'ครบเป้าแล้ว ✓' : 'เหลือ ' + fmt(Math.max(0, wg - t.water)) + ' มล.'}</div>
-      </div>
-      <div class="hb-bar"><i style="width:${wPct.toFixed(1)}%;background:#2E90D1"></i></div>
-      <div class="hb-btns">
-        <button class="hb-btn mini" aria-label="ลดน้ำดื่มล่าสุด" onclick="water(-1)">−</button>
-        <button class="hb-btn" onclick="water(250)">+250 มล.</button>
-      </div>
-      <button class="hb-btn water-ok${t.water >= wg ? ' done' : ''}" onclick="waterGoalDone()" ${t.water >= wg ? 'disabled' : ''}>${t.water >= wg ? 'ดื่มน้ำครบเป้าแล้ว ✓' : 'ดื่มน้ำถึงเป้า ✓'}</button>
-    </div>
-    <div class="card hb-card" id="hb_if">
-      <div class="hb-tap" role="button" tabindex="0" onclick="tdlFold('if')">
-        <div class="hb-hd"><span class="hb-k">⏱️ IF ${goal}:${24 - goal}</span><span class="hb-chev">${fold.if || ifMode ? '▴' : '▾'}</span></div>
-        <div class="hb-val">${esc(ifVal)}</div>
-        <div class="hb-sub">${esc(ifSub)}</div>
-      </div>
-      <div class="hb-bar"><i style="width:${ifPct.toFixed(1)}%;background:${ifOn ? '#2D8A6E' : '#CFDAD6'}"></i></div>
-      <div class="hb-btns">
-        <button class="hb-btn ${ifOn ? 'if-on' : 'pri'}" onclick="homeIfToggle()">${ifOn ? 'หยุดอด' : '▶ เริ่ม IF'}</button>
-      </div>
-    </div>
-  </div>
-  ${fold.water ? `<div class="hb-exp">${waterCard(td, t)}</div>` : ''}
-  ${fold.if || ifMode ? `<div class="hb-exp">${ifCard()}</div>` : ''}`;
+  return `<div class="tdl hg-card">
+    ${tdlRow('water', !!fold.water, '💧', 'น้ำดื่ม', t.water >= wg ? 'ครบเป้าแล้ว ✓' : fmt(t.water) + ' / ' + fmt(wg) + ' มล.', t.water >= wg ? 'ok' : '', '', () => waterCard(td, t), null, 'hb_water')}
+    ${tdlRow('if', !!(fold.if || ifMode), '⏱️', 'IF ' + goal + ':' + (24 - goal), ifVal, ifOn ? 'ok' : ifDue() ? 'warn' : '', '', () => ifCard(), null, 'hb_if')}
+  </div>`;
 }
 function homeTrainCard(td) {
   const isP1 = curProfile() === 'p1';
