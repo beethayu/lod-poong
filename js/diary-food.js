@@ -468,7 +468,7 @@ function addHtml() {
       <button type="button" class="btn full" id="macroFix" style="display:${macroFixNeeded() ? 'flex' : 'none'};margin-top:10px" onclick="applyMacroFix()">ปรับ P/C/F ตามแคลใหม่</button>
       ${hasP ? '' : `<div class="ustep" id="fScaleBar" style="margin-top:10px">${uStepperHtml(F._su, 'stepFood(-1)', 'stepFood(1)', 'unitFood()', 'ratioFood(')}</div>`}
     </div><div class="note" id="aiNote" style="margin:6px 2px 0"></div>`;
-    rows = `${sumCard}
+    rows = `${isNew ? quickProteinHtml('add') : ''}${sumCard}
       <div class="flbl">มื้อ</div><div class="hscroll">${MEALS.map(([m, n, ic]) => `<button class="chip ${F.meal === m ? 'on' : ''}" onclick="readForm();F.meal='${m}';render()">${ic} ${n}</button>`).join('')}</div>
       <div class="flbl">รายละเอียด</div><div class="card fcard">${row('ชื่ออาหาร', 'name', 'text', '', 'placeholder="เช่น ข้าวกะเพราไก่ไข่ดาว" oninput="F.name=this.value;updateSaveBtn();suggest()" autocomplete="off"')}${row('ปริมาณ', 'qty', 'text', '', 'placeholder="1 จาน" oninput="onQtyEdit(this.value)"')}</div>
       ${hasP ? partsEditHtml() : (F._addPart ? addPartFormHtml(true) : `<button type="button" class="paddbtn solo" onclick="openAddPart()">＋ เพิ่มส่วนประกอบ</button>`)}
@@ -501,6 +501,27 @@ function addHtml() {
       ${k === 'food' ? '' : `<div style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" onclick="cancelForm()">ยกเลิก</button><button class="btn pri" id="saveBtn" style="flex:2" onclick="saveForm()">บันทึก</button></div>`}
     </div>${foot}`;
 }
+// ---------- ปุ่มลัด 1-Tap Quick Protein ----------
+const QUICK_PROTEINS = [
+  { id: 'qp_egg2', ic: '🥚', label: 'ไข่ต้ม 2 ฟอง', name: 'ไข่ต้ม', qty: '2 ฟอง', kcal: 150, protein: 13, carb: 1, fat: 10 },
+  { id: 'qp_milk', ic: '🥛', label: 'นมโปรตีน', name: 'นมโปรตีนสูง', qty: '1 ขวด (350 มล.)', kcal: 170, protein: 28, carb: 8, fat: 2.5 },
+  { id: 'qp_chick', ic: '🍗', label: 'อกไก่ 100 ก.', name: 'อกไก่สุก', qty: '100 ก.', kcal: 165, protein: 30, carb: 0, fat: 3.5 },
+  { id: 'qp_fish', ic: '🐟', label: 'ปลาทูนึ่ง 1 ตัว', name: 'ปลาทูนึ่ง', qty: '1 ตัว (~100 ก.)', kcal: 130, protein: 22, carb: 0, fat: 4 }
+];
+function quickProteinHtml(ctx) {
+  return `<div class="qpro" id="qpro"><div class="qpro-hd">⚡ กดเพิ่มโปรตีนทันที (1-Tap)</div><div class="qpro-grid">${QUICK_PROTEINS.map(q =>
+    `<button type="button" class="qpro-btn" onclick="quickProteinAdd('${q.id}','${ctx}')"><span class="qpro-t">${q.ic} ${esc(q.label)}</span><small>โปรตีน ${q.protein} ก. · ${q.kcal} แคล</small></button>`).join('')}</div></div>`;
+}
+function quickProteinAdd(id, ctx) {
+  const q = QUICK_PROTEINS.find(x => x.id === id); if (!q) return;
+  const date = ctx === 'pick' && P ? P.date : (F && F.date) || (tab === 'diary' ? dDate : todayIso());
+  const meal = ctx === 'pick' && P ? P.meal : (F && F.meal) || (date === todayIso() ? mealOf(nowHM()) : 'lunch');
+  const time = date === todayIso() ? nowHM() : ({ breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[meal] || '12:00');
+  const o = { log_id: newLogId(), date, time, kind: 'food', meal, name: q.name, qty: q.qty, kcal: q.kcal, protein: q.protein, carb: q.carb, fat: q.fat, source: 'tap', parts: '' };
+  sync('saveLog', [Object.assign({}, o)], () => D.log.push(o));
+  toast(`⚡ เพิ่ม ${q.label} (+${q.protein} ก. โปรตีน)`);
+  if (ctx === 'add') { dDate = date; F = null; go('diary'); }
+}
 // ---------- หน้าเลือกอาหาร (ประวัติ / โปรด) ----------
 let P = null;
 function openPick(meal) {
@@ -521,6 +542,7 @@ function pickHtml() {
     </div></div>
     <div class="wrap">
       <label class="srch">🔍<input id="pq" placeholder="ค้นหาอาหาร / ยี่ห้อ" value="${esc(P.q)}" oninput="P.q=this.value;pickList()" autocomplete="off"></label>
+      ${quickProteinHtml('pick')}
       <div class="pcat" id="pcat">${pickCatStatusHtml()}</div>
       <div id="plist">${pickListHtml()}</div>
     </div>`;

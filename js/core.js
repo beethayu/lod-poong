@@ -359,13 +359,14 @@ function minToHm(m) {
 }
 // สถิติการนอน 5–14 คืน: อดนอนสะสม + หนี้การนอน 7 คืน + ความสม่ำเสมอเวลาเข้านอน (กันข้ามเที่ยงคืน) + เวลาเข้านอนแนะนำคืนนี้
 function sleepStats(td) {
-  let short5 = 0, n5 = 0, short7 = 0, n7 = 0, debtMin = 0;
+  let short5 = 0, n5 = 0, short7 = 0, n7 = 0, debtMin = 0, sum3 = 0, n3 = 0;
   const beds = [], wakes = [];
   for (let i = 0; i < 14; i++) {
     const x = dailyOf(addDays(td, -i));
     if (!x) continue;
     const sl = gv(x, 'sleep_min');
     if (!(sl > 0)) continue;
+    if (i < 3) { n3++; sum3 += sl; }
     if (i < 5) { n5++; if (sl < 360) short5++; }
     if (i < 7) { n7++; if (sl < 360) short7++; debtMin += Math.max(0, 420 - sl); }
     const bf = hmToMin(x.sleep_from), bt = hmToMin(x.sleep_to);
@@ -387,7 +388,11 @@ function sleepStats(td) {
     need = Math.max(420, Math.min(540, Math.round(need / 10) * 10));
     recBed = minToHm(wakeAvgMin - need);
   }
+  const avg3Min = n3 >= 3 ? sum3 / n3 : null;
+  const avg3Hr = avg3Min != null ? Math.round(avg3Min / 6) / 10 : null;
   return { short5, n5, short7, n7, debtMin: Math.round(debtMin), debtHr: Math.round(debtMin / 6) / 10,
+    avg3Min: avg3Min != null ? Math.round(avg3Min) : null, avg3Hr,
+    debt5h: debtMin >= 300, low3n: avg3Min != null && avg3Min < 372,
     bedAvg, bedSd, wakeAvg, recBed, isDebt: short5 >= 3 };
 }
 const CAFF_RE = /กาแฟ|อเมริกาโน|ลาเต้|คาปู|เอสเปรสโซ|มอคค่า|เอสเย็น|ชาเย็น|ชาเขียว|ชาไทย|ชานม|มัทฉะ|matcha|coffee|latte|espresso|\btea\b|ชูกำลัง|M-?150|กระทิงแดง|เรดบูล|red\s*bull|ลิโพ|โค้ก|เป๊ปซี่|โคล่า|cola/i;
@@ -447,8 +452,8 @@ function readiness(d) {
   const x = dailyOf(d); if (!x || !x.garmin_at) return null;
   const bb = bbWake(d), rhr = gv(x, 'rhr'), base = rhrBase(d), sl = gv(x, 'sleep_min');
   const diff = rhr && base ? Math.round(rhr - base) : null;
-  const ss = sleepStats(d), slDebt = ss.isDebt, slShort = !!(sl && sl < 360);
-  if (bb == null && diff == null && !slShort && !slDebt) return null;
+  const ss = sleepStats(d), slDebt = ss.isDebt, slShort = !!(sl && sl < 360), slDebt7 = !!ss.debt5h, slAvg3 = !!ss.low3n;
+  if (bb == null && diff == null && !slShort && !slDebt && !slDebt7 && !slAvg3) return null;
   if (rhrAlert(d)) return { lv: 'rest', head: 'วันนี้พักดีกว่า', tip: 'ชีพจรพักสูงกว่าปกติ 3 วันติด ร่างกายอาจล้าสะสมหรือกำลังจะป่วย เดินเบา ๆ พอ', why: ['ชีพจรพัก ' + rhr + ' (ปกติ ' + rhrAlert(d).base + ')'], bb, rhr, base, diff, sl };
   const why = [], nw = bbNow(d), now = nw ? nw.v : null;
   if (bb != null) why.push('Body Battery ตอนตื่น ' + bb);
@@ -456,11 +461,13 @@ function readiness(d) {
   if (rhr) why.push('ชีพจรพัก ' + rhr + (diff != null ? (diff >= 5 ? ' (สูงกว่าปกติ +' + diff + ')' : ' (ปกติ)') : ''));
   if (sl) why.push('นอน ' + sleepTxt(sl));
   if (slDebt) why.push('อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน');
+  if (slDebt7) why.push('หนี้การนอน 7 วัน ' + ss.debtHr + ' ชม.');
+  if (slAvg3) why.push('นอนเฉลี่ย 3 คืน ' + ss.avg3Hr + ' ชม.');
   // แบตระหว่างวัน (เกณฑ์ Garmin: 0–25 ต่ำมาก ควรพัก · 26–50 ต่ำ–ปานกลาง) — ตอนตื่นดีแต่ร่วงหนักระหว่างวัน = ลดระดับตาม
   const nowLow = now != null && now <= 25, nowMid = now != null && now <= 50;
   let lv = 'ok';
   if ((bb != null && bb < 30) || (diff != null && diff >= 8) || nowLow) lv = 'rest';
-  else if ((bb != null && bb < 60) || (diff != null && diff >= 5) || slShort || slDebt || nowMid) lv = 'light';
+  else if ((bb != null && bb < 60) || (diff != null && diff >= 5) || slShort || slDebt || slDebt7 || slAvg3 || nowMid) lv = 'light';
   const head = { ok: 'พร้อมฝึกตามแผน', light: 'วันนี้ฝึกเบาลง', rest: 'วันนี้พักดีกว่า' }[lv];
   // สาเหตุที่ดึงระดับลง — บอกตรง ๆ ทั้งสองฝั่ง ไม่ให้วง BB บอกดีแต่กล่องล่างบอกไม่ดี (ผู้ใช้: การ์ดเดียวห้ามพูดขัดกัน)
   const rhrHi = diff != null && diff >= 5;
@@ -469,6 +476,8 @@ function readiness(d) {
   if (bb != null && bb < 60) low.push('แบตตอนตื่นแค่ ' + bb);
   if (slDebt) low.push('อดนอนสะสม ' + ss.short5 + ' ใน 5 คืน');
   else if (slShort) low.push('นอนแค่ ' + sleepTxt(sl));
+  if (slDebt7) low.push('หนี้การนอน 7 วัน ' + ss.debtHr + ' ชม.');
+  if (slAvg3) low.push('นอนเฉลี่ย 3 คืน ' + ss.avg3Hr + ' ชม.');
   if (rhrHi) low.push('ชีพจรพักสูงกว่าปกติ +' + diff);
   const cause = lv === 'ok' ? '' : (bb != null && bb >= 60 ? 'แบตตอนตื่นดี (' + bb + ') แต่' + low.join(' และ ') : low.join(' · '));
   const act = {
@@ -536,7 +545,7 @@ function recoveryTraffic(rhr, stress, base) {
   const r = Number(rhr);
   if (!(r > 0)) return null;
   const b = base != null && isFinite(Number(base)) && Number(base) > 0 ? Math.round(Number(base)) : 63;
-  let lv = r >= b + 7 ? 2 : r >= b + 4 ? 1 : 0;
+  let lv = r >= b + 8 ? 2 : r >= b + 4 ? 1 : 0;
   const st = stress != null && stress !== '' && isFinite(Number(stress)) ? Number(stress) : null;
   const bumped = st != null && st > 50;
   if (bumped && lv < 2) lv++;
@@ -552,7 +561,14 @@ function recoveryToday(td) {
   td = td || todayIso();
   const x = dailyOf(td);
   if (!x) return null;
-  const t = recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'), rhrMedian(td));
+  let t = recoveryTraffic(gv(x, 'rhr'), gv(x, 'stress'), rhrMedian(td));
+  const ss = sleepStats(td);
+  if (t && t.level === 'green' && (ss.debt5h || ss.low3n)) {
+    const why = [];
+    if (ss.debt5h) why.push('หนี้การนอน 7 วัน ' + ss.debtHr + ' ชม.');
+    if (ss.low3n) why.push('นอนเฉลี่ย 3 คืน ' + ss.avg3Hr + ' ชม.');
+    t = Object.assign({}, t, { level: 'yellow', icon: '🟡', title: 'ฟื้นตัวปานกลาง', advice: why.join(' · ') + ' — ลดเซต 30–50%' });
+  }
   const r = typeof readiness === 'function' ? readiness(td) : null;
   if (!t || !r) return t;
   // ยึดระดับที่เข้มกว่าระหว่างชีพจรพัก/เครียด กับความพร้อมฝึก (BB + นอน) · rest→red, light→yellow, ok→green
@@ -564,7 +580,7 @@ function recoveryToday(td) {
 // ===== เฟสการฝึก (Settings.train_phase 1–4 · ค่าเริ่ม 1) · บทความใน gas/Coach.gs trainRule_ ต้องตรงกัน =====
 const TRAIN_PHASES = [
   ['', ''],
-  ['ฐานราก & ลดน้ำหนัก', 'เวท A/B จ/พ/ศ · อ/พฤ/ส เดินเร็ว 40–45 นาที หรือปั่น Zone 2 40–55 นาที · ไม่วิ่งกระแทกเข่า · เลื่อนเฟสเมื่อ ≤100 กก. + ผ่านด่านร่างกาย 5 ข้อ'],
+  ['ฐานราก & ลดน้ำหนัก', 'เวท A/B จ/พ/ศ · อ/พฤ/ส เดินเร็ว 40–45 นาที หรือปั่น Zone 2 40–55 นาที · ไม่วิ่งกระแทกเข่า · เลื่อนเฟสเมื่อ ≤100 กก. + ผ่านด่านร่างกาย 7 ข้อ'],
   ['Run-Walk สู่ 5K', 'เวท จ/พ/ศ · อ/พฤ/ส วิ่งสลับเดิน 30–40 นาที · ปั่น Zone 2 แทนวันวิ่งสั้นได้ 1 วัน (ห้ามแทนวันเสาร์) · เลื่อนเฟสเมื่อจบ 5K ไม่เจ็บ + ≤95 กก.'],
   ['สะสมระยะ 10K', 'เวท 2 วัน (จ/พ) · วิ่ง 3 วัน (อ/พฤ Zone 2 · ส Long Run) · ศ ปั่นฟื้นตัว · ปลดล็อกปั่นสลับจังหวะ'],
   ['ซ้อมฮาล์ฟมาราธอน', 'เวท 2 วัน (จ/พ) · วิ่ง 3 วัน (อ ง่าย · พฤ จังหวะ · ส Long Run) · ศ พัก/ปั่นฟื้นตัว']
@@ -594,7 +610,7 @@ function p1PhaseDay(ph, dow) {
     : { title: 'พัก / ปั่นฟื้นตัว 20–30 นาที', sub: 'วันพักก่อน Long Run · ปั่นเบา ๆ หรือยืดเหยียด', short: 'พัก/ปั่น' };
 }
 // เสนอเลื่อนเฟสเมื่อน้ำหนักเฉลี่ย 7 วัน ≤100 (→เฟส 2) / ≤95 (→เฟส 3) · ผู้ใช้กดยืนยันเอง ไม่เปลี่ยนให้อัตโนมัติ
-const RUN_GATE_IDS = ['gate_walk', 'gate_calf', 'gate_box', 'gate_stair', 'gate_24h'];
+const RUN_GATE_IDS = ['gate_walk', 'gate_calf', 'gate_bent_calf', 'gate_achilles', 'gate_box', 'gate_stair', 'gate_24h'];
 function phaseSuggest() {
   const a = bodyAvg(weights());
   if (!a) return null;
@@ -638,8 +654,8 @@ function p1WeekPlan(td, rec) {
   const mwfIdx = dow === 1 ? 0 : dow === 3 ? 1 : 2;
   const isA = ((wk * 3 + mwfIdx) % 2 + 2) % 2 === 0;
   return isA
-    ? { title: 'เวท A · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Sandbag Box Squat, DB Bench/Floor Press, DB RDL, One-Arm Row, Calf Raise + Dead Hang', isRest: false }
-    : { title: 'เวท B · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Reverse Lunge, Seated DB Shoulder Press, Sandbag Hip Thrust, Pull-Up Progression, Suitcase Carry', isRest: false };
+    ? { title: 'เวท A · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Sandbag Box Squat, DB Bench/Floor Press, DB RDL, One-Arm Row, Calf Raise + Dead Hang, Wall Sit Isometric', isRest: false }
+    : { title: 'เวท B · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Reverse Lunge, Seated DB Shoulder Press, Sandbag Hip Thrust, Pull-Up Progression, Suitcase Carry, Seated/Bent-Knee Calf Raise', isRest: false };
 }
 
 // ===== คำนวณเป้า (ตรงกับ calcTarget_ ใน GAS) =====

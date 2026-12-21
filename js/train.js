@@ -38,6 +38,7 @@ const LIB = [
   { id: 'db_rdl', n: 'Dumbbell Romanian Deadlift', th: 'ดัมเบลโรมาเนียนเดดลิฟต์', g: 'leg', eq: 'db', u: 'r', k: 1, how: 'ยืนเข่างอนิด ดันสะโพกไปหลัง ดัมเบลไถลตามขา หลังตรง รู้สึกตึงหลังขา แล้วยืดขึ้น' },
   { id: 'side_leg', n: 'Side-lying Leg Raise', th: 'นอนตะแคงยกขา', g: 'leg', eq: 'none', u: 'r', k: 1, iso: 1, how: 'นอนตะแคง ขาบนเหยียดตรง ยกขึ้นช้า ๆ แล้วลง ทำครบแล้วสลับข้าง' },
   { id: 'calf', n: 'Calf Raise', th: 'เขย่งปลายเท้า', g: 'leg', eq: 'none', u: 'r', k: 1, iso: 1, how: 'ยืนจับผนัง เขย่งขึ้นสุด ค้าง 1 วิ ลดลงช้า ๆ' },
+  { id: 'seated_calf', n: 'Seated / Bent-Knee Calf Raise', th: 'เขย่งปลายเท้างอเข่า (ช้า 3-3)', g: 'leg', eq: 'none', u: 'r', k: 1, iso: 1, how: 'นั่งเก้าอี้หรือยืนงอเข่าเล็กน้อย เขย่งปลายเท้าขึ้นช้า 3 วิ ลดลงช้า 3 วิ (เน้นกล้ามเนื้อ Soleus)' },
   { id: 'wall_sit', n: 'Wall Sit', th: 'นั่งพิงผนัง', g: 'leg', eq: 'none', u: 's', how: 'หลังพิงผนัง ย่อเข่าเท่าที่ไม่เจ็บ (ไม่ต้องถึง 90°) ค้างไว้' },
   { id: 'band_walk', n: 'Band Lateral Walk', th: 'ยางยืดเดินข้าง', g: 'leg', eq: 'band', u: 'r', k: 1, iso: 1, how: 'คล้องยางเหนือเข่า ย่อเล็กน้อย ก้าวเดินข้างทีละก้าว นับ 1 ก้าว = 1 ครั้ง' },
   { id: 'step_up', n: 'Step-up', th: 'ก้าวขึ้นม้านั่งต่ำ', g: 'leg', eq: 'bench', u: 'r', how: 'ก้าวขึ้นม้านั่ง/ขั้นบันไดต่ำ ดันส้นเท้าขึ้น ลงช้า ๆ สลับขา' },
@@ -270,6 +271,9 @@ const FLAT = {
   calf: { icon: 1,
     a: { hip: [50, 52], t: 0, feet: [[52, 91], [50, 91]], hands: [[54, 80], [52, 80]] },
     b: { hip: [50, 47], t: 0, feet: [[52, 87], [50, 87]], hands: [[54, 75], [52, 75]], tip: 1 } },
+  seated_calf: { icon: 1, props: [['box', 26, 68, 22]],
+    a: { hip: [38, 66], t: 0, feet: [[60, 91], [58, 91]], hands: [[54, 65], [52, 65]] },
+    b: { hip: [38, 66], t: 0, feet: [[60, 86], [58, 86]], hands: [[54, 61], [52, 61]], tip: 1 } },
   wall_sit: { icon: 0, props: [['wall', 14, 0, 6]],
     a: { hip: [29, 66], t: 0, feet: [[52, 91], [50, 91]], hands: [[46, 64], [44, 64]] },
     b: { hip: [29, 65], t: 0, feet: [[52, 91], [50, 91]], hands: [[46, 63], [44, 63]] } },
@@ -432,7 +436,8 @@ function itemOf(id, g) {
   const carry = id === 'farmer' || id === 'suitcase';   // ท่าถือเดินด้วยดัมเบล
   const want = carry ? 16 : x.iso ? 5 : 8;
   const kg = x.eq === 'sand' ? num(S().sand_kg) : x.eq === 'db' ? (l.length ? l.reduce((b, k) => Math.abs(k - want) < Math.abs(b - want) ? k : b, l[0]) : want) : 0;
-  return x.u === 's' ? { id, name: x.n, sets: 3, lo: carry || x.eq === 'sand' ? 30 : 20, hi: carry || x.eq === 'sand' ? 45 : 40, kg } : { id, name: x.n, sets: 3, lo: x.iso ? 10 : 8, hi: x.iso ? 15 : 12, kg };
+  if (id === 'seated_calf') return { id, name: x.n, sets: 3, lo: 10, hi: 12, kg };
+  return x.u === 's' ? { id, name: x.n, sets: 3, lo: carry || x.eq === 'sand' || id === 'wall_sit' ? 30 : 20, hi: carry || x.eq === 'sand' || id === 'wall_sit' ? 45 : 40, kg } : { id, name: x.n, sets: 3, lo: x.iso ? 10 : 8, hi: x.iso ? 15 : 12, kg };
 }
 // แผนแนะนำจากอุปกรณ์ (ไม่ใช้ AI)
 function templatePlan() {
@@ -444,14 +449,14 @@ function templatePlan() {
     pull1: ['gym_lat', 'neg_pull', 'db_row', 'ez_row', 'band_row', 'table_row'], pull2: ['ez_row', 'sand_row', 'db_row', 'band_row', 'table_row', 'superman'],
     squat: ['gym_legpress', 'db_goblet', 'sand_squat', 'box_squat'], squat2: ['sand_rlunge', 'box_squat', 'step_up', 'band_walk', 'side_leg'],
     hinge: ['db_rdl', 'ez_rdl', 'hip_thrust', 'glute_bridge'], shoulder: ['db_ohp', 'band_pull', 'pike'], shoulder2: ['db_lat', 'band_pull'],
-    arms: ['ez_curl', 'db_curl', 'band_curl', 'hammer'], tri: ['ez_skull', 'db_tri', 'dip_chair'], calf: ['calf'],
+    arms: ['ez_curl', 'db_curl', 'band_curl', 'hammer'], tri: ['ez_skull', 'db_tri', 'dip_chair'], calf: ['calf'], wall: ['wall_sit'], scalf: ['seated_calf', 'calf'],
     hsquat: ['sand_box_squat', 'box_squat', 'gym_legpress'], hpush: ['db_press', 'band_press', 'pu_knee'], hrdl: ['db_rdl', 'ez_rdl', 'glute_bridge'], hrow: ['db_row', 'ez_row', 'sand_row', 'band_row', 'table_row'],
     squat2b: ['sand_rlunge', 'box_squat', 'step_up'], hshoulder: ['db_ohp', 'ez_press', 'band_pull', 'pike'], hip: ['hip_thrust', 'glute_bridge'], hpull: ['neg_pull', 'hang', 'gym_lat', 'db_row', 'band_row'], carry: ['suitcase', 'sand_carry', 'farmer', 'plank'],
     core1: ['dead_bug'], core2: ['plank'], core3: ['sand_carry', 'farmer', 'bird_dog', 'side_plank'], core4: ['sand_shoulder', 'farmer', 'hang_knee', 'leg_raise']
   };
   const mk = (name, slots) => { const used = []; slots.forEach(sl => { const id = pick(SL[sl], used); if (id) used.push(id); }); return { name, items: used.map(id => levelFix(itemOf(id))) }; };
-  // <= 3 วัน: A/B Hip-Biased · A = ใช้ในวันที่ 5 ของแผน 5 วันด้วย (โครงเดิม)
-  const HA = ['hsquat', 'hpush', 'hrdl', 'hrow', 'calf'], HB = ['squat2b', 'hshoulder', 'hip', 'hpull', 'carry'];
+  // <= 3 วัน: A/B Hip-Biased (เพิ่ม Wall Sit ท้าย Day A และ Seated/Bent-Knee Calf Raise ใน Day B)
+  const HA = ['hsquat', 'hpush', 'hrdl', 'hrow', 'calf', 'wall'], HB = ['squat2b', 'hshoulder', 'hip', 'hpull', 'carry', 'scalf'];
   const A = ['push1', 'pull1', 'squat', 'shoulder', 'core1'];
   const UA = ['push1', 'pull1', 'shoulder', 'arms', 'core1'], LA = ['squat', 'hinge', 'calf', 'core2'], UB = ['push2', 'pull2', 'shoulder2', 'tri', 'core3'], LB = ['squat2', 'hinge', 'core4'];
   let days;

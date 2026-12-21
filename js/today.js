@@ -593,14 +593,17 @@ function homeStreak(td) {
 }
 function homeHeroHtml(td, t, tg, budget, exAdd, left, over, ttc) {
   const pw = planWeek(td), st = homeStreak(td);
-  const mRow = (label, v, goal, color, cap) => {
+  const mRow = (label, v, goal, color, cap, isPro) => {
     const g = num(goal), pct = g ? Math.min(100, v / g * 100) : 0;
     const rem = Math.max(0, Math.round(g - v));
     const isOver = cap && g && v > g * 1.1;
     const isDone = !cap && g && v >= g;
-    const right = isOver ? 'เกิน ' + fmt(Math.round(v - g)) : isDone ? 'ครบ ✓' : (cap ? 'เหลือ ' : 'ขาด ') + fmt(rem);
-    return `<div class="hm-row"><div class="hm-head"><span>${label} <b>${fmt(Math.round(v))}</b>/${fmt(g)} ก.</span><span class="hm-rem${isOver ? ' over' : ''}">${right}</span></div>
-      <div class="hm-bar"><i style="width:${pct.toFixed(1)}%;background:${isOver ? '#ffb4a8' : color}"></i></div></div>`;
+    const stepBase = isPro && g >= 150 ? 130 : 0;
+    const stepPct = stepBase ? Math.min(96, stepBase / g * 100) : 0;
+    const right = isOver ? 'เกิน ' + fmt(Math.round(v - g)) : isDone ? 'ครบ ✓' : (stepBase && v >= stepBase ? '≥130 · ขาด ' + fmt(rem) : (cap ? 'เหลือ ' : 'ขาด ') + fmt(rem));
+    const goalTxt = stepBase ? `${stepBase}→${fmt(g)} ก.` : `${fmt(g)} ก.`;
+    return `<div class="hm-row${isPro ? ' pro-main' : ''}"><div class="hm-head"><span>${label} <b>${fmt(Math.round(v))}</b>/${goalTxt}</span><span class="hm-rem${isOver ? ' over' : ''}">${right}</span></div>
+      <div class="hm-bar${isPro ? ' pro-bar' : ''}"><i style="width:${pct.toFixed(1)}%;background:${isOver ? '#ffb4a8' : color}"></i>${stepPct ? `<em class="hm-tick" style="left:${stepPct.toFixed(1)}%" title="ขั้นต่ำ ${stepBase} ก."></em>` : ''}</div></div>`;
   };
   return `<div class="hd h-hero${ttc ? ' ttc' : ''}"><div class="hd-in">
       <div class="hd-top">
@@ -612,9 +615,9 @@ function homeHeroHtml(td, t, tg, budget, exAdd, left, over, ttc) {
         <div class="h-info">
           <div class="hi-top"><span class="hi-lbl">กินแล้ว${exAdd > 0 ? ' (+' + fmt(Math.round(exAdd)) + ')' : ''}</span><span class="hi-val">${fmt(Math.round(t.kcal))} / ${fmt(Math.round(budget))}</span></div>
           <div class="hm-stack">
-            ${mRow('โปรตีน', t.protein, tg.protein, '#F5C542', false)}
-            ${mRow('คาร์บ', t.carb, tg.carb, '#5BC0EB', true)}
-            ${mRow('ไขมัน', t.fat, tg.fat, '#F79256', true)}
+            ${mRow('โปรตีน', t.protein, tg.protein, '#F5C542', false, true)}
+            ${mRow('คาร์บ', t.carb, tg.carb, '#5BC0EB', true, false)}
+            ${mRow('ไขมัน', t.fat, tg.fat, '#F79256', true, false)}
           </div>
         </div>
       </div>
@@ -656,6 +659,7 @@ function homeBentoHtml(s, td, t, fold) {
         <button class="hb-btn mini" aria-label="ลดน้ำดื่มล่าสุด" onclick="water(-1)">−</button>
         <button class="hb-btn" onclick="water(250)">+250 มล.</button>
       </div>
+      <button class="hb-btn water-ok${t.water >= wg ? ' done' : ''}" onclick="waterGoalDone()" ${t.water >= wg ? 'disabled' : ''}>${t.water >= wg ? 'ดื่มน้ำครบเป้าแล้ว ✓' : 'ดื่มน้ำถึงเป้า ✓'}</button>
     </div>
     <div class="card hb-card" id="hb_if">
       <div class="hb-tap" role="button" tabindex="0" onclick="tdlFold('if')">
@@ -1004,6 +1008,7 @@ function waterCard(date, t) {
         <div class="t2" style="white-space:normal">${rest ? `อีก ${fmt(rest)} มล. ≈ ${Math.ceil(rest / 250)} แก้ว` : 'ครบเป้าแล้ว 🎉'}</div>
         ${last ? `<div class="wlog">ล่าสุด ${fmt(num(last.ml))} มล. ${esc(last.time || '')}<a onclick="water(-1)">ลบ</a></div>` : ''}</div></div>
       <div class="wbtns"><button onclick="water(250)">+250<small>แก้ว</small></button><button onclick="water(${fav})">+${fav}<small>${favName}</small></button>
+        ${rest ? `<button class="pri" onclick="waterGoalDone()">ถึงเป้า ✓<small>+${fmt(rest)}</small></button>` : ''}
         <button class="more ${wOpen ? 'on' : ''}" onclick="wOpen=!wOpen;keepScroll()">${wOpen ? '✕ ปิด' : '＋ อื่น ๆ'}<small>กำหนดเอง</small></button></div>
       ${wOpen ? `<div class="wcustom"><div class="t2" style="margin-bottom:8px">เลือกปริมาณ หรือพิมพ์เอง</div>
         <div class="chips">${W_CHIPS.map(([m, n]) => `<button class="chip ${wAmt === m ? 'on' : ''}" onclick="wAmt=${m};keepScroll()">${n} ${m}</button>`).join('')}</div>
@@ -1026,8 +1031,8 @@ const ifStartMs = v => new Date(String(v) + ':00').getTime();
 const isoMin = d => isoOf(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 const hm = m => Math.floor(m / 60) + ':' + String(Math.floor(m % 60)).padStart(2, '0');
 const hmTxt = m => { const h = Math.floor(m / 60), n = Math.round(m % 60); return h + ' ชม.' + (n ? ' ' + n + ' น.' : ''); };
-const ifGoal = () => num(S().if_goal) || 16;
-const ifAt = () => S().if_at || '16:00';
+const ifGoal = () => num(S().if_goal) || 14;
+const ifAt = () => S().if_at || '20:00';
 const addHM = (t, h) => { const [a, b] = t.split(':').map(Number), m = ((a * 60 + b + h * 60) % 1440 + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 function lastFoodAt() {
   const f = logs().filter(l => l.kind === 'food').map(l => l.date + 'T' + String(l.time || '12:00').padStart(5, '0')).sort().pop();
@@ -1093,7 +1098,7 @@ function ifCard() {
     body = `<div class="setrows" style="margin-top:4px"><div class="setrow col"><span>แผน IF</span><div class="sugg">${[14, 16, 18, 20].map(h => `<button class="chip ${goal === h ? 'on' : ''}" onclick="setIf({if_goal:${h}})">${h}:${24 - h}</button>`).join('')}</div></div>
       <div class="setrow col"><span>เวลาเริ่มอด</span><div class="sugg">${['14:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'].map(t => `<button class="chip ${at === t ? 'on' : ''}" onclick="setIf({if_at:'${t}'})">${t}</button>`).join('')}</div></div>
       <div class="setrow"><span>เวลากินได้</span><b>${addHM(at, goal)}</b></div></div>
-      <p class="note" style="margin:6px 0 0">ระหว่างอดดื่มน้ำ กาแฟดำ ชาไม่หวานได้ · ช่วงกินยังคุมแคลและโปรตีนตามเป้า · ถ้ามีเบาหวานหรือกินยาประจำ ปรึกษาหมอก่อน</p>
+      <p class="note" style="margin:6px 0 0">แนะนำ IF 14:10 ยืดหยุ่น · ปิดครัวก่อน 20:00 น. (ห่างเวลานอน ≥ 3 ชม.) · ระหว่างอดดื่มน้ำ กาแฟดำ ชาไม่หวานได้ · ช่วงกินยังคุมแคลและโปรตีนตามเป้า · ถ้ามีเบาหวานหรือกินยาประจำ ปรึกษาหมอก่อน</p>
       <button class="btn full" style="margin-top:8px" onclick="ifMode='';ifRe()">เสร็จ</button>`;
   } else if (ifMode === 'start') {
     const lf = lastFoodAt(), ch = [['ตอนนี้', todayIso(), nowHM()]];
@@ -1456,6 +1461,16 @@ function water(ml) {
     const last = dayLogs(date).filter(l => l.kind === 'water').pop();
     if (last) sync('deleteLog', [last.log_id], () => { D.log = D.log.filter(l => l.log_id !== last.log_id); });
   }
+}
+function waterGoalDone() {
+  const date = tab === 'diary' ? dDate : todayIso();
+  const wg = num(S().water_goal) || 2500;
+  const cur = totals(dayLogs(date)).water;
+  const rest = Math.max(0, Math.round(wg - cur));
+  if (!rest) return toast('💧 ดื่มน้ำครบเป้าแล้ว ✓');
+  const o = { log_id: newLogId(), date, time: date === todayIso() ? nowHM() : '12:00', kind: 'water', name: 'น้ำ (ถึงเป้า)', ml: rest, source: 'tap' };
+  sync('saveLog', [o], () => D.log.push(o));
+  toast('💧 ดื่มน้ำถึงเป้า ' + fmt(wg) + ' มล. แล้ว ✓');
 }
 
 // ---------- ความดันโลหิต & เตือนกินยา (เฟส 3A-3) ----------

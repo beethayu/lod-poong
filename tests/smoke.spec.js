@@ -175,12 +175,12 @@ test.describe('คู่มือ 50 สัปดาห์', () => {
     await expect(page.locator('#app')).toContainText('เฉลี่ย 14 วัน 99 กก.');   // ด่านวิ่ง: เกณฑ์ 100 กก.
     await expect(page.locator('#app')).toContainText('ผ่านด่านแล้ว');
     await expect(page.locator('#app')).toContainText('เกณฑ์ 100');
-    await expect(page.locator('.g-chk[data-id^="gate_"]')).toHaveCount(5);
+    await expect(page.locator('.g-chk[data-id^="gate_"]')).toHaveCount(7);
     const item = page.locator('.g-chk[data-id="run_5k"]');
     await item.click();
     await expect(item).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => saves).toEqual([{ guide_chk: { run_5k: true } }]);
-    await expect(page.locator('.g-tab[data-sec="run"] text')).toHaveText('13%');   // 1 จาก 8 ข้อ
+    await expect(page.locator('.g-tab[data-sec="run"] text')).toHaveText('10%');   // 1 จาก 10 ข้อ
     await page.evaluate(() => { D.settings.guide_doc_url = 'https://docs.google.com/document/d/test'; render(); });
     await expect(page.getByRole('link', { name: /Google Doc/ })).toBeVisible();
     expect(problems).toEqual([]);
@@ -361,22 +361,26 @@ test.describe('สูตรคำนวณ', () => {
     await expect(hard).not.toContainText('ปลดล็อก');
   });
 
-  test('templatePlan: <= 3 วัน = A/B Hip-Biased วันละ 5 ท่า', async ({ page }) => {
+  test('templatePlan: <= 3 วัน = A/B Hip-Biased วันละ 6 ท่า (เพิ่ม Wall Sit + Seated Calf)', async ({ page }) => {
     const r = await page.evaluate(() => {
       Object.assign(D.settings, { equip: ['db', 'bench', 'bar', 'sand'], train_days: [1, 3, 5], base: {} });
       const ids = () => templatePlan().days.map(d => d.items.map(i => i.id));
-      const normal = ids(), carry = itemOf('suitcase');
+      const normal = ids(), carry = itemOf('suitcase'), ws = itemOf('wall_sit'), sc = itemOf('seated_calf');
       D.settings.base = { knee: 1 };
       const sore = ids();
       D.settings.train_days = [1, 2, 4, 5];
-      return { normal, sore, carry, four: ids().length, eq: myEq(), pics: ['sand_box_squat', 'suitcase'].every(id => !!FLAT[id]) };
+      return { normal, sore, carry, ws, sc, four: ids().length, eq: myEq(), pics: ['sand_box_squat', 'suitcase', 'wall_sit', 'seated_calf'].every(id => !!FLAT[id]) };
     });
     expect(r.eq).toEqual(expect.arrayContaining(['db', 'bench', 'bar', 'sand']));
-    expect(r.normal.map(d => d.length)).toEqual([5, 5]);
+    expect(r.normal.map(d => d.length)).toEqual([6, 6]);
     expect(r.normal[0]).toContain('sand_box_squat');
+    expect(r.normal[0][r.normal[0].length - 1]).toBe('wall_sit');
     expect(r.normal[1]).toContain('suitcase');
+    expect(r.normal[1]).toContain('seated_calf');
     expect(r.sore[1][0]).toBe('box_squat');   // เข่าเจ็บ: ไม่ลันจ์
     expect(r.carry).toMatchObject({ lo: 30, hi: 45 });
+    expect(r.ws).toMatchObject({ lo: 30, hi: 45 });
+    expect(r.sc).toMatchObject({ sets: 3, lo: 10, hi: 12 });
     expect(r.four).toBe(4);
     expect(r.pics).toBe(true);
   });
@@ -392,24 +396,36 @@ test.describe('สูตรคำนวณ', () => {
     expect(r.mon).toMatchObject({ title: 'เวท: Day B', sub: 'ท่า3' });
   });
 
-  test('recoveryToday: นอนน้อย/แบตต่ำแต่ RHR ปกติ ไม่เป็น green', async ({ page }) => {
+  test('recoveryToday: นอนน้อย/แบตต่ำ, RHR ≥+8 แดง, หนี้นอน 7 วัน ≥5 ชม. หรือเฉลี่ย 3 คืน <6.2 ชม. เหลือง', async ({ page }) => {
     const r = await page.evaluate(([td]) => {
-      D.daily = Array.from({ length: 10 }, (_, i) => ({ date: addDays(td, -i - 1), rhr: 60, sleep_min: 420 }))
-        .concat([{ date: td, rhr: 60, sleep_min: 300, garmin_at: td + ' 07:00', bb_wake: 20 }]);
-      return { rec: recoveryToday(td), rd: readiness(td) };
+      const mkBase = () => Array.from({ length: 14 }, (_, i) => ({ date: addDays(td, -i - 3), rhr: 60, sleep_min: 420 }));
+      D.daily = mkBase().concat([{ date: td, rhr: 60, sleep_min: 300, garmin_at: td + ' 07:00', bb_wake: 20 }]);
+      const lowBb = recoveryToday(td), rd = readiness(td);
+      D.daily = mkBase().concat([{ date: td, rhr: 68, sleep_min: 420 }]);
+      const rhrRed = recoveryToday(td);
+      // หนี้การนอน 7 วัน ≥ 5 ชม. (ขาดคืนละ 50 นาที × 6 คืน = 300 นาที)
+      D.daily = mkBase().concat(Array.from({ length: 6 }, (_, i) => ({ date: addDays(td, -i), rhr: 60, sleep_min: 370 })));
+      const debtYellow = recoveryToday(td);
+      // นอนเฉลี่ย 3 คืน < 6.2 ชม. (365 นาที × 3 คืน, หนี้ 7 วันแค่ 165 นาที < 300)
+      D.daily = mkBase().concat(Array.from({ length: 3 }, (_, i) => ({ date: addDays(td, -i), rhr: 60, sleep_min: 365 })));
+      const avg3Yellow = recoveryToday(td);
+      return { lowBb, rd, rhrRed, debtYellow, avg3Yellow };
     }, [TODAY]);
     expect(r.rd).not.toBeNull();
-    expect(r.rec.level).not.toBe('green');
+    expect(r.lowBb.level).not.toBe('green');
+    expect(r.rhrRed.level).toBe('red');
+    expect(r.debtYellow.level).toBe('yellow');
+    expect(r.avg3Yellow.level).toBe('yellow');
   });
 
-  test('phaseSuggest: เฉลี่ย 14 วัน ≤100 + ติ๊ก 3/5 = to 2, gateDone 3', async ({ page }) => {
+  test('phaseSuggest: เฉลี่ย 14 วัน ≤100 + ติ๊ก 3/7 = to 2, gateDone 3', async ({ page }) => {
     const sg = await page.evaluate(() => {
       D.settings.train_phase = 1;
       D.settings.guide_chk = { gate_walk: true, gate_calf: true, gate_box: true };
       D.log = [{ kind: 'weight', date: addDays(todayIso(), -1), time: '07:00', weight: 99 }, { kind: 'weight', date: todayIso(), time: '07:00', weight: 99 }];
       return phaseSuggest();
     });
-    expect(sg).toMatchObject({ to: 2, gateDone: 3, gateTotal: 5 });
+    expect(sg).toMatchObject({ to: 2, gateDone: 3, gateTotal: 7 });
   });
 
   test('ปุ่มคู่มือจากแท็บฝึก เปิดแท็บ run และ ‹ กลับแท็บฝึก', async ({ page }) => {
@@ -450,15 +466,26 @@ test.describe('สูตรคำนวณ', () => {
     expect(await wk(dayBack(400))).toBe(50);
   });
 
-  test('trainPhaseCard: เฟส 1 ถึงเกณฑ์ ≤100 + ด่าน 3/5 → ปุ่ม openGuide(run) เดียว', async ({ page }) => {
+  test('trainPhaseCard: เฟส 1 ถึงเกณฑ์ ≤100 + ด่าน 3/7 → ปุ่ม openGuide(run) เดียว', async ({ page }) => {
     const html = await page.evaluate(ps => {
       D.settings = { train_phase: 1, plan_start: ps, guide_chk: { gate_walk: true, gate_calf: true, gate_box: true } };
       D.log = Array.from({ length: 14 }, (_, i) => ({ kind: 'weight', date: addDays(todayIso(), -i), time: '07:00', weight: 99 }));
       return trainPhaseCard();
     }, dayBack(14));
     expect((html.match(/openGuide\('run'\)/g) || []).length).toBe(1);
-    expect(html).toContain('เช็กด่านร่างกายในคู่มือ (3/5)');
+    expect(html).toContain('เช็กด่านร่างกายในคู่มือ (3/7)');
     expect(html).toContain('สัปดาห์ที่ 3/50');
+  });
+
+  test('dr-upgrade-r1: ดื่มน้ำถึงเป้า ✓ และ 1-Tap Quick Protein', async ({ page }) => {
+    await openApp(page);
+    await page.locator('#hb_water button', { hasText: 'ดื่มน้ำถึงเป้า' }).click();
+    await expect(page.locator('#hb_water')).toContainText('ครบเป้าแล้ว ✓');
+    await page.evaluate(() => openPick('lunch'));
+    await expect(page.locator('#qpro')).toBeVisible();
+    await page.locator('#qpro button', { hasText: 'ไข่ต้ม 2 ฟอง' }).click();
+    const added = await page.evaluate(() => D.log.some(l => l.kind === 'food' && l.name === 'ไข่ต้ม' && Number(l.protein) === 13));
+    expect(added).toBe(true);
   });
 
   test('แก้วันเริ่มแผน: กดแก้ → ย้อน 7 วัน → บันทึก → planWeek เปลี่ยนเป็น 2', async ({ page }) => {
