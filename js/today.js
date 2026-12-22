@@ -11,6 +11,11 @@ function gmBtn() {
   // อยู่บนหัวข้อ "ร่างกายวันนี้" ข้างลิงก์กราฟ (เดิมอยู่ในการ์ดใต้เวลาซิงก์ ทับกันบนจอแคบ)
   return `<button class="gmsync" ${gmSyncing ? 'disabled' : ''} onclick="event.stopPropagation();gmSyncNow()">${gmSyncing ? '<span class="spin sm"></span> กำลังซิงก์' : '↻ ซิงก์'}</button>`;
 }
+// เวลาซิงก์ล่าสุด ถ้าเก่ากว่า 48 ชม. (เวลาไทย) · ยังไม่เคยซิงก์ = ''
+function garminStale() {
+  const at = (D.daily || []).map(x => String(x.garmin_at || '')).filter(Boolean).sort().pop();
+  return at && Date.now() - new Date(at.slice(0, 16).replace(' ', 'T') + ':00+07:00').getTime() > 48 * 3600000 ? at : '';
+}
 // ชุด A: แถบซิงก์ Garmin นอกกล่องยุบ (4 สถานะ: กำลังซิงก์ / เสร็จ / เก่า >60 น. / ปกติ)
 function garminSyncBar(td) {
   if (!hasGarmin()) return '';
@@ -19,6 +24,11 @@ function garminSyncBar(td) {
   }
   if (gmDoneAt && Date.now() - gmDoneAt < 4500) {
     return `<div class="gmbar done"><span class="grow">✓ อัปเดตข้อมูลจาก Garmin แล้ว</span></div>`;
+  }
+  const old = garminStale();
+  if (old) {
+    return `<div class="gmbar stale" id="gm48"><div class="gm-msg">⚠️ Garmin ไม่ได้ซิงก์เกิน 48 ชม. (ล่าสุด ${thDate(old.slice(0, 10))} ${esc(old.slice(11, 16))})</div>
+      <div class="gm-acts"><a class="gmbtn pri" href="gcm-ciq://">1. เปิด Garmin</a>${D && D.gh_sync ? '<button class="gmbtn" onclick="gmSyncNow()">2. ↻ ซิงก์เข้าแอป</button>' : ''}</div></div>`;
   }
   const x = dailyOf(td);
   if (devOld(x)) {
@@ -218,11 +228,11 @@ function weightBounce(tg, td, alertOnly) {
   const cur = dw[n - 1], prev = n > 1 ? dw[n - 2] : null;
   const up = prev ? r1(cur.w - prev.w) : 0;
   if (cur.date !== td || !prev || dayDiff(prev.date, td) > 4 || up < 0.3) return alertOnly ? '' : weightCalm(tg, td, dw, cur, prev);
-  const yd = addDays(td, -1), t = dayT(yd), budget = tg.kcal + exBack(exAll(t)), part = !t.n || partialDay(yd, tg), surplus = Math.round(t.kcal - budget);
+  const yd = addDays(td, -1), yg = tgOn(tg, yd), t = dayT(yd), budget = yg.kcal + exBack(exAll(t)), part = !t.n || partialDay(yd, tg), surplus = Math.round(t.kcal - budget);
   const causes = [];
   if ((D.sets || []).some(x => x.date === yd) || dayLogs(yd).some(l => l.kind === 'exercise' && /เวท|weight|strength/i.test(l.name))) causes.push('ฝึกเวทเมื่อวาน');
   const sl = gv(dailyOf(td), 'sleep_min'); if (sl && sl < 360) causes.push('นอน ' + sleepTxt(sl));
-  if (!part && tg.carb && t.carb > tg.carb + 30) causes.push('คาร์บเกินเป้า ' + fmt(t.carb - tg.carb) + ' ก.');
+  if (!part && yg.carb && t.carb > yg.carb + 30) causes.push('คาร์บเกินเป้า ' + fmt(t.carb - yg.carb) + ' ก.');
   const st = gv(dailyOf(yd), 'stress'); if (st != null && st > 50) causes.push('ความเครียดสูง (' + st + ')');
   let head, body;
   if (!part && surplus > 200) {
@@ -280,7 +290,7 @@ function toughDay(tg) {
   const yd = addDays(todayIso(), -1), sl = gv(dailyOf(yd), 'sleep_min');
   if (!sl || sl >= 360) return false;
   const t = dayT(yd); if (!t.n || partialDay(yd, tg)) return false;
-  return t.kcal <= tg.kcal + exBack(exAll(t)) + 100;
+  return t.kcal <= tgOn(tg, yd).kcal + exBack(exAll(t)) + 100;
 }
 // เดินชดเชย: วันนี้ฝึกแบบเบา หรือร่างกายยังไม่พร้อม (ไม่ใช่ชีพจรสูงที่ควรพัก) → ชวนเดินให้ถึงเป้าก้าวแทน
 function neatHint(td, si, goal) {
@@ -861,7 +871,7 @@ const tripBackNote = () => `<div class="wbox trip" style="margin-bottom:8px"><b>
 const WK = [
   ['log', '📝 จดครบทุกมื้อ', (d, tg, t) => t.n > 0 && !partialDay(d, tg)],
   ['protein', '💪 โปรตีนถึงเป้า', (d, tg, t) => t.protein >= tg.protein * 0.9],
-  ['kcal', '🍽️ ไม่เกินเป้าแคล', (d, tg, t) => t.n > 0 && !partialDay(d, tg) && t.kcal <= tg.kcal + exBack(exAll(t))],
+  ['kcal', '🍽️ ไม่เกินเป้าแคล', (d, tg, t) => t.n > 0 && !partialDay(d, tg) && t.kcal <= tgOn(tg, d).kcal + exBack(exAll(t))],
   ['water', '💧 น้ำถึงเป้า', (d, tg, t) => t.water >= (num(S().water_goal) || 2500)],
   ['sleep', '😴 นอน ≥ 7 ชม.', d => num((dailyOf(d) || {}).sleep_min) >= 420],
   ['move', '🚶 ขยับครบเป้าสัปดาห์', null]
@@ -1406,7 +1416,7 @@ function alertsHtml(tg) {
   if (sc.ok && sc.stall && !tripNow() && !tripBack()) out.push(`<div class="alert warn">⚖️ น้ำหนักแทบไม่ลง ${sc.span} วัน (${r1(sc.e)} → ${r1(sc.l)}) — <a class="lnk" onclick="go('sum');setTimeout(()=>{const e=document.getElementById('c_stall');if(e)e.scrollIntoView()},50)">ดูเช็กแผน ›</a></div>`);
   // กินต่ำกว่าเป้ามากหลายวัน
   let low = 0, seen = 0, sum = 0;
-  for (let i = 1; i <= 4; i++) { const d = addDays(td, -i), t = totals(dayLogs(d)); if (t.n && !partialDay(d, tg)) { seen++; sum += t.kcal; if (t.kcal < tg.kcal - 500 || t.kcal < tg.floor) low++; } }
+  for (let i = 1; i <= 4; i++) { const d = addDays(td, -i), t = totals(dayLogs(d)); if (t.n && !partialDay(d, tg)) { seen++; sum += t.kcal; if (t.kcal < tgOn(tg, d).kcal - 500 || t.kcal < tg.floor) low++; } }
   if (seen >= 3 && low >= 3) {
     const belowFloor = sum / seen < tg.floor, nd = neatDrop(td);
     out.push(`<div class="alert red">🍽️ ${low} วันล่าสุดกิน${belowFloor ? 'ต่ำกว่าขั้นต่ำปลอดภัย (' + fmt(tg.floor) + ')' : 'ต่ำกว่าเป้าเกิน 500 แคล'}${nd ? ' · ก้าวลดลง ' + nd.pct + '%' : ''} — ${belowFloor || nd ? 'ร่างกายอาจกำลังประหยัดพลังงาน กินให้ถึงเป้า โดยเฉพาะโปรตีน' : 'กินให้พอเป้า ไม่งั้นกล้ามหายและเผาผลาญลดลง'}</div>`);

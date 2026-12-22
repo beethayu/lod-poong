@@ -761,7 +761,7 @@ function saveKbVideo() {
   sync('saveSettings', [{ kb_videos: list }], () => { D.settings.kb_videos = list; });
   closeSheet(); toast('เพิ่มคลิปแล้ว');
 }
-function trainToday() { return (curProfile() === 'p1' ? trainPhaseBar() : '') + trainTodayInner(); }
+function trainToday() { return (curProfile() === 'p1' ? trainPhaseBar() + longRunBar() : '') + trainTodayInner(); }
 function trainCardioBar() {
   const z2 = trainZone2();
   const quick = [['เดินเร็ว', '🚶'], ['ปั่นจักรยาน (กลาง)', '🚴'], ['งานไร่/งานสวน', '🌾']];

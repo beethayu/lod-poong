@@ -13,14 +13,14 @@ const SH_ = {
     'sleep_score', 'sleep_deep', 'sleep_rem', 'sleep_light', 'sleep_awake', 'rhr', 'hrv', 'hrv_week', 'hrv_status',
     'bb_high', 'bb_low', 'bb_wake', 'stress', 'stress_max', 'readiness', 'vo2max', 'kcal_active', 'kcal_total',
     'int_min', 'floors', 'spo2', 'resp', 'garmin_at', 'bb_now', 'bb_now_at',
-    'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at'] },   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
+    'bb_chg', 'bb_drn', 'st_rest', 'st_low', 'st_med', 'st_high', 'bb_tl', 'gm_dev_at', 'hrv_7d_status'] },   // bb_tl = ไทม์ไลน์แบต/เครียด 15 นาที (กราฟในแอป)
   BP: { name: 'BP', head: ['bp_id', 'date', 'slot', 'time', 'sys1', 'dia1', 'pul1', 'sys2', 'dia2', 'pul2', 'sys', 'dia', 'pul', 'level', 'symptoms', 'note', 'created_at'] },
   MED: { name: 'Med', head: ['med_id', 'date', 'time', 'name', 'created_at'] },
   CYC: { name: 'Cycle', head: ['cyc_id', 'start', 'end', 'note', 'created_at'] },
   SYM: { name: 'Sym', head: ['date', 'tags', 'updated_at'] },
   SUP: { name: 'Sup', head: ['sup_id', 'date', 'item_id', 'time', 'name', 'created_at'] }
 };
-const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot', 'start', 'end', 'tags', 'sup_id', 'item_id'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
+const TXT_COLS_ = ['date', 'time', 'at', 'key', 'value', 'qty', 'steps_at', 'sleep_from', 'sleep_to', 'hrv_status', 'hrv_7d_status', 'garmin_at', 'barcode', 'parts', 'bb_now_at', 'bb_tl', 'gm_dev_at', 'symptoms', 'slot', 'start', 'end', 'tags', 'sup_id', 'item_id'];   // barcode เป็นข้อความ (กันชีตตัดเลข 0 นำหน้า)
 const KINDS_ = ['food', 'exercise', 'water', 'weight', 'fast', 'waist', 'caff'];
 const MEALS_ = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -356,6 +356,10 @@ function saveSettings(obj) {
   return withLock_(() => {
     obj = Object.assign({}, obj || {});
     if (obj.sup_list !== undefined) obj.sup_list = cleanSupList_(obj.sup_list);
+    if (obj.long_runs !== undefined) {
+      const from = addDays_(today_(), -59);
+      obj.long_runs = [].concat(obj.long_runs || []).map(String).filter((d, i, a) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= from && a.indexOf(d) === i).sort();
+    }
     const sh = sheet_(SH_.SET);
     Object.keys(obj || {}).forEach(k => {
       if (!/^[a-z_]+$/.test(k) || k === 'hk_last' || k === 'gm_last') return;
@@ -487,6 +491,7 @@ function parseAtMs_(s) {
   if (!t) return NaN;
   return new Date(t.replace(' ', 'T') + (/[Z+]/.test(t) ? '' : '+07:00')).getTime();
 }
+// ซ้ำ = ชื่อเดียวกันในวันเดียวกัน และ (มื้อ+แคลตรงกัน หรือเพิ่งจดไปภายใน 2 นาที)
 function isDupFood_(list, item, nowMs) {
   if (!item || item.kind !== 'food') return false;
   const nm = normFoodName_(item.name);
@@ -494,7 +499,7 @@ function isDupFood_(list, item, nowMs) {
   nowMs = nowMs || Date.now();
   return (list || []).some(l => l && l.kind === 'food' && String(l.log_id) !== String(item.log_id || '') &&
     normFoodName_(l.name) === nm && l.date === item.date &&
-    Math.abs(nowMs - parseAtMs_(l.created_at)) < 2 * 60000);
+    ((l.meal === item.meal && num_(l.kcal) === num_(item.kcal)) || Math.abs(nowMs - parseAtMs_(l.created_at)) < 2 * 60000));
 }
 
 function saveLog(o) {
@@ -502,8 +507,9 @@ function saveLog(o) {
     const clean = cleanLog_(o || {});
     const existing = rows_(SH_.LOG);
     const isEdit = existing.some(l => String(l.log_id) === String(clean.log_id));
-    if (!isEdit && isDupFood_(existing, clean)) {
-      return { ok: true, dup: true, log_id: clean.log_id, name: clean.name };
+    // force_dup = ผู้ใช้กดยืนยันแล้ว (cleanLog_ ไม่เก็บ flag ลงชีต)
+    if (!isEdit && !(o && o.force_dup === true) && isDupFood_(existing, clean)) {
+      return { ok: true, dup: true, confirm: true, log_id: clean.log_id, name: clean.name };
     }
     upsert_(SH_.LOG, clean);
     return { ok: true, saved: clean };
@@ -894,10 +900,12 @@ function cyclingInfo_(s, dailyMap, today) {
   const lv = ovr || autoLv;
   return Object.assign({ auto: autoLv, manual: !!ovr, ySteps: ySteps }, CYCLING_LEVELS_[lv]);
 }
-function recoveryTraffic_(rhr, stress) {
+// ไฟฟื้นตัว: ชีพจรพักเทียบค่าปกติ (แดง +8 · เหลือง +4) — ตรงกับ recoveryTraffic() ในหน้าเว็บ
+function recoveryTraffic_(rhr, stress, base) {
   const r = Number(rhr);
   if (!(r > 0)) return null;
-  let lv = r >= 70 ? 2 : r >= 67 ? 1 : 0;
+  const b = Number(base) > 0 ? Math.round(Number(base)) : 63;
+  let lv = r >= b + 8 ? 2 : r >= b + 4 ? 1 : 0;
   const st = stress != null && stress !== '' && isFinite(Number(stress)) ? Number(stress) : null;
   const bumped = st != null && st > 50;
   if (bumped && lv < 2) lv++;
@@ -906,17 +914,54 @@ function recoveryTraffic_(rhr, stress) {
     { level: 'yellow', label: 'เหลือง', advice: 'ลดเซต 30–50%' },
     { level: 'red', label: 'แดง', advice: 'วันนี้พัก เดินเบา' }
   ][lv];
-  return Object.assign({ rhr: Math.round(r), stress: st != null ? Math.round(st) : null, bumped: bumped }, meta);
+  return Object.assign({ rhr: Math.round(r), base: b, stress: st != null ? Math.round(st) : null, bumped: bumped }, meta);
+}
+
+// HRV 7 วันของ Garmin: ใช้เป็นเกณฑ์เมื่อมีสถานะใช้ได้ ≥ 21 คืนใน 28 วันล่าสุด — ตรงกับ hrvStatus() ในหน้าเว็บ
+const HRV_OK_RE_ = /^(BALANCED|UNBALANCED|LOW|POOR)$/;
+function hrvStatus_(daily, today) {
+  const of = i => { const x = daily[addDays_(today, -i)] || {}; const v = String(x.hrv_7d_status || x.hrv_status || '').toUpperCase(); return HRV_OK_RE_.test(v) ? v : ''; };
+  let n = 0;
+  for (let i = 0; i < 28; i++) if (of(i)) n++;
+  return n >= 21 ? of(0) : '';
+}
+// ไฟฟื้นตัวของวันนี้: ชีพจรพัก/เครียด + หนี้การนอน + HRV — ตรงกับ recoveryToday() ในหน้าเว็บ (ยกเว้น readiness)
+function recoveryToday_(daily, today, base, ss) {
+  const x = daily[today];
+  if (!x) return null;
+  let t = recoveryTraffic_(x.rhr, x.stress, base);
+  if (!t) return t;
+  if (t.level === 'green' && (ss.debt5h || ss.low3n)) {
+    const why = [];
+    if (ss.debt5h) why.push('หนี้การนอน 7 วัน ' + ss.debtHr + ' ชม.');
+    if (ss.low3n) why.push('นอนเฉลี่ย 3 คืน ' + ss.avg3Hr + ' ชม.');
+    t = Object.assign({}, t, { level: 'yellow', label: 'เหลือง', advice: why.join(' · ') + ' — ลดเซต 30–50%' });
+  }
+  const hv = hrvStatus_(daily, today);
+  if (hv === 'POOR' && t.level !== 'red') t = Object.assign({}, t, { level: 'red', label: 'แดง', advice: 'HRV 7 วันอยู่ระดับแย่ (POOR) — วันนี้พัก เดินเบา' });
+  else if ((hv === 'LOW' || hv === 'UNBALANCED') && t.level === 'green') t = Object.assign({}, t, { level: 'yellow', label: 'เหลือง', advice: 'HRV 7 วัน ' + (hv === 'LOW' ? 'ต่ำ' : 'ไม่สมดุล') + ' — ลดเซต 30–50%' });
+  return t;
 }
 
 // cyc: undefined = คิดเองจากชีต Daily (ทุกจุดที่เรียกได้เลข Cycling เท่ากัน) · null = ปิด · object = ใช้ที่ส่งมา
-function calcTarget_(s, log, cyc) {
+// วันวิ่งยาว (Settings.long_runs · p1 เฟส 3–4): +250 แคล เติมที่คาร์บอย่างเดียว — ตรงกับหน้าเว็บ
+const LONG_ADD_ = 250, LONG_CARB_ = 63;
+function longRunDay_(s, date) {
+  const ph = Math.round(Number(s && s.train_phase));
+  return PROFILE_ === 'p1' && (ph === 3 || ph === 4) && Array.isArray(s.long_runs) && s.long_runs.indexOf(date) >= 0;
+}
+function tgOn_(s, tg, d) {
+  const k = (longRunDay_(s, d) ? 1 : 0) - (tg.long_run ? 1 : 0);
+  return k ? Object.assign({}, tg, { kcal: tg.kcal + k * LONG_ADD_, carb: tg.carb + k * LONG_CARB_, long_run: k > 0 }) : tg;
+}
+
+function calcTarget_(s, log, cyc, date) {
   if (cyc === undefined) cyc = cyclingInfo_(s, dailyMap_(), today_());
   const lw = bodyAvg_(log) || { weight: 100, fat_pct: 0 };
   const w = lw.weight, f = lw.fat_pct;
-  let bmr;
-  if (f > 0) bmr = 370 + 21.6 * w * (1 - f / 100);
-  else bmr = 10 * w + 6.25 * num_(s.height || 170) - 5 * (ageOf_(s) || 40) + (s.sex === 'female' ? -161 : 5);
+  // มี % ไขมัน = เฉลี่ย Mifflin-St Jeor กับ Katch-McArdle · ไม่มี = Mifflin
+  const mif = 10 * w + 6.25 * num_(s.height || 170) - 5 * (ageOf_(s) || 40) + (s.sex === 'female' ? -161 : 5);
+  const bmr = f > 0 ? (mif + 370 + 21.6 * w * (1 - f / 100)) / 2 : mif;
   // activity ไม่ผ่าน num_ (num_ ปัดทศนิยม 1 ตำแหน่ง: 1.375 → 1.4 ทำให้เป้าเพี้ยนจากหน้าเว็บ ~50–100 แคล)
   const act = Number(s.activity);
   const tdee = bmr * (isFinite(act) && act > 0 ? act : 1.375) + num_(s.tdee_adj);  // ค่าปรับจาก "เช็กแผน" ในแท็บสรุป
@@ -938,7 +983,9 @@ function calcTarget_(s, log, cyc) {
   } else if (!isTrue_(s.macro_auto)) {
     kcal = num_(s.kcal) || kcal; protein = num_(s.protein) || protein; carb = num_(s.carb) || carb; fat = num_(s.fat) || fat;
   }
-  return { kcal: kcal, protein: protein, carb: carb, fat: fat, bmr: Math.round(bmr), tdee: Math.round(tdee), low: low, weight: w, fat_pct: f, base: base, floor: floor, cycling: cyc && PROFILE_ === 'p1' ? Object.assign({}, cyc, { kcal: kcal, protein: protein }) : null };
+  const long = longRunDay_(s, date || today_());
+  if (long) { kcal += LONG_ADD_; carb += LONG_CARB_; }
+  return { long_run: long, kcal: kcal, protein: protein, carb: carb, fat: fat, bmr: Math.round(bmr), tdee: Math.round(tdee), low: low, weight: w, fat_pct: f, base: base, floor: floor, cycling: cyc && PROFILE_ === 'p1' ? Object.assign({}, cyc, { kcal: kcal, protein: protein }) : null };
 }
 
 function setGeminiKey(k) {

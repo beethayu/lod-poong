@@ -498,6 +498,7 @@ function applyDelta(d) {
     const seen = {}; cur.forEach(c => seen[c.msg_id] = 1);
     D.chat = cur.concat(d.chat.filter(c => !seen[c.msg_id])).slice(-80);
   }
+  if (d.pending && d.pending.length) addDups(d.pending);
   lsSet(dataKey(), JSON.stringify(D));
   clearTimeout(renderWait); renderWait = null; render();
 }
@@ -530,7 +531,8 @@ function sendChat(q) {
     if (sent && sent.model !== 'fast' && !sent.dup) waitRecord(!!imgs.length, wall);
     stopWaitTick(); pending = null; chatErr = null; applyDelta(d); scrollChat();
     if (imgs.length) cacheSentPhotos(d, imgs);
-    if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
+    if (d && d.pending && d.pending.length) toast('มีเมนูซ้ำ รอกดยืนยันด้านบน');
+    else if (d && d.sent && d.sent.dup) toast('ข้อความนี้จดไปแล้ว ไม่จดซ้ำ');
   }).catch(e => {
     if (pending && pending.canceled) return;
     // เน็ตหลุดระหว่างรอ แต่เซิร์ฟเวอร์อาจจดไปแล้ว → เช็กก่อนบอกว่าไม่สำเร็จ (กันส่งซ้ำแล้วจดเบิ้ล)

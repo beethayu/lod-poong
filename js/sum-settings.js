@@ -1,26 +1,23 @@
 // ลดพุง: หน้าสรุป · กราฟ · แจ้งเตือน · ตั้งค่า · ทางลัด (แยกจาก index.html)
 // ---------- สรุป ----------
-// ===== เช็กแผน: การเผาผลาญจริง = แคลเฉลี่ยวันที่จดครบ + (น้ำหนักเฉลี่ยที่ลด × 7,700 ÷ จำนวนวัน) =====
-// ช่วง 21 วัน · ต้องชั่ง ≥ 3 ครั้งใน 7 วันแรก และ ≥ 3 ครั้งใน 7 วันล่าสุด · จดครบ ≥ 10 วัน (ไม่นับวันนี้ / วันจดไม่ครบ)
-// ไม่ได้ชั่ง (เช่น ไปต่างจังหวัด) = ข้ามไปเอง ไม่ต้องชั่งข้างนอก
-const SC_W = 21;
+// ===== เช็กแผน: การเผาผลาญจริง = แคลเฉลี่ยวันที่จดครบ − ความชันน้ำหนัก (กก./วัน) × 7,700 =====
+// 28 วันเต็ม (ไม่นับวันนี้) แบ่ง 4 สัปดาห์ · ทุกสัปดาห์ต้องชั่ง ≥ 4 วัน และจดครบ ≥ 5 วัน · ตรงกับ stallCheck_ ใน GAS
+const SC_W = 28, SC_MIN_W = 4, SC_MIN_K = 5, SC_GAP = 150, SC_STEP = 100;
 function stallCheck(tg) {
-  const td = todayIso(), a0 = addDays(td, -SC_W + 1), dw = dailyWeights();
-  const early = dw.filter(w => w.date >= a0 && w.date < addDays(a0, 7)), late = dw.filter(w => w.date > addDays(td, -7));
-  const kc = [];
-  for (let i = 1; i < SC_W; i++) { const d = addDays(td, -i), f = dayLogs(d).filter(l => l.kind === 'food'); if (f.length && !partialDay(d, tg)) kc.push(totals(f).kcal); }
-  const need = { e: early.length, l: late.length, k: kc.length };
-  if (early.length < 3 || late.length < 3 || kc.length < 10) return { ok: false, need };
-  const avg = (a, k) => a.reduce((x, y) => x + y[k], 0) / a.length;
-  const off = w => dayDiff(a0, w.date);
-  const e = avg(early, 'w'), l = avg(late, 'w'), span = Math.round(avg(late.map(w => ({ o: off(w) })), 'o') - avg(early.map(w => ({ o: off(w) })), 'o'));
-  const intake = kc.reduce((x, y) => x + y, 0) / kc.length, loss = e - l;
-  const real = Math.round((intake + loss * 7700 / span) / 10) * 10;
-  const diff = real - tg.tdee, perWk = loss / span * 7;
-  return { ok: true, need, e, l, span, intake: Math.round(intake), loss, real, diff, perWk, stall: perWk < 0.15, cover: kc.length };
+  const a0 = addDays(todayIso(), -SC_W), dw = dailyWeights().filter(w => w.date >= a0 && w.date < todayIso());
+  const need = { w: [0, 0, 0, 0], k: [0, 0, 0, 0] }, kc = [];
+  dw.forEach(w => need.w[Math.floor(dayDiff(a0, w.date) / 7)]++);
+  for (let i = 0; i < SC_W; i++) { const d = addDays(a0, i), f = dayLogs(d).filter(l => l.kind === 'food'); if (f.length && !partialDay(d, tg)) { kc.push(totals(f).kcal); need.k[Math.floor(i / 7)]++; } }
+  if (need.w.some(n => n < SC_MIN_W) || need.k.some(n => n < SC_MIN_K)) return { ok: false, need };
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const xs = dw.map(w => dayDiff(a0, w.date)), mx = avg(xs), my = avg(dw.map(w => w.w));
+  const slope = xs.reduce((s, x, i) => s + (x - mx) * (dw[i].w - my), 0) / xs.reduce((s, x) => s + (x - mx) * (x - mx), 0);   // กก./วัน (ลบ = ลง)
+  const week = n => avg(dw.filter((w, i) => Math.floor(xs[i] / 7) === n).map(w => w.w));
+  const intake = avg(kc), real = Math.round(intake - slope * 7700), e = week(0), l = week(3), perWk = -slope * 7;
+  return { ok: true, need, e, l, span: SC_W, intake: Math.round(intake), loss: e - l, real, diff: real - tg.tdee, perWk, stall: perWk < 0.15, cover: kc.length };
 }
-// เว้นอย่างน้อย 14 วันจากการปรับครั้งก่อน (Settings.tdee_adj_at = วันที่ปรับล่าสุด)
-const ADJ_GAP = 14;
+// เว้นอย่างน้อย 28 วันจากการปรับครั้งก่อน (Settings.tdee_adj_at = วันที่ปรับล่าสุด)
+const ADJ_GAP = 28;
 function adjDaysLeft() {
   const at = String(S().tdee_adj_at || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) return 0;
@@ -33,48 +30,48 @@ function cycLevelsHtml(ns, tg) {
   return `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px">${['light', 'mod', 'heavy'].map(k => { const c = CYCLING_LEVELS[k]; return `<div style="background:#F3F7F4;border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:12px">${c.label}</div><b style="font-size:16px">${fmt(nt.auto.kcal + c.add)}</b><div style="font-size:11px;opacity:.7">เดิม ${fmt(tg.auto.kcal + c.add)}</div></div>`; }).join('')}</div>`;
 }
 function stallProgress(c) {
-  const e = Math.min(c.need.e, 3), l = Math.min(c.need.l, 3), k = Math.min(c.need.k, 10), pct = Math.round((e + l + k) / 16 * 100);
-  return `<div class="gl" style="margin-top:6px"><span>ความคืบหน้าเก็บข้อมูล</span><b>${pct}%</b></div><div class="gbar"><i style="width:${pct}%"></i></div>
-    <div class="fact" style="margin-top:4px">ชั่งเช้าช่วงต้น <b>${e}/3</b> วัน · ชั่งเช้าสัปดาห์นี้ <b>${l}/3</b> วัน · จดอาหารครบ <b>${k}/10</b> วัน</div>`;
+  const done = (list, min) => list.reduce((a, n) => a + Math.min(n, min), 0);
+  const pct = Math.round((done(c.need.w, SC_MIN_W) + done(c.need.k, SC_MIN_K)) / (4 * (SC_MIN_W + SC_MIN_K)) * 100);
+  return `<div class="gl" style="margin-top:6px"><span>ความคืบหน้าเก็บข้อมูล 4 สัปดาห์</span><b>${pct}%</b></div><div class="gbar"><i style="width:${pct}%"></i></div>
+    <div class="fact" style="margin-top:4px">วันที่ชั่ง (เก่า → ใหม่) <b>${c.need.w.join(' · ')}</b> ต้อง ≥ ${SC_MIN_W} ทุกสัปดาห์<br>วันจดอาหารครบ <b>${c.need.k.join(' · ')}</b> ต้อง ≥ ${SC_MIN_K} ทุกสัปดาห์</div>`;
 }
 function stallCard(tg) {
   const s = S(), c = stallCheck(tg), adj = num(s.tdee_adj), left = adjDaysLeft();
   const adjRow = adj ? `<div class="note2" style="margin-top:8px">ตอนนี้ปรับเป้าไว้ ${adj > 0 ? '+' : ''}${fmt(adj)} แคล/วัน จากเช็กครั้งก่อน · <a class="lnk" onclick="setAdj(0)">ยกเลิก</a></div>` : '';
   const coolRow = left > 0 ? `<div class="note2" style="margin-top:8px">⏳ ปรับเป้าครั้งล่าสุด ${s.tdee_adj_at ? thDate(s.tdee_adj_at) : ''} · เว้นอย่างน้อย ${ADJ_GAP} วัน ปรับรอบใหม่ได้อีก ${left} วัน</div>` : '';
-  let kick = '🔎 เช็กแผน (21 วันล่าสุด)', head, cls = 'ok', body;
-  // เสนอปรับ tdee_adj ทีละไม่เกิน 250 (ขั้นต่ำ 150) · ไม่ปรับเอง ต้องกดยืนยัน · แสดงเลขใหม่ 3 ระดับก่อนกด
+  let kick = '🔎 เช็กแผน (28 วันล่าสุด)', head, cls = 'ok', body;
+  // เสนอปรับ tdee_adj ครั้งละ 100 · ไม่ปรับเอง ต้องกดยืนยัน · แสดงเลขใหม่ 3 ระดับก่อนกด
   const offer = (step, lead) => {
     const newAdj = Math.round((adj + step) / 10) * 10, ns = Object.assign({}, s, { tdee_adj: newAdj }), nt = calcTarget(ns);
     const lv = cycLevelsHtml(ns, tg);
-    const btn = left > 0 ? '' : `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" style="flex:1" onclick="setAdj(${newAdj})">ใช้เป้าใหม่ ${fmt(nt.auto.kcal)}${tg.cycling ? ' (ฐาน)' : ''}</button>${step < 0 ? `<button class="btn" style="flex:1" onclick="setMove(${moveGoal() < 300 ? 300 : moveGoal() + 60})">เดินเพิ่มแทน<br><small style="font-weight:400">${moveGoal() < 300 ? 300 : moveGoal() + 60} นาที/สัปดาห์</small></button>` : ''}</div>`;
+    const btn = left > 0 ? '' : `<button class="btn pri full" style="margin-top:10px" onclick="setAdj(${newAdj})">ปรับ ${step > 0 ? '+' : '−'}${SC_STEP} · เป้าใหม่ ${fmt(nt.auto.kcal)}${tg.cycling ? ' (ฐาน)' : ''}</button>`;
     return { nt, html: `<div class="fact" style="margin-top:6px">${lead(nt)}</div>${lv}${coolRow}${btn}` };
   };
   if (!c.ok) {
     head = 'กำลังเก็บข้อมูล'; cls = 'wait';
-    body = `${stallProgress(c)}
-      ${c.need.l < 3 ? `<div class="fact" style="margin-top:4px">กลับมาชั่งที่บ้านอีก ${3 - c.need.l} เช้า ก็คิดได้</div>` : ''}${coolRow}
+    body = `${stallProgress(c)}${coolRow}
       <div class="note2">ไม่ได้ชั่งบางวัน (เช่น ไปต่างจังหวัด) ไม่เป็นไร ข้ามไปเอง · อย่าชั่งข้างนอกแล้วจด (เสื้อผ้า กระเป๋า เวลาต่าง ทำให้เพี้ยน) · จดอาหารต่อทุกวัน</div>`;
   } else {
-    const fact = `<div class="fact">เฉลี่ยกินวันละ <b>${fmt(c.intake)}</b> แคล (จดครบ ${c.cover} วัน) · น้ำหนักเฉลี่ย ${r1(c.e)} → ${r1(c.l)} ใน ${c.span} วัน (${Math.abs(c.perWk) < 0.1 ? 'แทบไม่เปลี่ยน' : (c.perWk > 0 ? 'ลง ' : 'ขึ้น ') + r1(Math.abs(c.perWk)) + ' กก./สัปดาห์'})<br>
+    const fact = `<div class="fact">เฉลี่ยกินวันละ <b>${fmt(c.intake)}</b> แคล (จดครบ ${c.cover} วัน) · น้ำหนักเฉลี่ยสัปดาห์แรก → ล่าสุด ${r1(c.e)} → ${r1(c.l)} ใน ${c.span} วัน (${Math.abs(c.perWk) < 0.1 ? 'แทบไม่เปลี่ยน' : (c.perWk > 0 ? 'ลง ' : 'ขึ้น ') + r1(Math.abs(c.perWk)) + ' กก./สัปดาห์'})<br>
       → ร่างกายใช้จริงราว <b>${fmt(c.real)}</b> แคล/วัน · แอปคิดไว้ ${fmt(tg.tdee)}</div>`;
     const why = `<div class="note2">น้ำหนักนิ่งได้จาก: จดต่ำกว่าจริง (น้ำมันผัด น้ำจิ้ม เครื่องดื่ม ของกินเล่น — คนเราจดขาดได้ถึงครึ่ง, Lichtman 1992 NEJM) · เพิ่งเริ่มออกกำลังใหม่ (กล้ามเก็บน้ำ 1–2 สัปดาห์) · กินเค็ม/แป้งมากช่วงท้าย · นอนน้อย · กินน้อยเกินจนขยับตัวน้อยลง (NEAT ตก)/ร่างกายประหยัดพลังงาน</div>`;
-    if (c.diff <= -150) {
+    if (c.diff < -SC_GAP) {
       if (c.intake < tg.floor) {
         head = c.stall ? 'น้ำหนักนิ่ง · กินต่ำกว่าขั้นต่ำปลอดภัย' : 'กินต่ำกว่าขั้นต่ำปลอดภัย'; cls = 'warn';
         body = fact + `<div class="fact" style="margin-top:6px">ค่าเฉลี่ยที่จด (<b>${fmt(c.intake)}</b> แคล) ต่ำกว่าขั้นต่ำปลอดภัย (<b>${fmt(tg.floor)}</b> แคล) ไม่ควรลดเป้าแคลลงอีก ลองกินให้ถึงขั้นต่ำ เน้นโปรตีน และเช็กจำนวนก้าวกับการพักผ่อน</div>` + why;
       } else {
-        // ปรับทีละไม่เกิน 250 แคล · ห่างจากสูตรเกิน 20% มักเป็นเพราะจดไม่ครบ ไม่ใช่เผาผลาญต่ำจริง
-        const big = c.diff < -0.2 * tg.tdee, o = offer(-Math.min(-c.diff, 250), nt => `ถ้าจดครบจริง เป้า${tg.cycling ? 'ฐาน' : ''}ใหม่ควรเป็น <b>${fmt(nt.auto.kcal)}</b> แคล (เดิม ${fmt(tg.auto.kcal)}) · โปรตีนเท่าเดิม ${nt.protein} ก.${nt.low ? ' · ชนขั้นต่ำปลอดภัยแล้ว อยากลดเร็วขึ้นให้เดินเพิ่มแทน' : ''}${big ? '<br>⚠️ ห่างจากสูตรมาก (เกิน 20%) มักเป็นเพราะมีของที่ไม่ได้จด เลยปรับแค่ไม่เกิน 250 แคลก่อน แล้วลองจดละเอียดขึ้น' : ''}`);
+        // ห่างจากสูตรเกิน 20% มักเป็นเพราะจดไม่ครบ ไม่ใช่เผาผลาญต่ำจริง
+        const big = c.diff < -0.2 * tg.tdee, o = offer(-SC_STEP, nt => `ถ้าจดครบจริง เป้า${tg.cycling ? 'ฐาน' : ''}ใหม่ควรเป็น <b>${fmt(nt.auto.kcal)}</b> แคล (เดิม ${fmt(tg.auto.kcal)}) · โปรตีนเท่าเดิม ${nt.protein} ก.${nt.low ? ' · ชนขั้นต่ำปลอดภัยแล้ว อยากลดเร็วขึ้นให้เดินเพิ่มแทน' : ''}${big ? '<br>⚠️ ห่างจากสูตรมาก (เกิน 20%) มักเป็นเพราะมีของที่ไม่ได้จด เลยปรับแค่ 100 แคลก่อน แล้วลองจดละเอียดขึ้น' : ''}`);
         head = c.stall ? 'น้ำหนักนิ่ง · ร่างกายใช้น้อยกว่าที่แอปคิด' : 'ร่างกายใช้น้อยกว่าที่แอปคิด'; cls = 'warn';
         body = fact + o.html + why;
       }
+    } else if (c.diff > SC_GAP) {
+      const o = offer(SC_STEP, nt => `ลดได้ดีกว่าที่แอปคิด · ถ้าจะเพิ่มเป้า${tg.cycling ? 'ฐาน' : ''}เป็น <b>${fmt(nt.auto.kcal)}</b> แคล (เดิม ${fmt(tg.auto.kcal)}) ก็ได้ ไม่บังคับ`);
+      head = 'ลดได้ดีกว่าที่แอปคิด'; cls = 'ok';
+      body = fact + o.html;
     } else if (c.stall) {
       head = 'น้ำหนักนิ่ง แต่ตัวเลขที่จดดูตรงแผน'; cls = 'warn';
       body = fact + `<div class="fact" style="margin-top:6px">น่าจะมีของที่ไม่ได้จด หรือน้ำค้าง ลองจดละเอียดขึ้น 1 สัปดาห์ (น้ำมัน น้ำจิ้ม เครื่องดื่ม) ก่อนลดแคล</div>` + why;
-    } else if (c.diff >= 150) {
-      const o = offer(Math.min(c.diff, 250), nt => `ลดได้ดีกว่าที่แอปคิด · ถ้าจะเพิ่มเป้า${tg.cycling ? 'ฐาน' : ''}เป็น <b>${fmt(nt.auto.kcal)}</b> แคล (เดิม ${fmt(tg.auto.kcal)}) ก็ได้ ไม่บังคับ`);
-      head = 'ลดได้ดีกว่าที่แอปคิด'; cls = 'ok';
-      body = fact + o.html;
     } else {
       head = 'ตรงตามแผน ไม่ต้องปรับ';
       body = fact + coolRow;
@@ -87,7 +84,7 @@ function setAdj(v) {
   if (v && !confirm('ปรับเป้าแคลตามการเผาผลาญจริง? (ยกเลิกได้ภายหลัง)')) return;
   const at = v ? todayIso() : '';
   sync('saveSettings', [{ tdee_adj: v, tdee_adj_at: at }], () => { D.settings.tdee_adj = v; D.settings.tdee_adj_at = at; });
-  toast(v ? '✅ ปรับเป้าแล้ว เช็กใหม่ได้อีก 14 วัน' : 'ยกเลิกการปรับแล้ว'); render();
+  toast(v ? '✅ ปรับเป้าแล้ว เช็กใหม่ได้อีก 28 วัน' : 'ยกเลิกการปรับแล้ว'); render();
 }
 function sumHtml() {
   const s = S(), tg = calcTarget(s), td = todayIso();
@@ -100,9 +97,9 @@ function sumHtml() {
   const wk = [], mon = addDays(td, -((new Date(td + 'T12:00:00').getDay() + 6) % 7));
   for (let i = 0; i < 6; i++) {
     const a = addDays(mon, -7 * i), b = addDays(a, 6), dd = [];
-    for (let k = 0; k < 7; k++) { const d = addDays(a, k); if (d > td) break; const t = totals(dayLogs(d)); if (t.n) dd.push(t); }
+    for (let k = 0; k < 7; k++) { const d = addDays(a, k); if (d > td) break; const t = totals(dayLogs(d)); if (t.n) dd.push(Object.assign(t, { goal: tgOn(tg, d).kcal })); }
     const ws = dw.filter(w => w.date >= a && w.date <= b);
-    wk.push({ a, n: dd.length, kcal: dd.length ? dd.reduce((s, t) => s + t.kcal, 0) / dd.length : 0, pro: dd.length ? dd.reduce((s, t) => s + t.protein, 0) / dd.length : 0, w: ws.length ? ws.reduce((s, x) => s + x.w, 0) / ws.length : 0 });
+    wk.push({ a, n: dd.length, goal: dd.length ? dd.reduce((s, t) => s + t.goal, 0) / dd.length : tg.kcal, kcal: dd.length ? dd.reduce((s, t) => s + t.kcal, 0) / dd.length : 0, pro: dd.length ? dd.reduce((s, t) => s + t.protein, 0) / dd.length : 0, w: ws.length ? ws.reduce((s, x) => s + x.w, 0) / ws.length : 0 });
   }
   return `<div class="hd tall"><div class="hd-in"><div class="hd-top"><div class="hd-title">📊 สรุป</div></div>
       <div class="seg-dk">${[[30, '30 วัน'], [90, '90 วัน'], [0, 'ทั้งหมด']].map(([v, n]) => `<button class="${sumRange === v ? 'on' : ''}" onclick="sumRange=${v};render()">${n}</button>`).join('')}</div></div></div>
@@ -126,7 +123,7 @@ function sumHtml() {
       <div class="ccard c-t"><div class="ch"><div class="mi">📅</div><b>รายสัปดาห์</b><span>เฉลี่ยต่อวันที่จด</span></div>
         <table class="tbl"><tr><th>สัปดาห์</th><th>แคล</th><th>โปรตีน</th><th>น้ำหนัก</th></tr>
         ${wk.map((w, i) => { const nw = wk[i + 1]; const dlt = w.w && nw && nw.w ? r1(w.w - nw.w) : null;
-          return `<tr><td>${thDate(w.a).replace(/ \d+$/, '')}${w.a === mon ? ' (นี้)' : ''}</td><td class="${w.n ? (w.kcal > tg.kcal + 100 ? 'r' : 'g') : ''}">${w.n ? fmt(w.kcal) : '-'}</td>
+          return `<tr><td>${thDate(w.a).replace(/ \d+$/, '')}${w.a === mon ? ' (นี้)' : ''}</td><td class="${w.n ? (w.kcal > w.goal + 100 ? 'r' : 'g') : ''}">${w.n ? fmt(w.kcal) : '-'}</td>
             <td class="${w.n ? (w.pro >= tg.protein * 0.9 ? 'g' : '') : ''}">${w.n ? fmt(w.pro) + ' ก.' : '-'}</td><td>${w.w ? r1(w.w) : '-'}${dlt != null ? ` <small class="${dlt <= 0 ? 'down' : 'up'}">${dlt > 0 ? '+' : ''}${dlt}</small>` : ''}</td></tr>`; }).join('')}</table></div>
       <p class="note" style="margin:10px 2px">เป้าต่อวัน ${fmt(tg.kcal)} แคล · โปรตีน ${tg.protein} คาร์บ ${tg.carb} ไขมัน ${tg.fat} ก. · BMR ${fmt(tg.bmr)} · TDEE ${fmt(tg.tdee)}</p>
     </div>`;
@@ -173,7 +170,7 @@ function kcalChart(days, tg) {
   let g = '';
   [0, 0.5, 1].forEach(f => { const v = Math.round(hi * f / 100) * 100; g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E6E8E3"/><text x="${L - 5}" y="${Y(v) + 4}" font-size="10.5" text-anchor="end" fill="#8A9294">${v >= 1000 ? r1(v / 1000) + 'k' : v}</text>`; });
   days.forEach((d, i) => {
-    const x = L + i * bw + bw * 0.18, w = bw * 0.64, budget = tg.kcal + exBack(d.ex), h = Y(0) - Y(d.kcal);
+    const x = L + i * bw + bw * 0.18, w = bw * 0.64, budget = tgOn(tg, d.d).kcal + exBack(d.ex), h = Y(0) - Y(d.kcal);
     const col = !d.kcal ? '#E6E8E3' : d.kcal > budget + 100 ? 'var(--c-fat)' : 'var(--c-pro)';
     g += `<rect x="${x.toFixed(1)}" y="${(Y(0) - Math.max(h, 2)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h, 2).toFixed(1)}" rx="3" fill="${col}"/>
       <rect x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${H - T - B}" fill="transparent" onclick="kTip(${i})"/>`;
@@ -452,7 +449,7 @@ function setHtml() {
         <div class="frow"><span>คืนแคลออกกำลัง</span><div class="seg" style="flex:1">${[[0.5, '50%'], [0.25, '25%'], [0, '0%']].map(([v, n]) => `<button class="${exEatback(s) === v ? 'on' : ''}" style="min-height:42px;height:42px" onclick="SS.ex_eatback=${v};render()">${n}</button>`).join('')}</div></div>
         <div class="preview" style="font-size:12.5px;margin-top:0">${exEatback(s) === 0.5 ? 'บวกคืนครึ่งเดียวของแคลออกกำลัง+ก้าวเกินฐาน (ระวังกินเกินเป้า)' : exEatback(s) === 0.25 ? 'บวกคืน 25% — เหมาะเมื่อน้ำหนักลงช้าแต่ยังอยากได้แคลเพิ่มวันฝึกหนัก' : 'ค่าเริ่มต้น: ไม่คืนแคล — กินตามเป้าคงที่ทุกวัน เข้ากับ IF'}</div></div>
       <details class="refs"><summary>📚 ตัวเลขพวกนี้อิงงานวิจัยไหน</summary>
-        <p><b>พลังงาน (BMR)</b> — สูตร Katch-McArdle คิดจากมวลไม่รวมไขมัน (ใช้ % ไขมันจากเครื่องชั่ง)</p>
+        <p><b>พลังงาน (BMR)</b> — ค่าเฉลี่ยของสูตร Mifflin-St Jeor (น้ำหนัก ส่วนสูง อายุ เพศ) กับ Katch-McArdle (มวลไม่รวมไขมันจาก % ไขมันบนเครื่องชั่ง) · ไม่มี % ไขมัน ใช้ Mifflin-St Jeor</p>
         <p><b>ความเร็วลด / ขั้นต่ำ</b> — Jensen MD et al. 2013 AHA/ACC/TOS Guideline for the Management of Overweight and Obesity (Circulation 2014): ขาดวันละ 500–750 แคล · ผู้ชายราว 1,500–1,800 แคล → แอปให้ขาดได้ไม่เกิน 25% และไม่ต่ำกว่า 1,500<br>
           Helms ER, Aragon AA, Fitschen PJ. J Int Soc Sports Nutr 2014: ลด 0.5–1% ของน้ำหนักต่อสัปดาห์ เก็บกล้ามได้ดี</p>
         <p><b>โปรตีน 2 ก./กก. มวลไม่รวมไขมัน</b> — Morton RW et al. Br J Sports Med 2018 (meta-analysis 49 งาน): ประโยชน์ต่อกล้ามคงที่ราว 1.6 ก./กก./วัน (สูงสุด ~2.2) · Jäger R et al. ISSN Position Stand: Protein and Exercise 2017: 1.4–2.0 ก./กก. ช่วงลดแคลเอนไปทางสูง · คนน้ำหนักเยอะคิดจากมวลไม่รวมไขมันแทนน้ำหนักเต็ม</p>

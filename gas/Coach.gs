@@ -92,13 +92,14 @@ function minToHm_(m) {
   return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
 }
 function sleepStats_(daily, today, trainedToday) {
-  let short5 = 0, n5 = 0, short7 = 0, n7 = 0, debtMin = 0;
+  let short5 = 0, n5 = 0, short7 = 0, n7 = 0, debtMin = 0, sum3 = 0, n3 = 0;
   const beds = [], wakes = [];
   for (let i = 0; i < 14; i++) {
     const x = daily[addDays_(today, -i)];
     if (!x) continue;
     const sl = num_(x.sleep_min);
     if (!(sl > 0)) continue;
+    if (i < 3) { n3++; sum3 += sl; }
     if (i < 5) { n5++; if (sl < 360) short5++; }
     if (i < 7) { n7++; if (sl < 360) short7++; debtMin += Math.max(0, 420 - sl); }
     const bf = hmToMin_(x.sleep_from), bt = hmToMin_(x.sleep_to);
@@ -120,6 +121,7 @@ function sleepStats_(daily, today, trainedToday) {
     recBed = minToHm_(wakeAvgMin - need);
   }
   return { short5: short5, n5: n5, short7: short7, n7: n7, debtMin: Math.round(debtMin), debtHr: Math.round(debtMin / 6) / 10,
+    debt5h: debtMin >= 300, low3n: n3 >= 3 && sum3 / n3 < 372, avg3Hr: n3 >= 3 ? Math.round(sum3 / n3 / 6) / 10 : null,
     bedAvg: bedAvg, bedSd: bedSd, wakeAvg: wakeAvg, recBed: recBed, isDebt: short5 >= 3 };
 }
 
@@ -141,7 +143,7 @@ function coachContext_(s, log, today, quote, opt) {
   const daily = {};
   if (hasSheet_(SH_.DAILY)) rows_(SH_.DAILY).forEach(r => daily[r.date] = r);
   const cyc = cyclingInfo_(s, daily, today);
-  const tg = calcTarget_(s, log, cyc);
+  const tg = calcTarget_(s, log, cyc, today);
   const eb = exEatback_(s);
   const day = d => log.filter(l => l.date === d);
   const tot = list => {
@@ -243,7 +245,7 @@ function coachContext_(s, log, today, quote, opt) {
   const yx = daily[addDays_(today, -1)] || {};
   if (!foodOnly && num_(yx.sleep_min) > 0 && num_(yx.sleep_min) < 360) {
     const yt = tot(day(addDays_(today, -1)));
-    if (day(addDays_(today, -1)).filter(l => l.kind === 'food').length >= 2 && yt.kcal > tg.kcal * 0.5 && yt.kcal <= tg.kcal + (yt.ex + stepK(addDays_(today, -1))) * eb + 100)
+    if (day(addDays_(today, -1)).filter(l => l.kind === 'food').length >= 2 && yt.kcal > tg.kcal * 0.5 && yt.kcal <= tgOn_(s, tg, addDays_(today, -1)).kcal + (yt.ex + stepK(addDays_(today, -1))) * eb + 100)
       lines.push('⭐ เมื่อวานนอนไม่ถึง 6 ชม. แต่ยังคุมอาหารอยู่ในเป้า (วันที่ยาก) → ชมเรื่องนี้สั้น ๆ ได้');
   }
   const rr = [2, 1, 0].map(i => num_((daily[addDays_(today, -i)] || {}).rhr));
@@ -343,8 +345,14 @@ function coachContext_(s, log, today, quote, opt) {
   const fasts = log.filter(l => l.kind === 'fast' && String(l.date) >= addDays_(today, -10)).sort((a, b) => a.date < b.date ? -1 : 1);
   if (s.if_goal || s.if_on || fasts.length) {
     let cur = '';
-    if (s.if_on) { const h = (new Date() - new Date(s.if_on + ':00+07:00')) / 3600000; cur = ` · ตอนนี้กำลังอดอยู่ ${h.toFixed(1)} ชม. (เริ่ม ${String(s.if_on).replace('T', ' ')}) เป้า ${s.if_goal || 16} ชม.`; }
-    lines.push(`IF อดอาหาร: เป้า ${s.if_goal || 16}:${24 - (s.if_goal || 16)}${cur}` + (fasts.length ? ' · ที่ผ่านมา: ' + fasts.map(f => `${f.date} ${(num_(f.minutes) / 60).toFixed(1)}ชม.`).join(', ') : ''));
+    if (s.if_on) { const h = (new Date() - new Date(s.if_on + ':00+07:00')) / 3600000; cur = ` · ตอนนี้กำลังอดอยู่ ${h.toFixed(1)} ชม. (เริ่ม ${String(s.if_on).replace('T', ' ')}) เป้า ${s.if_goal || 14} ชม.`; }
+    lines.push(`IF อดอาหาร: เป้า ${s.if_goal || 14}:${24 - (s.if_goal || 14)} ยืดหยุ่น ปิดครัว ≤20:00${cur}` + (fasts.length ? ' · ที่ผ่านมา: ' + fasts.map(f => `${f.date} ${(num_(f.minutes) / 60).toFixed(1)}ชม.`).join(', ') : ''));
+  }
+  if (!foodOnly) {
+    const sl = stallLine_(s, stallCheck_(log, tg, today), tg, today);
+    if (sl) lines.push(sl);
+    const gmAt = Object.keys(daily).map(d => String(daily[d].garmin_at || '')).filter(Boolean).sort().pop();
+    if (gmAt && parseAtMs_(today + ' ' + nowTime_()) - parseAtMs_(gmAt) > 48 * 3600000) lines.push(`⌚ Garmin ไม่ได้ซิงก์เกิน 48 ชม. (ล่าสุด ${gmAt}) ข้อมูลนอน/ก้าว/ชีพจรอาจไม่เป็นปัจจุบัน ชวนผู้ใช้เปิดแอป Garmin แล้วกดซิงก์`);
   }
   const ws = log.filter(l => l.kind === 'weight').sort((a, b) => a.date < b.date ? -1 : 1).slice(compact ? -4 : -12);
   lines.push('น้ำหนักล่าสุด: ' + (ws.map(w => `${w.date} ${w.weight}${w.fat_pct ? '/' + w.fat_pct + '%' : ''}`).join(', ') || '-'));
@@ -387,10 +395,10 @@ function coachContext_(s, log, today, quote, opt) {
   }
   const zone = trainZone2_(s, daily, today);
   if (PROFILE_ === 'p1') {
-    const rec = recoveryTraffic_(tx.rhr, tx.stress);
+    const rec = recoveryToday_(daily, today, zone.rhr, ss);
     const p1Bits = [];
-    if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${tg.kcal} แคล (ฐาน ${tg.base} + ${cyc.add}) / โปรตีน ${tg.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
-    if (rec) p1Bits.push(`ไฟฟื้นตัว: ${rec.label} (RHR ${rec.rhr}${rec.stress != null ? ', Stress ' + rec.stress : ''}) → ${rec.advice}`);
+    if (cyc) p1Bits.push(`Calorie Cycling: ระดับ${cyc.label} ${tg.kcal} แคล (ฐาน ${tg.base} + ${cyc.add}${tg.long_run ? ' + วิ่งยาว ' + LONG_ADD_ : ''}) / โปรตีน ${tg.protein} ก.${cyc.manual ? ' (ปรับเอง)' : ''}`);
+    if (rec) p1Bits.push(`ไฟฟื้นตัว: ${rec.label} (RHR ${rec.rhr} ค่าปกติ ${rec.base}${rec.stress != null ? ', Stress ' + rec.stress : ''}) → ${rec.advice}`);
     if (p1Bits.length) lines.push(p1Bits.join(' · '));
     if (num_(tx.steps) >= 10000) lines.push(`👟 วันนี้เดิน ${num_(tx.steps)} ก้าว (≥10,000) → แนะนำเติมคาร์บ +30–50 ก. วันนี้ (ไม่เปลี่ยนเป้าแคล)`);
     lines.push(trainRule_(s, zone));
@@ -416,14 +424,15 @@ function trainRule_(s, z) {
   const ph = trainPhase_(s);
   const head = `เฟสฝึกปัจจุบัน p1: เฟส ${ph} · HR Zone 2 เดินเร็ว/วิ่ง ${z.lo}–${z.hi} bpm · ปั่น ${z.bikeLo}–${z.bikeHi} bpm (Karvonen 40–59% HRR · RHR ${z.rhr}) · `;
   const rules = {
-    1: 'ฐานราก (สัปดาห์ 1–14): เวท A/B Hip-Biased 3 วัน + ปั่น Zone 2 40–55 นาที 1–2 วัน + เดินเร็ว 40–45 นาที 1–2 วัน · ห้ามแนะนำวิ่งกระแทกเข่า · ห้ามแนะนำปั่นสลับจังหวะหนัก · ผ่านเฟสเมื่อน้ำหนัก ≤100 กก. และผ่านด่านร่างกาย 5 ข้อ (เดินเร็ว 45 นาทีไม่ปวด, เขย่งขาเดียว 15 ครั้ง/ข้าง, Box Squat 15 ครั้งเข่าไม่บิดเข้า, ขึ้นบันได 3 ชั้นไม่เจ็บสะบ้า, ไม่เจ็บค้างเกิน 24 ชม.)',
+    1: 'ฐานราก (สัปดาห์ 1–14): เวท A/B Hip-Biased 3 วัน (ท่าละ 6 · วัน A มี Wall Sit · วัน B มี Seated/Bent-Knee Calf Raise) + ปั่น Zone 2 40–55 นาที 1–2 วัน + เดินเร็ว 40–45 นาที 1–2 วัน · ห้ามแนะนำวิ่งกระแทกเข่า · ห้ามแนะนำปั่นสลับจังหวะหนัก · ผ่านเฟสเมื่อน้ำหนัก ≤100 กก. และผ่านด่านร่างกาย 7 ข้อ (เดินเร็ว 45 นาทีไม่ปวด, เขย่งขาเดียว 15 ครั้ง/ข้าง, เขย่งงอเข่าขาเดียว ≥15 ครั้ง/ข้าง LSI ≥90%, เอ็นร้อยหวายตึงตอนเช้า ≤15 นาที, Box Squat 15 ครั้งเข่าไม่บิดเข้า, ขึ้นบันได 3 ชั้นไม่เจ็บสะบ้า, ไม่เจ็บค้างเกิน 24 ชม.)',
     2: 'Run-Walk สู่ 5K (สัปดาห์ 15–26): เวท 2–3 วัน + วิ่งสลับเดิน 2–3 วัน · ปั่น Zone 2 แทนวันวิ่งสั้นได้ 1 วัน (ห้ามแทนวันเสาร์) · ห้ามแนะนำปั่นสลับจังหวะหนัก · ผ่านเฟสเมื่อจบ 5K ไม่เจ็บและน้ำหนัก ≤95 กก.',
     3: 'สะสมระยะ 10K (สัปดาห์ 27–38): เวท 2 วัน + วิ่ง 3 วัน + ปั่นฟื้นตัว/Cross-train 1 วัน · ปั่นสลับจังหวะได้แล้ว',
     4: 'เตรียมแข่ง 21.1K (สัปดาห์ 39–50): เวทประคอง 1–2 วัน + วิ่ง 3–4 วัน + ปั่นฟื้นตัวเบา 20–30 นาทีหลัง Long Run · Long Run ไต่สู่ 16–18 กม. แล้ว Taper 2 สัปดาห์ (งดปั่นหนัก)'
   };
   const common = ' · กฎ Long Run: ห้ามเกิน 110% ของระยะวิ่งไกลสุดใน 30 วันล่าสุด (แอปไม่มีข้อมูลระยะ ถ้าไม่รู้ให้ถาม ห้ามเดา)'
-    + ' · ปั่นแทนวิ่งใช้เวลา 1.7–1.8 เท่า · เกียร์เบา-กลาง 80–90 RPM'
-    + ' · ผู้ใช้บอกว่าวิ่ง ≥10 กม. ให้เตือน "แนะนำเติมคาร์บ +30–50 ก. วันนี้ (ไม่เปลี่ยนเป้าแคล)"'
+    + ' · ปั่นแทนวิ่งใช้เวลา 1.3–1.5 เท่า (เฟส 1–2 เพดาน 60–75 นาที) · เกียร์เบา-กลาง 80–90 RPM'
+    + ' · IF 14:10 ยืดหยุ่น ปิดครัว ≤20:00 ห่างเวลานอน ≥ 3 ชม. · โปรตีนดูยอดรวมต่อวัน'
+    + (ph >= 3 ? ' · ผู้ใช้บอกว่าวิ่ง ≥10 กม. ให้ชวนเปิดสวิตช์ "วันนี้วิ่งยาว" ในแท็บฝึก (เป้า +250 แคลจากคาร์บ)' : ' · สวิตช์วันวิ่งยาวเปิดใช้ในเฟส 3–4')
     + ' · อย่าเลื่อนเฟสให้ผู้ใช้ (ผู้ใช้กดยืนยันเองในแท็บฝึก)';
   return head + rules[ph] + common;
 }
@@ -645,8 +654,7 @@ reply:
     (data.entries || []).filter(e => e.kind !== 'workout').forEach(e => {
       try {
         const o = Object.assign({}, e, { source: 'chat', msg_id: msgId, photo_id: e.kind === 'food' ? photoIds : '' });
-        if (!o.time) o.time = (o.date && o.date !== today) ? '' : now;
-        if (!o.time) o.time = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' }[o.meal] || '12:00';
+        o.time = entryTime_(o, text, today, now, data.replace_last ? lastEntries : null);
         if (o.kind === 'food') {
           // มี ref ในตาราง + grams → คิดสารอาหารจาก Thai FCD แทนตัวเลขที่ AI เดา · หมายเหตุบอกที่มาให้ผู้ใช้เห็น
           // ของสำเร็จรูป: ของประจำ > ฉลากจากรูป > บาร์โค้ด Open Food Facts > ค้นชื่อ Open Food Facts · ไม่เจอ = ไปทางตาราง/วัตถุดิบ/AI ต่อ
@@ -727,22 +735,17 @@ reply:
         setsDelMsg = lastUser.msg_id;
       }
     }
-    // กันจดซ้ำ: เมนูเดียวกัน โปรไฟล์เดียวกัน ภายใน 2 นาที → ไม่บันทึกซ้ำ (แจ้งผู้ใช้)
-    const dupFoods = [];
-    if (!data.replace_last && entries.length) {
-      const nowMs = Date.now();
-      entries = entries.filter(e => {
-        if (e.kind !== 'food') return true;
-        if (isDupFood_(log, e, nowMs)) { dupFoods.push(e.name); return false; }
-        return true;
-      });
-    }
-    entries = mergePlate_(entries);   // ข้าว + กับข้าว ≥ 2 อย่างในมื้อเดียว → แถวเดียว "ข้าว + ชื่อกับข้าว"
+    // กันจดซ้ำ: เช็กก่อนและหลังรวมจาน (ชื่อเปลี่ยนหลังรวม) · รายการซ้ำส่งกลับให้หน้าเว็บขอยืนยัน · แถวที่กำลังถูกแทนไม่นับ
+    const dupItems = [], gone = {};
+    if (data.replace_last) logDel.forEach(id => gone[id] = 1);
+    const dupBase = log.filter(l => !gone[l.log_id]), dupNow = Date.now();
+    const notDup = e => { if (!isDupFood_(dupBase, e, dupNow)) return true; dupItems.push(e); return false; };
+    entries = mergePlate_(entries.filter(notDup)).filter(notDup);   // ข้าว + กับข้าว ≥ 2 อย่างในมื้อเดียว → แถวเดียว "ข้าว + ชื่อกับข้าว"
     appendMany_(SH_.SETS, wSets.filter(x => x.reps > 0));
     appendMany_(SH_.LOG, entries);
     // ตัวเลขยอดวันนี้ ระบบคิดเอง (AI เคยบวกผิด: บอกเหลือ 153 ทั้งที่จริงเหลือ 703) — สูตรเดียวกับหัวแชตในแอป
     let reply = String(data.reply || 'จดแล้ว').trim();
-    if (dupFoods.length) reply += `\n\n⚠️ ไม่บันทึกซ้ำ: ${dupFoods.join(', ')} (เพิ่งจดไปภายใน 2 นาที)`;
+    if (dupItems.length) reply += `\n\n⚠️ ยังไม่บันทึก (ซ้ำกับที่จดไว้): ${dupItems.map(e => e.name).join(', ')} · ถ้ากินจริงกด "บันทึกซ้ำ" ในแอป`;
     // รายการอาหารที่จด + แคลที่ระบบคิด + ที่มา (ตาราง/AI) — ตัวเลขชุดเดียวกับในไดอารี่
     const foods = entries.filter(e => e.kind === 'food');
     if (foods.length) reply += '\n\n' + foods.map(e => `• ${e.name}${e.qty ? ' ' + e.qty : ''} — ${Number(e.kcal).toLocaleString('en-US')} แคล (${e.parts ? 'แตะในไดอารี่ดูว่าคิดจากอะไร' : srcLabel_(e.note)})`).join('\n') +
@@ -778,15 +781,69 @@ reply:
     appendMany_(SH_.CHAT, chatRows);
     return {
       delta: true,
-      sent: { msg_id: msgId, entries: entries.length, model: fast ? 'fast' : geminiUsed_, dup: !entries.length && dupFoods.length > 0,
+      sent: { msg_id: msgId, entries: entries.length, model: fast ? 'fast' : geminiUsed_,
         ms: { prep: tAi0 - tStart, ai: fast ? 0 : tWrite0 - tAi0, write: Date.now() - tWrite0, total: Date.now() - tStart, tries: geminiTries_ } },
       chat: chatRows,
       logAdd: entries,
       logDel: logDel,
+      pending: dupItems,
       setsAdd: wSets.filter(x => x.reps > 0),
       setsDelMsg: setsDelMsg
     };
   });
+}
+
+// ===== เช็กแผน 28 วัน — สูตรเดียวกับ stallCheck() ในหน้าเว็บ =====
+function stallCheck_(log, tg, today) {
+  const a0 = addDays_(today, -28), days = [];
+  for (let i = 0; i < 28; i++) days.push(addDays_(a0, i));
+  const need = { w: [0, 0, 0, 0], k: [0, 0, 0, 0] }, kc = [], pts = [], byW = {};
+  log.filter(l => l.kind === 'weight' && numStr_(l.weight) > 0).sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1)
+    .forEach(l => byW[l.date] = numStr_(l.weight));
+  days.forEach((d, i) => {
+    const n = Math.floor(i / 7);
+    if (byW[d]) { need.w[n]++; pts.push({ x: i, y: byW[d] }); }
+    const f = log.filter(l => l.date === d && l.kind === 'food'), meals = {};
+    f.forEach(l => meals[l.meal || l.time] = 1);
+    const kcal = f.reduce((a, l) => a + (numStr_(l.kcal) || 0), 0);
+    if (f.length && Object.keys(meals).length >= 2 && kcal >= tg.kcal * 0.5) { kc.push(kcal); need.k[n]++; }
+  });
+  if (need.w.some(n => n < 4) || need.k.some(n => n < 5)) return { ok: false, need: need };
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const mx = avg(pts.map(p => p.x)), my = avg(pts.map(p => p.y));
+  const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / pts.reduce((s, p) => s + (p.x - mx) * (p.x - mx), 0);
+  const week = n => avg(pts.filter(p => Math.floor(p.x / 7) === n).map(p => p.y));
+  const intake = avg(kc), real = Math.round(intake - slope * 7700), e = week(0), l = week(3), perWk = -slope * 7;
+  return { ok: true, need: need, e: e, l: l, span: 28, intake: Math.round(intake), loss: e - l, real: real, diff: real - tg.tdee, perWk: perWk, stall: perWk < 0.15, cover: kc.length };
+}
+function stallLine_(s, c, tg, today) {
+  if (!c.ok) return '';
+  const head = `เช็กแผน 28 วัน: กินเฉลี่ย ${c.intake} แคล · ร่างกายใช้จริงราว ${c.real} (แอปคิด ${tg.tdee})`;
+  if (Math.abs(c.diff) <= 150) return head + ' → ตรงตามแผน ไม่ต้องปรับเป้า';
+  if (c.diff < 0 && c.intake < tg.floor) return head + ` → กินต่ำกว่าขั้นต่ำปลอดภัย ${tg.floor} แคล ห้ามเสนอลดเป้า ให้กินถึงขั้นต่ำ`;
+  const at = String(s.tdee_adj_at || ''), cool = /^\d{4}-\d{2}-\d{2}$/.test(at) && today < addDays_(at, 28);
+  return head + (cool ? ` → เพิ่งปรับเป้า ${at} รอครบ 28 วันก่อนปรับใหม่` : ` → ในแท็บสรุปมีปุ่มปรับ ${c.diff < 0 ? '−' : '+'}100 (ให้ผู้ใช้กดเอง ห้ามเสนอเลขเป้าอื่น)`);
+}
+
+// ===== เวลากิน: ข้อความไม่ได้ระบุเวลา = ไม่เชื่อเวลาที่ AI เติมเอง =====
+const MEAL_TIME_ = { breakfast: '08:00', lunch: '12:00', dinner: '18:30', snack: '15:00' };
+const NUM_TH_ = '(\\d{1,2}|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|สิบเอ็ด|สิบสอง)';
+const TIME_SAID_RE_ = new RegExp([
+  '\\d{1,2}:\\d{2}', '\\d{1,2}\\.\\d{2}\\s*(น\\.|นาฬิกา)', 'ตอน\\s*\\d{1,2}\\.\\d{2}', '\\d\\s*น\\.',
+  NUM_TH_ + '\\s*(โมง|ทุ่ม|นาฬิกา)', 'ตี\\s*' + NUM_TH_, 'บ่าย\\s*(โมง|' + NUM_TH_ + ')', 'ทุ่ม\\s*(ครึ่ง|นึง)',
+  'เที่ยง\\s*(ตรง|คืน|ครึ่ง)', '(ชั่วโมง|ชม\\.?|นาที)\\s*(ก่อน|ที่แล้ว|ที่ผ่านมา)'
+].join('|'));
+// วันอื่น → เวลาตามมื้อ · วันนี้แต่คนละมื้อกับตอนนี้และเวลาตามมื้อผ่านไปแล้ว → เวลาตามมื้อ · นอกนั้นเวลาตอนนี้ (ไม่เป็นอนาคต)
+// ข้อความแก้รายการเดิมของวันเดียวกัน → คงเวลาเดิม
+function entryTime_(o, text, today, now, olds) {
+  const date = o.date || today, byMeal = MEAL_TIME_[o.meal];
+  if (o.time && TIME_SAID_RE_.test(String(text || ''))) return o.time;
+  const same = (olds || []).filter(l => l.date === date && l.kind === o.kind && l.time);
+  const old = same.filter(l => l.meal === o.meal)[0] || same[0];
+  if (old) return old.time;
+  if (date !== today) return byMeal || '12:00';
+  if (byMeal && o.meal !== mealOf_(now) && byMeal < now) return byMeal;
+  return now;
 }
 
 // ===== รวมจาน: ข้าว 1 อย่าง + กับข้าว ≥ 2 อย่าง ในมื้อ/วันเดียวกัน → แถวเดียว "ข้าว + ชื่อกับข้าว" =====

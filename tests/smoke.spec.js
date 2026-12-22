@@ -30,6 +30,11 @@ function makeLog(lateWeight = 99, foodDays = 12) {
   }
   return log;
 }
+// ดึงฟังก์ชันจากไฟล์ GAS มารันใน Node เทียบกับหน้าเว็บ
+const fnOf = (file, name) => { const src = fs.readFileSync(path.join(ROOT, file), 'utf8'), i = src.indexOf('function ' + name + '('); let d = 0;
+  for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); } };
+const isoAdd = (iso, k) => new Date(Date.parse(iso + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+
 const makeData = () => ({
   today: TODAY, settings: { ...SETTINGS }, log: makeLog(),
   daily: [{ date: dayBack(1), steps: 8000, sleep_min: 420 }],
@@ -283,7 +288,7 @@ test.describe('สูตรคำนวณ', () => {
   test.beforeEach(async ({ page }) => { problems = await openApp(page); });
   test.afterEach(() => expect(problems).toEqual([]));
 
-  // ตั้ง D ใหม่แล้วเรียก calcTarget ด้วยน้ำหนัก 100 กก. ไขมัน 30% (มวลไร้ไขมัน 70 · BMR 1,882)
+  // ตั้ง D ใหม่แล้วเรียก calcTarget ด้วยน้ำหนัก 100 กก. ไขมัน 30% (มวลไร้ไขมัน 70 · BMR = เฉลี่ย Mifflin 1,911 กับ Katch 1,882 = 1,897)
   const target = (page, settings = {}, steps = 8000, profile = 'p1') => page.evaluate(([s, daily, p]) => {
     localStorage.setItem('lp_profile', p);
     D.settings = s; D.daily = daily;
@@ -291,23 +296,23 @@ test.describe('สูตรคำนวณ', () => {
   }, [{ ...SETTINGS, ...settings }, [{ date: dayBack(1), steps }], profile]);
 
   test('calcTarget: ปิด Calorie Cycling + tdee_adj', async ({ page }) => {
-    expect(await target(page)).toMatchObject({ bmr: 1882, tdee: 2258, kcal: 1750, protein: 140, fat: 58, carb: 167, floor: 1690, low: false, deficit: 508, days: 151, cycling: null });
-    expect(await target(page, { tdee_adj: -200 })).toMatchObject({ tdee: 2058, kcal: 1550, protein: 140, fat: 52, carb: 131, floor: 1540 });
-    expect(await target(page, { tdee_adj: 150 })).toMatchObject({ tdee: 2408, kcal: 1900 });
-    expect(await target(page, { rate: 4 })).toMatchObject({ kcal: 1690, low: true });
-    expect(await target(page, { macro_auto: false, kcal: 1900, protein: 150, carb: 180, fat: 60 })).toMatchObject({ kcal: 1900, protein: 150, carb: 180, fat: 60, base: 1750 });
+    expect(await target(page)).toMatchObject({ bmr: 1897, tdee: 2276, kcal: 1760, protein: 140, fat: 59, carb: 167, floor: 1710, low: false, deficit: 516, days: 149, cycling: null });
+    expect(await target(page, { tdee_adj: -200 })).toMatchObject({ tdee: 2076, kcal: 1560, protein: 140, fat: 52, carb: 133, floor: 1560 });
+    expect(await target(page, { tdee_adj: 150 })).toMatchObject({ tdee: 2426, kcal: 1910 });
+    expect(await target(page, { rate: 4 })).toMatchObject({ kcal: 1710, low: true });
+    expect(await target(page, { macro_auto: false, kcal: 1900, protein: 150, carb: 180, fat: 60 })).toMatchObject({ kcal: 1900, protein: 150, carb: 180, fat: 60, base: 1760 });
   });
 
   test('calcTarget: เปิด Calorie Cycling + tdee_adj', async ({ page }) => {
     const on = { cal_cycling: true };
-    expect(await target(page, on, 6999)).toMatchObject({ kcal: 1750, cycling: { key: 'light' } });
-    expect(await target(page, on, 7000)).toMatchObject({ kcal: 1950, cycling: { key: 'mod' } });
-    expect(await target(page, on, 12000)).toMatchObject({ kcal: 1950, cycling: { key: 'mod' } });
-    expect(await target(page, on, 12001)).toMatchObject({ kcal: 2150, base: 1750, protein: 140, fat: 72, carb: 236, cycling: { key: 'heavy' } });
-    expect(await target(page, { ...on, tdee_adj: -200 }, 8000)).toMatchObject({ kcal: 1750, base: 1550, protein: 140 });
-    expect(await target(page, { ...on, cyc_ovr: { date: TODAY, level: 'heavy' } }, 1000)).toMatchObject({ kcal: 2150, cycling: { manual: true, auto: 'light' } });
-    expect(await target(page, { ...on, cyc_ovr: { date: dayBack(1), level: 'heavy' } }, 1000)).toMatchObject({ kcal: 1750, cycling: { manual: false } });
-    expect(await target(page, on, 13000, 'p2')).toMatchObject({ kcal: 1750, cycling: null });   // cycling เฉพาะ p1
+    expect(await target(page, on, 6999)).toMatchObject({ kcal: 1760, cycling: { key: 'light' } });
+    expect(await target(page, on, 7000)).toMatchObject({ kcal: 1960, cycling: { key: 'mod' } });
+    expect(await target(page, on, 12000)).toMatchObject({ kcal: 1960, cycling: { key: 'mod' } });
+    expect(await target(page, on, 12001)).toMatchObject({ kcal: 2160, base: 1760, protein: 140, fat: 72, carb: 238, cycling: { key: 'heavy' } });
+    expect(await target(page, { ...on, tdee_adj: -200 }, 8000)).toMatchObject({ kcal: 1760, base: 1560, protein: 140 });
+    expect(await target(page, { ...on, cyc_ovr: { date: TODAY, level: 'heavy' } }, 1000)).toMatchObject({ kcal: 2160, cycling: { manual: true, auto: 'light' } });
+    expect(await target(page, { ...on, cyc_ovr: { date: dayBack(1), level: 'heavy' } }, 1000)).toMatchObject({ kcal: 1760, cycling: { manual: false } });
+    expect(await target(page, on, 13000, 'p2')).toMatchObject({ kcal: 1760, cycling: null });   // cycling เฉพาะ p1
   });
 
   test('bodyAvg: เป้าแคลใช้ค่าเฉลี่ย 14 วัน และหน้าเว็บ = GAS', async ({ page }) => {
@@ -327,7 +332,7 @@ test.describe('สูตรคำนวณ', () => {
     expect(web.fat_pct).toBeGreaterThan(30);   // วันเดียวที่เพี้ยนไม่ลากค่าเฉลี่ยลงไปที่ 25%
     // ค่าเริ่มต้นใหม่: ไม่คืนแคล · ไม่ตั้งระดับกิจกรรม = เดินบ้าง 1.375
     expect(await page.evaluate(() => exEatback({}))).toBe(0);
-    expect(await target(page, { activity: '' })).toMatchObject({ tdee: Math.round(1882 * 1.375) });
+    expect(await target(page, { activity: '' })).toMatchObject({ tdee: Math.round(1897 * 1.375) });
   });
 
   // GAS: ดึง trainZone2_ + ageOf_ มารันใน Node เทียบกับหน้าเว็บ
@@ -458,15 +463,46 @@ test.describe('สูตรคำนวณ', () => {
     expect(await met(bike, 120, {})).toBeNull();   // ไม่รู้อายุ
   });
 
-  test('stallCheck', async ({ page }) => {
-    const check = log => page.evaluate(([l, s]) => { D.settings = s; D.log = l; return stallCheck({ tdee: 2258, kcal: 1750 }); }, [log, SETTINGS]);
-    // ลด 1 กก. ใน 18 วัน กินเฉลี่ย 2,000 → เผาจริง 2,000 + 7,700/18 = 2,430
-    expect(await check(makeLog(99))).toMatchObject({ ok: true, span: 18, intake: 2000, loss: 1, real: 2430, diff: 172, stall: false, cover: 12 });
-    expect(await check(makeLog(99.9))).toMatchObject({ ok: true, stall: true });
-    expect(await check(makeLog(99, 9))).toEqual({ ok: false, need: { e: 3, l: 3, k: 9 } });
-    // วันที่จดมื้อเดียวไม่นับ
-    const oneMeal = makeLog(99, 10).filter(l => l.log_id !== 'dinner1');
-    expect(await check(oneMeal)).toEqual({ ok: false, need: { e: 3, l: 3, k: 9 } });
+  // 28 วันเต็มก่อนวันนี้: ชั่งทุกวัน (perDay = ลดวันละกี่กก.) + จด 2 มื้อรวม kcal
+  const month = ({ kcal = 2000, perDay = 0, skipW = [], skipK = [] } = {}) => {
+    const log = [];
+    for (let i = 1; i <= 28; i++) {
+      if (!skipW.includes(i)) log.push({ log_id: 'W' + i, date: dayBack(i), time: '07:00', kind: 'weight', weight: 100 + perDay * i, fat_pct: 30 });
+      if (!skipK.includes(i)) [['breakfast', '08:00', 1000], ['dinner', '18:00', kcal - 1000]].forEach(([meal, time, k]) => log.push({ log_id: meal + i, date: dayBack(i), time, kind: 'food', meal, name: 'ข้าว', kcal: k, protein: 60, carb: 100, fat: 30 }));
+    }
+    return log;
+  };
+
+  test('stallCheck: 28 วัน 4 สัปดาห์ · ต้องชั่ง ≥4 และจดครบ ≥5 ทุกสัปดาห์ · หน้าเว็บ = GAS', async ({ page }) => {
+    const gas = new Function('numStr_', 'addDays_', fnOf('gas/Coach.gs', 'stallCheck_') + '\nreturn stallCheck_;')(Number, isoAdd);
+    const check = async (log, tg = { tdee: 2258, kcal: 1750 }) => {
+      const web = await page.evaluate(([l, s, t]) => { D.settings = s; D.log = l; return stallCheck(t); }, [log, SETTINGS, tg]);
+      expect(gas(log, tg, TODAY)).toEqual(web);
+      return web;
+    };
+    // ลดวันละ 1/28 กก. กินเฉลี่ย 2,000 → เผาจริง 2,000 + 7,700/28 = 2,275
+    expect(await check(month({ perDay: 1 / 28 }))).toMatchObject({ ok: true, span: 28, intake: 2000, real: 2275, diff: 17, stall: false, cover: 28 });
+    expect(await check(month())).toMatchObject({ ok: true, stall: true, real: 2000, diff: -258 });
+    // สัปดาห์เก่าสุด (วันที่ 22–28): ชั่ง 4 วันผ่าน · 3 วันไม่ผ่าน · จดครบ 5 ผ่าน · 4 ไม่ผ่าน
+    expect((await check(month({ skipW: [22, 23, 24] }))).ok).toBe(true);
+    expect(await check(month({ skipW: [22, 23, 24, 25] }))).toMatchObject({ ok: false, need: { w: [3, 7, 7, 7] } });
+    expect((await check(month({ skipK: [22, 23] }))).ok).toBe(true);
+    expect(await check(month({ skipK: [22, 23, 24] }))).toMatchObject({ ok: false, need: { k: [4, 7, 7, 7] } });
+  });
+
+  test('stallCard: ต่าง 150 ไม่เตือน · 151 มีปุ่มเดียว ±100 · เว้น 28 วัน · ต่ำกว่าขั้นต่ำไม่เสนอลด', async ({ page }) => {
+    const card = (kcal, tg = {}, settings = {}) => page.evaluate(([l, s, t]) => {
+      D.settings = s; D.log = l;
+      const el = document.createElement('div'); el.innerHTML = stallCard(Object.assign({}, calcTarget(s), t));
+      return [...el.querySelectorAll('button')].map(b => b.textContent.trim()).filter(x => x.startsWith('ปรับ'));
+    }, [month({ kcal }), { ...SETTINGS, ...settings }, { tdee: 2000, floor: 1500, ...tg }]);
+    expect(await card(2150)).toEqual([]);
+    expect(await card(1850)).toEqual([]);
+    expect(await card(2151)).toEqual([expect.stringMatching(/^ปรับ \+100/)]);
+    expect(await card(1849)).toEqual([expect.stringMatching(/^ปรับ −100/)]);
+    expect(await card(1849, { floor: 1900 })).toEqual([]);
+    expect(await card(2151, {}, { tdee_adj: 100, tdee_adj_at: dayBack(27) })).toEqual([]);
+    expect(await card(2151, {}, { tdee_adj: 100, tdee_adj_at: dayBack(28) })).toHaveLength(1);
   });
 
   test('planWeek: ไม่ตั้งคืน null · ย้อน 14 วัน = 3 · ย้อน 400 วัน cap 50', async ({ page }) => {
@@ -936,7 +972,7 @@ test.describe('GAS: อาหารเสริม / ttc / รอบเดือ
         DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }
       }
     });
-    ['Code.gs', 'Api.gs', 'Coach.gs', 'Health.gs', 'Push.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'gas', f), 'utf8'), ctx, { filename: f }));
+    ['Code.gs', 'Api.gs', 'Coach.gs', 'Health.gs', 'Push.gs', 'Garmin.gs', 'FoodRef.gs', 'Products.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'gas', f), 'utf8'), ctx, { filename: f }));
     vm.runInContext(`today_ = () => '${GAS_TODAY}'; nowTime_ = () => '12:00'; nowStr_ = () => '${GAS_TODAY} 12:00:00'; bodyPhotos_ = () => []; Utilities.sleep = () => {};`, ctx);
     const run = (src, pid = 'p1') => { ctx.PROFILE_ = pid; return vm.runInContext(src, ctx); };
     const call = (fn, args = [], pid = 'p1') => { ctx.PROFILE_ = pid; ctx.__a = JSON.parse(JSON.stringify(args)); return JSON.parse(JSON.stringify(vm.runInContext(`${fn}.apply(null, __a)`, ctx) ?? null)); };
@@ -1066,6 +1102,98 @@ test.describe('GAS: อาหารเสริม / ttc / รอบเดือ
     expect(g.run("p2Rule_({ modes: {} })", 'p2')).toBe('');
     expect(g.run("p2Rule_({ modes: { bp: true, ttc: true } })", 'p9')).toContain('ความดันสูง + เตรียมมีบุตร');
     expect(fs.readFileSync(path.join(ROOT, 'gas', 'Coach.gs'), 'utf8')).not.toMatch(/PROFILE_ !== 'p2'/);
+  });
+
+  const food = (id, extra = {}) => ({ log_id: id, date: GAS_TODAY, time: '12:00', kind: 'food', meal: 'lunch', name: 'ข้าวผัดทดสอบ', kcal: 500, protein: 20, carb: 60, fat: 15, ...extra });
+  const foods = g => g.call('getAll').log.filter(l => l.kind === 'food');
+
+  test('กันจดซ้ำ: วัน+มื้อ+ชื่อ+แคลตรงกัน ต้องยืนยัน · force_dup บันทึกและไม่ลงชีต · แก้รายการเดิมผ่าน', async () => {
+    const g = makeGas([P('p1')]);
+    g.call('getAll');
+    g.call('saveLog', [food('L1', { created_at: '2026-12-15 08:00:00' })]);
+    expect(g.call('saveLog', [food('L2')])).toEqual({ ok: true, dup: true, confirm: true, log_id: 'L2', name: 'ข้าวผัดทดสอบ' });
+    expect(foods(g)).toHaveLength(1);
+    expect(g.call('saveLog', [food('L2', { force_dup: true })]).dup).toBeUndefined();
+    expect(foods(g)).toHaveLength(2);
+    expect(JSON.stringify(g.sheetsData)).not.toContain('force_dup');
+    expect(g.call('saveLog', [food('L1', { qty: '1 จาน' })]).dup).toBeUndefined();   // แก้รายการเดิม
+    expect(g.call('saveLog', [food('L2')]).dup).toBeUndefined();                     // ส่งซ้ำ id เดิม
+    // คนละมื้อ/คนละแคล และจดเกิน 2 นาทีแล้ว = ไม่ซ้ำ
+    const g2 = makeGas([P('p1')]);
+    g2.call('getAll');
+    g2.call('saveLog', [food('A', { created_at: '2026-12-15 08:00:00' })]);
+    expect(g2.call('saveLog', [food('B', { meal: 'dinner', created_at: '2026-12-15 08:00:00' })]).dup).toBeUndefined();
+    expect(g2.call('saveLog', [food('C', { kcal: 501, created_at: '2026-12-15 08:00:00' })]).dup).toBeUndefined();
+    // กฎ 2 นาทีเดิม: ยืนยันได้เหมือนกัน
+    g2.call('saveLog', [food('D', { name: 'นมทดสอบ', created_at: new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 19).replace('T', ' ') })]);
+    expect(g2.call('saveLog', [food('E', { name: 'นมทดสอบ', kcal: 90 })]).confirm).toBe(true);
+    expect(g2.call('saveLog', [food('E', { name: 'นมทดสอบ', kcal: 90, force_dup: true })]).dup).toBeUndefined();
+  });
+
+  test('กันจดซ้ำในแชต: ส่งรายการค้างกลับ (pending) · แทนที่รายการเดิมไม่ถือว่าซ้ำ', async () => {
+    const g = makeGas([P('p1')]);
+    g.call('getAll');
+    const say = (text, data) => { g.ctx.__ai = JSON.stringify(data); g.run('geminiCall_ = () => __ai; fastFood_ = () => null'); return g.call('coachSend', [text]); };
+    const e = { kind: 'food', meal: 'lunch', name: 'ข้าวผัดทดสอบ', kcal: 500, protein: 20, carb: 60, fat: 15 };
+    say('กินข้าวผัดตอนเที่ยง', { reply: 'จดแล้ว', entries: [e] });
+    expect(foods(g)).toHaveLength(1);
+    // แก้ข้อความล่าสุด: ค่าใหม่เท่าแถวที่กำลังถูกแทน ต้องไม่ติดซ้ำ
+    const again = say('แก้ข้าวผัดเป็นจานเดียว', { reply: 'แก้แล้ว', replace_last: true, entries: [e] });
+    expect(again.pending || []).toEqual([]);
+    expect(foods(g)).toHaveLength(1);
+    const d = say('กินข้าวผัดเที่ยง', { reply: 'จดแล้ว', entries: [e] });
+    expect(foods(g)).toHaveLength(1);
+    expect(d.pending).toHaveLength(1);
+    expect(d.pending[0]).toMatchObject({ name: 'ข้าวผัดทดสอบ', kcal: 500, meal: 'lunch' });
+    expect(g.call('saveLog', [Object.assign({}, d.pending[0], { force_dup: true })]).dup).toBeUndefined();
+  });
+
+  test('เวลากิน: ไม่ได้บอกเวลา = ไม่เชื่อ AI · วันอื่นตามมื้อ · มื้อที่ผ่านไปแล้วตามมื้อ · ไม่เป็นอนาคต', async () => {
+    const g = makeGas([P('p1')]);
+    const t = (meal, text, now = '13:00', date = GAS_TODAY, time = '03:33') => g.run(`entryTime_(${JSON.stringify({ kind: 'food', meal, date, time })}, ${JSON.stringify(text)}, '${GAS_TODAY}', '${now}', null)`);
+    expect(t('lunch', 'กินข้าว')).toBe('13:00');
+    expect(t('breakfast', 'มื้อเช้ากินโจ๊ก')).toBe('08:00');
+    expect(t('dinner', 'มื้อเย็นกินข้าว', '10:00')).toBe('10:00');
+    for (const [meal, hm] of [['breakfast', '08:00'], ['lunch', '12:00'], ['dinner', '18:30'], ['snack', '15:00']]) expect(t(meal, 'เมื่อวานกินข้าว', '13:00', '2026-12-14')).toBe(hm);
+    expect(t('lunch', 'กินข้าวตอน 11:15', '13:00', GAS_TODAY, '11:15')).toBe('11:15');
+    expect(t('dinner', 'กินตอนสองทุ่ม', '23:00', GAS_TODAY, '20:00')).toBe('20:00');
+    // ทางลัด fastFood_ ใช้กติกาเดียวกัน: created_at = เวลาพิมพ์
+    g.call('getAll');
+    g.ctx.__f = { kind: 'food', meal: 'breakfast', name: 'โจ๊กทดสอบ', kcal: 300, protein: 10, carb: 40, fat: 8 };
+    g.run('fastFood_ = () => __f');
+    g.call('coachSend', ['มื้อเช้า โจ๊กทดสอบ']);
+    expect(foods(g)[0]).toMatchObject({ time: '08:00', created_at: '2026-12-15 12:00:00' });
+  });
+
+  test('HRV/Garmin: คอลัมน์ hrv_7d_status ต่อท้ายชีตเดิมโดยแถวเก่าไม่ขยับ · ไม่ส่งมาใช้ hrv_status', async () => {
+    const g = makeGas([P('p1')]);
+    const head = g.run('SH_.DAILY.head'), name = g.run('SH_.DAILY.name');
+    expect(head.slice(-2)).toEqual(['gm_dev_at', 'hrv_7d_status']);
+    const oldHead = head.slice(0, -1), row = oldHead.map(h => h === 'date' ? '2026-12-01' : h === 'rhr' ? 61 : '');
+    g.sheetsData[name] = [oldHead.slice(), row.slice()];
+    g.call('getAll');
+    g.call('importGarmin', [{ days: [{ date: '2026-12-14', hrv_status: 'LOW' }, { date: GAS_TODAY, hrv_status: 'LOW', hrv_7d_status: 'POOR' }] }]);
+    expect(g.sheetsData[name][0]).toEqual(head);
+    expect(g.sheetsData[name][1].slice(0, oldHead.length)).toEqual(row);
+    const daily = Object.fromEntries(g.call('getAll').daily.map(x => [x.date, x]));
+    expect(daily['2026-12-14'].hrv_7d_status).toBe('LOW');
+    expect(daily[GAS_TODAY].hrv_7d_status).toBe('POOR');
+  });
+
+  test('โค้ช: Garmin ค้างเกิน 48 ชม. มีบรรทัดเตือน (48 ชม. พอดีไม่เตือน)', async () => {
+    const text = at => { const g = makeGas([P('p1')]); g.call('getAll'); g.run(`dailyPut_('2026-12-13', { garmin_at: '${at}' })`); return g.run(`coachContext_(settings_(), [], '${GAS_TODAY}').text`); };
+    expect(text('2026-12-13 11:59')).toContain('48 ชม.');
+    expect(text('2026-12-13 12:00')).not.toContain('48 ชม.');
+  });
+
+  test('โค้ช: กฎฝึกตรงหน้าเว็บ (ด่าน 7 ข้อ · ปั่น 1.3–1.5 เท่า · IF 14:10) · สวิตช์วิ่งยาวเฉพาะเฟส 3–4', async () => {
+    const g = makeGas([P('p1')]);
+    const rule = ph => g.run(`trainRule_({ train_phase: ${ph} }, { lo: 1, hi: 2, bikeLo: 1, bikeHi: 2, rhr: 63 })`);
+    for (const w of ['7 ข้อ', 'Wall Sit', 'Seated/Bent-Knee Calf Raise', '1.3–1.5 เท่า', '60–75 นาที', 'IF 14:10', '20:00']) expect(rule(1)).toContain(w);
+    expect(rule(2)).toContain('เปิดใช้ในเฟส 3–4');
+    expect(rule(3)).toContain('เปิดสวิตช์ "วันนี้วิ่งยาว"');
+    const push = fs.readFileSync(path.join(ROOT, 'gas', 'Push.gs'), 'utf8');
+    expect(push).toContain("|| '20:00', goal: num_(s.if_goal) || 14");
   });
 });
 
@@ -1581,5 +1709,96 @@ test.describe('กล่องรอโค้ช + จดเร็ว', () => {
     expect([o.kcal, ps.reduce((a, p) => a + p.k, 0)]).toEqual([501, 501]);
     expect(o.protein).toBe(Math.round(ps.reduce((a, p) => a + p.p, 0) * 10) / 10);
     expect(pr).toEqual([]);
+  });
+});
+
+// ---------- กันจดซ้ำ · วันวิ่งยาว · HRV · ซิงก์ค้าง ----------
+test.describe('เป้ารายวันและสัญญาณฟื้นตัว', () => {
+  const calls = [];
+  let problems = [];
+  test.beforeEach(async ({ page }) => { calls.length = 0; problems = await openApp(page, { calls }); });
+  test.afterEach(() => expect(problems).toEqual([]));
+
+  test('เมนูซ้ำรอยืนยัน: ไม่หายเมื่อรีโหลด · แยกโปรไฟล์ · บันทึกซ้ำส่ง force_dup · ไม่บันทึกไม่ส่ง', async ({ page }) => {
+    const it = (id, name) => ({ log_id: id, date: TODAY, time: '12:00', kind: 'food', meal: 'lunch', name, kcal: 500, protein: 20, carb: 60, fat: 15 });
+    await page.evaluate(([a, b]) => { addDups([a, b], 'p1'); addDups([a], 'p1'); render(); }, [it('X1', 'เมนูทดสอบหนึ่ง'), it('X2', 'เมนูทดสอบสอง')]);
+    expect(await page.evaluate(() => [loadDups('p1').length, loadDups('p2').length])).toEqual([2, 0]);
+    await page.reload();
+    await page.waitForFunction(() => apiLive === 0 && QUOTES && D);
+    await expect(page.locator('.dupbar .duprow')).toHaveCount(2);
+    await page.locator('.dupbar .duprow', { hasText: 'เมนูทดสอบหนึ่ง' }).getByText('บันทึกซ้ำ').click();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0]).toMatchObject({ fn: 'saveLog', args: [{ log_id: 'X1', force_dup: true }] });
+    await page.locator('.dupbar').getByText('ไม่บันทึก').click();
+    await expect(page.locator('.dupbar')).toHaveCount(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  test('วันวิ่งยาว: +250 จากคาร์บ เฉพาะ p1 เฟส 3–4 และเฉพาะวันที่เลือก · หน้าเว็บ = GAS', async ({ page }) => {
+    const src = ['numStr_', 'num_', 'longRunDay_', 'tgOn_'].map(n => fnOf('gas/Code.gs', n)).join('\n');
+    expect(src).toContain('function tgOn_');
+    const t = (s, date, p = 'p1') => page.evaluate(([x, d, pid]) => {
+      localStorage.setItem('lp_profile', pid); D.settings = x; D.daily = [];
+      const r = calcTarget(x, { weight: 100, fat_pct: 30 }, d);
+      return { kcal: r.kcal, protein: r.protein, carb: r.carb, fat: r.fat, long_run: r.long_run };
+    }, [s, date, p]);
+    const on = { ...SETTINGS, train_phase: 3, long_runs: [TODAY] };
+    const base = await t({ ...SETTINGS, train_phase: 3 }, TODAY);
+    expect(await t(on, TODAY)).toEqual({ ...base, kcal: base.kcal + 250, carb: base.carb + 63, long_run: true });
+    expect(await t({ ...on, train_phase: 4 }, TODAY)).toMatchObject({ kcal: base.kcal + 250 });
+    expect(await t({ ...on, train_phase: 2 }, TODAY)).toEqual(base);
+    expect(await t(on, dayBack(1))).toEqual(base);
+    expect(await t(on, TODAY, 'p2')).toMatchObject({ long_run: false });
+    const manual = { ...on, macro_auto: false, kcal: 1900, protein: 150, carb: 180, fat: 60 };
+    expect(await t(manual, TODAY)).toMatchObject({ kcal: 2150, protein: 150, carb: 243, fat: 60 });
+    // การ์ดเมื่อวาน/สรุปใช้เป้าของวันนั้น
+    expect(await page.evaluate(([x, y]) => { localStorage.setItem('lp_profile', 'p1'); D.settings = x; const tg = calcTarget(x); return tgOn(tg, y).kcal - tg.kcal; }, [{ ...on, long_runs: [dayBack(1)] }, dayBack(1)])).toBe(250);
+  });
+
+  test('สวิตช์วิ่งยาวในแท็บฝึก: เฟส 2 ไม่มี · เฟส 3 กดแล้วบันทึกวันที่', async ({ page }) => {
+    const bar = ph => page.evaluate(p => { D.settings.train_phase = p; return longRunBar(); }, ph);
+    expect(await bar(2)).toBe('');
+    expect(await bar(3)).toContain('วันนี้วิ่งยาว');
+    expect(await page.evaluate(([td, old]) => {
+      sync = (fn, args, local) => { if (local) local(); };
+      D.settings.train_phase = 3; D.settings.long_runs = [old];
+      setLongRun(true);
+      return D.settings.long_runs;
+    }, [TODAY, dayBack(60)])).toEqual([TODAY]);
+  });
+
+  test('HRV 7 วัน: มีสถานะ ≥21 คืนใน 28 วันจึงใช้ · LOW เหลือง · POOR แดง · หน้าเว็บ = GAS', async ({ page }) => {
+    const gas = new Function('addDays_', 'const HRV_OK_RE_ = /^(BALANCED|UNBALANCED|LOW|POOR)$/;\n' + fnOf('gas/Code.gs', 'hrvStatus_') + '\nreturn hrvStatus_;')(isoAdd);
+    const run = async (nights, today, key = 'hrv_7d_status') => {
+      const daily = Array.from({ length: 28 }, (_, i) => ({ date: dayBack(i), rhr: 60, sleep_min: 420, ...(i < nights ? { [key]: i ? 'BALANCED' : today } : {}) }));
+      const web = await page.evaluate(([d, td]) => { D.daily = d; return [hrvStatus(td), recoveryToday(td).level]; }, [daily, TODAY]);
+      expect(gas(Object.fromEntries(daily.map(x => [x.date, x])), TODAY)).toBe(web[0]);
+      return web[1];
+    };
+    await page.evaluate(() => { readiness = () => null; });
+    expect(await run(20, 'POOR')).toBe('green');
+    expect(await run(21, 'POOR')).toBe('red');
+    expect(await run(21, 'LOW')).toBe('yellow');
+    expect(await run(21, 'UNBALANCED')).toBe('yellow');
+    expect(await run(21, 'BALANCED')).toBe('green');
+    expect(await run(21, 'NONE')).toBe('green');
+    expect(await run(21, 'LOW', 'hrv_status')).toBe('yellow');
+  });
+
+  test('ไฟฟื้นตัว: ค่าปกติ RHR +4 เหลือง +8 แดง · หน้าเว็บ = GAS', async ({ page }) => {
+    const gas = new Function('num_', fnOf('gas/Code.gs', 'recoveryTraffic_') + '\nreturn recoveryTraffic_;')(Number);
+    for (const [rhr, level] of [[63, 'green'], [64, 'yellow'], [67, 'yellow'], [68, 'red']]) {
+      expect(await page.evaluate(r => recoveryTraffic(r, null, 60).level, rhr)).toBe(level);
+      expect(gas(rhr, null, 60).level).toBe(level);
+    }
+  });
+
+  test('ซิงก์ Garmin ค้าง: เกิน 48 ชม. ขึ้นแถบเตือน · 48 ชม. พอดีไม่ขึ้น · ไม่เคยซิงก์ไม่ขึ้น', async ({ page }) => {
+    const bar = at => page.evaluate(a => { D.daily = a ? [{ date: a.slice(0, 10), garmin_at: a }] : []; return garminStale(); }, at);
+    expect(await bar(dayBack(2) + ' 12:00')).toBe('');
+    expect(await bar(dayBack(2) + ' 11:59')).not.toBe('');
+    expect(await bar('')).toBe('');
+    await page.evaluate(a => { D.daily = [{ date: a.slice(0, 10), garmin_at: a }]; tab = 'today'; render(); }, dayBack(3) + ' 08:00');
+    await expect(page.locator('#gm48')).toContainText('48 ชม.');
   });
 });

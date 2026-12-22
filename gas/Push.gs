@@ -123,7 +123,7 @@ function pushStatus(opt) {
     left: Math.round(tg.kcal - kcal + ex * exEatback_(s)),
     pLeft: Math.max(0, Math.round(tg.protein - protein)),
     streak: streak,
-    ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '16:00', goal: num_(s.if_goal) || 16 },
+    ifs: { on: String(s.if_on || ''), at: hm2_(s.if_at) || '20:00', goal: num_(s.if_goal) || 14 },
     sleep: sleep,
     waterMl: waterMl,
     waterGoal: num_(s.water_goal) || 2500,

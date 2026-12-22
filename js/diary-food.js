@@ -916,7 +916,7 @@ function weekStrip(sel, tg) {
   const d0 = new Date(sel + 'T12:00:00'), mon = addDays(sel, -((d0.getDay() + 6) % 7)), td = todayIso();
   const L = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'];
   return `<div class="week">${L.map((n, i) => { const d = addDays(mon, i), t = totals(dayLogs(d)), fut = d > td;
-    return `<button class="wd ${d === sel ? 'on' : ''} ${fut ? 'fut' : ''}" ${fut ? '' : `onclick="dDate='${d}';openRow='';render()"`}>${n}${miniRing(t.kcal / tg.kcal, d === td, fut || !t.n)}<b>${new Date(d + 'T12:00:00').getDate()}</b></button>`; }).join('')}</div>`;
+    return `<button class="wd ${d === sel ? 'on' : ''} ${fut ? 'fut' : ''}" ${fut ? '' : `onclick="dDate='${d}';openRow='';render()"`}>${n}${miniRing(t.kcal / tgOn(tg, d).kcal, d === td, fut || !t.n)}<b>${new Date(d + 'T12:00:00').getDate()}</b></button>`; }).join('')}</div>`;
 }
 function statFloat(t, tg, extra) {
   const exK = exAll(t), eb = exEatback(), budget = tg.kcal + exK * eb, left = Math.round(budget - t.kcal), over = left < 0;
@@ -928,7 +928,7 @@ function statFloat(t, tg, extra) {
 
 // ---------- ไดอารี่ ----------
 function diaryHtml() {
-  const tg = calcTarget(S()), list = dayLogs(dDate), t = dayT(dDate), si = stepInfo(dDate), dx = dailyOf(dDate);
+  const tg = calcTarget(S(), undefined, dDate), list = dayLogs(dDate), t = dayT(dDate), si = stepInfo(dDate), dx = dailyOf(dDate);
   const meals = MEALS.map(([m, name, ic]) => {
     const it = list.filter(l => l.kind === 'food' && l.meal === m), k = it.reduce((s, l) => s + num(l.kcal), 0);
     return `<div class="meal ${MEAL_CLS[m]}"><div class="mh"><div class="mi">${ic}</div><b>${name}</b><span>${it.length ? fmt(k) + ' <small>แคล</small>' : ''}</span></div>

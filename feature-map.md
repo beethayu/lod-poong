@@ -48,7 +48,9 @@
 - **API & Offline Sync:** `api()`, `api1()`, `run()`, `sync()`, `pumpSync()` (retry เน็ตหลุด 4 รอบ), `load()`, `checkUpdate()`, `updGo()`
 - **โปรไฟล์ & รหัสผ่าน:** `showKeyBox()`, `showSetup()`, `openChangeKey()`, `openGemini()`, `openProfiles()`, `selectProfile()`, `doVerifyPin()`, `openNewProfile()`
 - **สูตรคำนวณกลาง:**
-  - `calcTarget(s, lw)`: BMR (Katch-McArdle/Mifflin-St Jeor), TDEE, `exEatback()`, `cyclingInfo()`, `tdee_adj`
+  - `calcTarget(s, lw, date)`: BMR (เฉลี่ย Mifflin กับ Katch เมื่อมี % ไขมัน), TDEE, `exEatback()`, `cyclingInfo()`, `tdee_adj`
+  - วันวิ่งยาว: `longRunDay()`, `tgOn(tg, d)` (เป้าของวันนั้น), `longRunBar()`, `setLongRun()` · เมนูซ้ำรอยืนยัน: `addDups()`, `dupBar()`, `dupSave()` (`lp_dup`) · HRV: `hrvStatus()`
+  - GAS คู่กัน: `calcTarget_`/`tgOn_`, `recoveryToday_`/`hrvStatus_`, `isDupFood_` (`Code.gs`) · `stallCheck_`, `entryTime_` (`Coach.gs`)
   - `bodyAvg(ws)` / `latestW()` / `dailyWeights()`: น้ำหนักเฉลี่ย 14 วัน
   - `planWeek(td)` / `setPlanStart(iso)` / `savePlanStartEdit()`: นับสัปดาห์ X/50 (`#psDate`)
   - `trainPhase()` / `trainZone2(td)` (Karvonen HRR) / `phaseSuggest()` / `trainPhaseCard()` / `p1WeekPlan(td, rec)`
@@ -82,7 +84,7 @@
 
 ### `js/train.js` — ระบบฝึกเวท, ปั่น, นับเซ็ต
 - **หน้าฝึก & อุปกรณ์:** `trainHtml()`, `eqSetupHtml()`, `baseHtml()`, `dbSetupHtml()`, `kbTrainHtml()` (วิดีโอ Kettlebell สำหรับโปรไฟล์เสริม)
-- **จัดแผน & ก้าวหน้า:** `templatePlan()` (≤3 วัน = Day A/B Hip-Biased วันละ 5 ท่า), `aiMakePlan()` (การ์ด `.aiwork`), `nextDayIdx()`, `prog()`, `applyProg()`, `planHtml()`, `libHtml()`, `trainCardToday()`
+- **จัดแผน & ก้าวหน้า:** `templatePlan()` (≤3 วัน = Day A/B Hip-Biased วันละ 6 ท่า), `aiMakePlan()` (การ์ด `.aiwork`), `nextDayIdx()`, `prog()`, `applyProg()`, `planHtml()`, `libHtml()`, `trainCardToday()`
 - **ระหว่างฝึก:** `startWorkout()`, `workoutHtml()`, `tapSet()`, `adjSet()`, `addSet()`, `finishWorkout()`, `startRest()`, `flatSvg()` (ภาพการ์ตูนท่าฝึก)
 
 ### `js/sum-settings.js` — สรุป/กราฟ, น้ำหนักนิ่ง, ตั้งค่า, แจ้งเตือน
@@ -90,7 +92,7 @@
 - **ตั้งค่า & แจ้งเตือน:** `setHtml()`, `saveSet()`, `supSetHtml()` (`supSet`, `supAdd`, `supDel`), `birthRow()` (`#bwheel`), `pushCardHtml()`, `pushOn()`, `pushOff()`, `tgCardHtml()`, `tgSave()`, `tgTestSend()`, `openShortcut()`, `hkStatus()`
 
 ### `js/guides.js` + `guides.json` — คู่มือ 50 สัปดาห์
-- **4 หมวด (`GUIDE.sections`):** `eat` (กิน & IF), `clock` (นาฬิกาชีวิต), `lift` (เวท & ดึงข้อ), `run` (ด่านวิ่ง 5 ข้อ + พิมพ์เขียว)
+- **4 หมวด (`GUIDE.sections`):** `eat` (กิน & IF), `clock` (นาฬิกาชีวิต), `lift` (เวท & ดึงข้อ), `run` (ด่านวิ่ง 7 ข้อ + พิมพ์เขียว)
 - **ฟังก์ชันหลัก:** `guideHtml()`, `guideHero()`, `guideBlock()`, `guideCard()`, `guideToggle()`, `guideAll()`, `guideTick()` (บันทึก `Settings.guide_chk`), `guideGate()`
 - **Selectors สำคัญ:** `.g-tab[data-sec="..."]`, `.g-tog[aria-expanded]`, `.g-chk[data-id="..."]`, `.g-done`, `.g-tbl`, `.g-scard`
 
@@ -114,4 +116,4 @@
 **สิ่งที่ `tests/smoke.spec.js` ครอบคลุม (21 เคส):**
 - UI & Layout: สลับครบ 5 แท็บ + ตั้งค่าไม่มี error · `.compose` ติด `.bnav` (ทั้งมีและไม่มีฟอนต์) · `.qcard` ไม่ทับการ์ดบน
 - คู่มือ 50 สัปดาห์: หน้าแรกไม่โหลด `guides.js` · เปิดครบ 4 หมวด · ติ๊กบันทึก `guide_chk` · พับ/กางการ์ดและสลับแท็บ · ปุ่มคู่มือจากแท็บฝึกเปิดหมวด `run` และกดกลับได้
-- สูตรคำนวณ & Logic (ตรวจตรงกันระหว่าง JS กับ GAS): `calcTarget` (เปิด/ปิด Calorie Cycling + `tdee_adj`), `bodyAvg` (14 วัน), `trainZone2` (Karvonen HRR), ล็อกปั่นหนักเฟส 1–2, `templatePlan` (≤3 วัน A/B Hip-Biased 5 ท่า), `p1WeekPlan`, `recoveryToday`, `phaseSuggest`, `bikeHrMet`, `stallCheck`, `planWeek`, `trainPhaseCard`, ปุ่มแก้วันเริ่มแผน (`#psDate`)
+- สูตรคำนวณ & Logic (ตรวจตรงกันระหว่าง JS กับ GAS): `calcTarget` (เปิด/ปิด Calorie Cycling + `tdee_adj`), `bodyAvg` (14 วัน), `trainZone2` (Karvonen HRR), ล็อกปั่นหนักเฟส 1–2, `templatePlan` (≤3 วัน A/B Hip-Biased 6 ท่า), `p1WeekPlan`, `recoveryToday`, `phaseSuggest`, `bikeHrMet`, `stallCheck`, `planWeek`, `trainPhaseCard`, ปุ่มแก้วันเริ่มแผน (`#psDate`) · กันจดซ้ำ, เวลากิน, HRV, ซิงก์ค้าง 48 ชม., วันวิ่งยาว

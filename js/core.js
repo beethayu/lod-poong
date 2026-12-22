@@ -98,6 +98,28 @@ const loadQ = () => { try { const q = JSON.parse(lsGet(queueKey()) || '[]'); ret
 let syncQ = loadQ();
 let syncing = false, syncWait = null;
 const saveQ = () => { if (syncQ.length) lsSet(queueKey(), JSON.stringify(syncQ)); else { try { localStorage.removeItem(queueKey()); } catch (e) {} } };
+// เมนูซ้ำที่รอรอกดยืนยัน: เก็บแยกตามโปรไฟล์ ไม่หายเมื่อรีโหลด
+const dupKey = p => (p || curProfile()) === 'p1' ? 'lp_dup' : 'lp_dup_' + (p || curProfile());
+const loadDups = p => { try { const q = JSON.parse(lsGet(dupKey(p)) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } };
+function saveDups(list, p) { if (list.length) lsSet(dupKey(p), JSON.stringify(list)); else { try { localStorage.removeItem(dupKey(p)); } catch (e) {} } }
+function addDups(items, p) {
+  const ids = {}; items.forEach(o => ids[o.log_id] = 1);
+  saveDups(loadDups(p).filter(o => !ids[o.log_id]).concat(items), p);
+}
+function dropDup(id, p) { const l = loadDups(p), rest = l.filter(o => o.log_id !== id); if (rest.length !== l.length) saveDups(rest, p); }
+function dupSave(id) {
+  const o = loadDups().find(x => x.log_id === id);
+  if (!o) return;
+  dropDup(id);
+  sync('saveLog', [Object.assign({}, o, { force_dup: true })], () => { D.log = D.log.filter(l => l.log_id !== id).concat([o]); });
+}
+function dupDrop(id) { dropDup(id); render(); }
+function dupBar() {
+  const list = loadDups();
+  if (!list.length) return '';
+  return `<div class="alert warn dupbar" style="margin:8px 12px">⚠️ เมนูซ้ำกับที่จดไว้ ยังไม่บันทึก${list.map(o => `<div class="duprow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="flex:1;min-width:140px">${esc(o.name)} · ${fmt(o.kcal)} แคล · ${thDate(o.date)} ${esc(o.time || '')}</span>
+    <button class="btn sm pri" onclick="dupSave('${esc(o.log_id)}')">บันทึกซ้ำ</button><button class="btn sm" onclick="dupDrop('${esc(o.log_id)}')">ไม่บันทึก</button></div>`).join('')}</div>`;
+}
 function sync(fn, args, local) {
   // เก็บ D ที่แก้แล้วด้วย: iOS ปิดแอปแล้วเปิดใหม่ตอนออฟไลน์ รายการที่รอส่งต้องยังเห็นบนจอ
   if (local) { local(); render(); if (D) lsSet(dataKey(), JSON.stringify(D)); }
@@ -128,10 +150,12 @@ function pumpSync() {
   };
   api(fn, args).then(d => {
     syncing = false; pumpSync.tries = 0; done();
+    if (fn === 'saveLog') { if (d && d.dup) addDups([args[0]], p0); else dropDup(args[0].log_id, p0); }
+    if (fn === 'deleteLog') dropDup(args[0], p0);
     if (curProfile() !== p0) { pumpSync(); return; }
     if (d && d.dup && fn === 'saveLog') {
       if (D && D.log) { D.log = D.log.filter(l => l.log_id !== d.log_id); lsSet(dataKey(), JSON.stringify(D)); if (tab !== 'add' && tab !== 'set') render(); }
-      toast('ไม่บันทึกซ้ำ: ' + (d.name || 'เมนูนี้') + ' (เพิ่งจดไปภายใน 2 นาที)');
+      toast('ยังไม่บันทึก: ' + (d.name || 'เมนูนี้') + ' ซ้ำกับที่จดไว้ · กดยืนยันได้ด้านบน');
       pumpSync(); return;
     }
     // ใช้ข้อมูลจากชีตเมื่อไม่มีอะไรค้างส่ง (กันจอกระพริบย้อนกลับ)
@@ -539,7 +563,7 @@ function setCyclingLevel(lv, td) {
   td = td || todayIso();
   const o = Object.assign({}, S(), { cyc_ovr: { date: td, level: lv } });
   sync('saveSettings', [o], () => { D.settings = Object.assign({}, D.settings, { cyc_ovr: o.cyc_ovr }); });
-  toast(`ปรับเป้าวันนี้เป็น "${CYCLING_LEVELS[lv].label} ${fmt(calcTarget(S()).auto.kcal + CYCLING_LEVELS[lv].add)} แคล"`);
+  toast(`ปรับเป้าวันนี้เป็น "${CYCLING_LEVELS[lv].label} ${fmt(calcTarget(S()).auto.kcal + CYCLING_LEVELS[lv].add + (longRunDay(S(), todayIso()) ? LONG_ADD : 0))} แคล"`);
 }
 function recoveryTraffic(rhr, stress, base) {
   const r = Number(rhr);
@@ -556,6 +580,13 @@ function recoveryTraffic(rhr, stress, base) {
   ][lv];
   return Object.assign({ rhr: Math.round(r), base: b, stress: st != null ? Math.round(st) : null, bumped }, meta);
 }
+// HRV 7 วันของ Garmin: ใช้เป็นเกณฑ์เมื่อมีสถานะใช้ได้ ≥ 21 คืนใน 28 วันล่าสุด — ตรงกับ hrvStatus_ ใน GAS
+function hrvStatus(td) {
+  const of = i => { const x = dailyOf(addDays(td, -i)) || {}; const v = String(x.hrv_7d_status || x.hrv_status || '').toUpperCase(); return /^(BALANCED|UNBALANCED|LOW|POOR)$/.test(v) ? v : ''; };
+  let n = 0;
+  for (let i = 0; i < 28; i++) if (of(i)) n++;
+  return n >= 21 ? of(0) : '';
+}
 function recoveryToday(td) {
   if (curProfile() !== 'p1') return null;
   td = td || todayIso();
@@ -569,6 +600,9 @@ function recoveryToday(td) {
     if (ss.low3n) why.push('นอนเฉลี่ย 3 คืน ' + ss.avg3Hr + ' ชม.');
     t = Object.assign({}, t, { level: 'yellow', icon: '🟡', title: 'ฟื้นตัวปานกลาง', advice: why.join(' · ') + ' — ลดเซต 30–50%' });
   }
+  const hv = hrvStatus(td);
+  if (t && hv === 'POOR' && t.level !== 'red') t = Object.assign({}, t, { level: 'red', icon: '🔴', title: 'ล้าสะสม', advice: 'HRV 7 วันอยู่ระดับแย่ (POOR) — วันนี้พัก เดินเบา' });
+  else if (t && (hv === 'LOW' || hv === 'UNBALANCED') && t.level === 'green') t = Object.assign({}, t, { level: 'yellow', icon: '🟡', title: 'ฟื้นตัวปานกลาง', advice: 'HRV 7 วัน ' + (hv === 'LOW' ? 'ต่ำ' : 'ไม่สมดุล') + ' — ลดเซต 30–50%' });
   const r = typeof readiness === 'function' ? readiness(td) : null;
   if (!t || !r) return t;
   // ยึดระดับที่เข้มกว่าระหว่างชีพจรพัก/เครียด กับความพร้อมฝึก (BB + นอน) · rest→red, light→yellow, ok→green
@@ -658,11 +692,34 @@ function p1WeekPlan(td, rec) {
     : { title: 'เวท B · Hip-Biased 25 นาที (เซฟเข่า)', sub: 'Reverse Lunge, Seated DB Shoulder Press, Sandbag Hip Thrust, Pull-Up Progression, Suitcase Carry, Seated/Bent-Knee Calf Raise', isRest: false };
 }
 
+// วันวิ่งยาว (Settings.long_runs · p1 เฟส 3–4): +250 แคล เติมที่คาร์บอย่างเดียว · ตรงกับ longRunDay_/tgOn_ ใน GAS
+const LONG_ADD = 250, LONG_CARB = 63;
+function longRunDay(s, date) {
+  const ph = Math.round(Number(s && s.train_phase));
+  return curProfile() === 'p1' && (ph === 3 || ph === 4) && Array.isArray(s.long_runs) && s.long_runs.indexOf(date) >= 0;
+}
+// เป้าของวัน d จากเป้าที่คิดไว้ (สลับเฉพาะโบนัสวิ่งยาว)
+function tgOn(tg, d) {
+  const k = (longRunDay(S(), d) ? 1 : 0) - (tg.long_run ? 1 : 0);
+  return k ? Object.assign({}, tg, { kcal: tg.kcal + k * LONG_ADD, carb: tg.carb + k * LONG_CARB, long_run: k > 0 }) : tg;
+}
+function longRunBar() {
+  if (curProfile() !== 'p1' || trainPhase() < 3) return '';
+  const on = longRunDay(S(), todayIso());
+  return `<div class="card fcard" id="c_longrun"><label class="frow chk"><span>วันนี้วิ่งยาว ≥ 10 กม.<small>เป้าวันนี้ +${LONG_ADD} แคล (คาร์บ +${LONG_CARB} ก.)</small></span><input type="checkbox" ${on ? 'checked' : ''} onchange="setLongRun(this.checked)"></label></div>`;
+}
+function setLongRun(on) {
+  const td = todayIso(), from = addDays(td, -59), cur = Array.isArray(S().long_runs) ? S().long_runs : [];
+  const list = cur.filter(d => d !== td && d >= from).concat(on ? [td] : []).sort();
+  sync('saveSettings', [{ long_runs: list }], () => { D.settings.long_runs = list; });
+}
 // ===== คำนวณเป้า (ตรงกับ calcTarget_ ใน GAS) =====
-function calcTarget(s, lw) {
+function calcTarget(s, lw, date) {
   lw = lw || bodyAvg(weights()) || { weight: 100, fat_pct: 0 };
   const w = lw.weight, f = lw.fat_pct;
-  const bmr = f > 0 ? 370 + 21.6 * w * (1 - f / 100) : 10 * w + 6.25 * num(s.height || 170) - 5 * (ageOf(s) || 40) + (s.sex === 'female' ? -161 : 5);
+  // มี % ไขมัน = เฉลี่ย Mifflin-St Jeor กับ Katch-McArdle · ไม่มี = Mifflin
+  const mif = 10 * w + 6.25 * num(s.height || 170) - 5 * (ageOf(s) || 40) + (s.sex === 'female' ? -161 : 5);
+  const bmr = f > 0 ? (mif + 370 + 21.6 * w * (1 - f / 100)) / 2 : mif;
   // tdee_adj = ค่าปรับจาก "เช็กแผน" (การเผาผลาญจริงจากน้ำหนัก + ที่จด) ตรงกับ calcTarget_ ใน GAS
   const tdee = bmr * (num(s.activity) || 1.375) + num(s.tdee_adj);
   const rate = num(s.rate) || 2;
@@ -683,10 +740,12 @@ function calcTarget(s, lw) {
     fat = Math.round(kcal * splitOf(s)[2] / 9);
     carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   } else if (!isTrue(s.macro_auto)) { kcal = num(s.kcal) || kcal; protein = num(s.protein) || protein; carb = num(s.carb) || carb; fat = num(s.fat) || fat; }
-  // ถึงเป้าเมื่อไร (คิดจากที่ขาดจริงต่อวัน)
+  // ถึงเป้าเมื่อไร (คิดจากที่ขาดจริงต่อวัน · ไม่รวมโบนัสวันวิ่งยาว)
   const deficit = tdee - kcal, toLose = w - num(s.goal_weight);
   const days = deficit > 0 && toLose > 0 ? Math.round(toLose * 7700 / deficit) : 0;
-  return { kcal, protein, carb, fat, auto, floor, bmr: Math.round(bmr), tdee: Math.round(tdee), low, weight: w, fat_pct: f, deficit: Math.round(deficit), days, toLose: r1(toLose), base: auto.kcal, cycling: cyc ? Object.assign({}, cyc, { kcal, protein }) : null };
+  const long = longRunDay(s, date || todayIso());
+  if (long) { kcal += LONG_ADD; carb += LONG_CARB; }
+  return { long_run: long, kcal, protein, carb, fat, auto, floor, bmr: Math.round(bmr), tdee: Math.round(tdee), low, weight: w, fat_pct: f, deficit: Math.round(deficit), days, toLose: r1(toLose), base: auto.kcal, cycling: cyc ? Object.assign({}, cyc, { kcal, protein }) : null };
 }
 
 // ===== หน้าจอ =====
@@ -723,7 +782,7 @@ function render() {
   if (D.needsSetup) { app.innerHTML = '<div class="hd"><div class="hd-in"><div class="hd-top"><div class="hd-title">ลดพุง</div></div></div></div><div class="wrap"><div class="empty">ตั้งค่าครั้งแรกก่อนใช้</div><button class="btn pri full" onclick="showSetup()">เริ่มตั้งค่า</button></div>'; return; }
   const net = netErr ? `<div class="netbar"><span>⚠️ ${esc(netErr)} (ข้อมูลล่าสุดที่จำไว้)</span><button class="lnk" onclick="load(true)">ลองใหม่</button></div>` : '';
   const f = { ifh: ifhHtml, quotes: qHtml, body: bodyHtml, pick: pickHtml, today: todayHtml, diary: diaryHtml, coach: coachHtml, train: trainHtml, sum: sumHtml, add: addHtml, set: setHtml, bprep: bprepHtml, cyc: cycHtml, guide: typeof guideHtml === 'function' ? guideHtml : guideWait }[tab] || todayHtml;
-  try { app.innerHTML = net + f(); }
+  try { app.innerHTML = net + (tab === 'today' || tab === 'diary' || tab === 'coach' ? dupBar() : '') + f(); }
   catch (e) { app.innerHTML = `<div class="wrap"><div class="empty">แสดงหน้านี้ไม่สำเร็จ (${esc(e.message)})</div><button class="btn pri full" onclick="location.reload()">โหลดใหม่</button></div>`; return; }
   if (tab === 'today' || tab === 'coach') maybeTip();
   if (D && D.settings && D.settings.if_on && !syncQ.length) setTimeout(ifAutoEnd, 0);
