@@ -242,4 +242,116 @@ test('foodOnly: ค่าที่คืนเท่าเดิมทุกต�
   [/โปรไฟล์:/, /เป้าต่อวัน:/, /วันนี้กินแล้ว/, /รายการวันนี้:/].forEach(re => assert.match(b, re));
 });
 
+// ---------- 7) กันแคลเพี้ยน ----------
+// รหัสและค่าทั้งหมดเป็นค่าสมมติ
+const guardRows = [
+  row('Z1', 'A', 'วุ้นเส้น, แห้ง', 350, 1, 0, 86), row('Z2', 'A', 'บะหมี่สมมติ, แห้ง', 360, 10, 2, 72),
+  row('Z3', 'N', 'ซุปผงสมมติ', 320, 10, 8, 50), row('Z4', 'N', 'ผงปรุงสมมติ', 310, 8, 6, 55),
+  row('Z5', 'B', 'ถั่วสมมติ, คั่ว', 560, 25, 45, 20), row('Z6', 'J', 'ขนมสมมติ, อบกรอบ', 450, 6, 20, 62),
+  row('Z7', 'T', 'บะหมี่น้ำสมมติ', 140, 7, 5, 17), row('Z8', 'F', 'เนื้อสมมติ, สุก', 100, 20, 2, 0),
+  row('Z9', 'T', 'เมนูตารางสมมติ', 120, 6, 4, 14)];
+ctx.guardRows = guardRows;
+vm.runInContext('guardRows.forEach(r => { testList.push(r); refCache__.byCode[r.code] = r; });', ctx);
+const guard = (name, list, extra) => { const e = Object.assign({ name, ingredients: list.map(([ref, grams]) => ({ ref, grams })) }, extra); return { res: ctx.applyIngredients_(e), why: e._ingWhy, e }; };
+
+test('ของแห้ง: เส้นแห้ง 120 ก. ถูกปฏิเสธ · น้ำหนักแห้งปกติผ่าน · พิเศษ/2 ซอง ได้ถึง 140', () => {
+  ['Z1', 'Z2'].forEach(c => {
+    const bad = guard('เมนูเส้นสมมติ', [[c, 120]]);
+    assert.equal(bad.res, null); assert.match(bad.why, /อาจใส่น้ำหนักสุก/);
+    assert.ok(guard('เมนูเส้นสมมติ', [[c, 55]]).res);
+    assert.ok(guard('เมนูเส้นสมมติ', [[c, 95]]).res); assert.equal(guard('เมนูเส้นสมมติ', [[c, 96]]).res, null);
+  });
+  assert.ok(guard('เส้นสมมติพิเศษ', [['Z2', 140]]).res);
+  assert.ok(guard('เส้นสมมติ', [['Z2', 120]], { qty: '2 ซอง' }).res);
+  assert.equal(guard('เส้นสมมติ', [['Z2', 141]], { qty: '2 ซอง' }).res, null);
+  ['1/2 ซอง', '12 ห่อ'].forEach(q => assert.equal(guard('เส้นสมมติ', [['Z2', 120]], { qty: q }).res, null, q));
+});
+test('ซุปผง/ผงปรุงเกิน 25 ก. ถูกข้าม · ไม่เกิน 25 ก. นับตามปกติ', () => {
+  ['Z3', 'Z4'].forEach(c => {
+    const big = guard('ต้มสมมติ', [['Z8', 100], [c, 50]]);
+    assert.equal(big.res.kcal, 100); assert.ok(!big.res.recipe.includes(c));
+    assert.ok(guard('ต้มสมมติ', [['Z8', 100], [c, 5]]).res.recipe.includes(c + ':5'));
+  });
+});
+test('ถั่ว/ขนม 120 ก. ไม่โดนเพดาน 95 · เกิน 150 ก. ยังไม่ผ่าน', () => {
+  ['Z5', 'Z6'].forEach(c => { assert.ok(guard('ของว่างสมมติ', [[c, 120]]).res, c); assert.equal(guard('ของว่างสมมติ', [[c, 151]]).res, null, c); });
+});
+test('สูตรวัตถุดิบ: สูงกว่า AI เกิน 1.45 เท่าและ ≥ 120 ไม่ใช้ · ต่างน้อยหรือ AI สูงกว่ายังใช้', () => {
+  const run = (grams, kcal) => guard('เนื้อสมมติ', [['Z8', grams]], { kcal }).res;
+  assert.equal(run(450, 300), null);      // 450 vs 300 = 1.5 เท่า ต่าง 150
+  assert.ok(run(400, 300));               // 1.33 เท่า
+  assert.ok(run(200, 100) && run(150, 90));   // ต่าง < 120 (ไม่เกิน 2 เท่า)
+  assert.equal(run(110, 50), null);       // เกิน 2 เท่าแบบเดิม
+  assert.ok(run(420, 693));               // AI สูงกว่า 1.65 เท่า ใช้สูตร
+  assert.equal(run(300, 700), null);
+});
+test('ตาราง: น้ำหนักรวมน้ำซุปทำให้สูงกว่า AI เกิน 1.5 เท่า ไม่ใช้ · AI สูงกว่าใช้ตาราง', () => {
+  const run = (ref, grams, kcal) => { const e = { name: 'บะหมี่สมมติ', ref, grams, kcal }; return { src: ctx.applyRef_(e), e }; };
+  const bad = run('Z7', 450, 400);   // 630 vs 400
+  assert.match(bad.src, /^AI ประมาณ/); assert.equal(bad.e.kcal, 400);
+  assert.equal(run('Z7', 300, 400).e.kcal, 420);
+  assert.equal(run('Z7', 300, 693).e.kcal, 420);   // AI เดาสูง 693 ตารางได้ 420
+  assert.equal(run('Z7', 250, 220).e.kcal, 350);   // ต่าง 130 ยังไม่ถึง 150
+  assert.match(run('Z7', 250, 150).src, /^AI ประมาณ/);   // เกิน 2 เท่าแบบเดิม
+});
+test('เมนูประจำบ้านเดิมที่มีเส้นแห้ง 120 ก. หรือซุปผง ยังแตกส่วนประกอบได้', () => {
+  ctx.oldHome = Object.assign(row('BAN9', 'HOME', 'เมนูเก่าสมมติ', 150, 5, 2, 25), { recipe: 'Z2:120 Z3:40 Z8:80 (รวม 400 ก.)' });
+  vm.runInContext('refCache__.byCode.BAN9 = oldHome;', ctx);
+  assert.deepEqual(plain(ctx.houseParts_('BAN9', 400).map(p => p.q)), ['120 ก.', '40 ก.', '80 ก.']);
+});
+const ps = (a, b) => [{ n: 'ก', q: '1 ส่วน', k: a, p: 10, c: 20, f: 10 }, { n: 'ข', q: '1 ส่วน', k: b, p: 10, c: 20, f: 10 }];
+test('ค่า AI: parts รวมต่างเกิน 15% สเกลเข้าหายอดรายการ ทั้งบวมและขาด', () => {
+  [[400, 300, 200], [600, 200, 200]].forEach(([kcal, a, b]) => {
+    const o = { kcal, protein: 20, carb: 40, fat: 20, parts: ps(a, b) };
+    ctx.reconcileParts_(o, false);
+    assert.equal(o.kcal, kcal); assert.equal(total(o.parts, 'k'), kcal); assert.equal(total(o.parts, 'c'), 40);
+  });
+});
+test('ค่า AI: ต่างไม่เกิน 15% ใช้ผลรวม parts เหมือนเดิม', () => {
+  const o = { kcal: 400, protein: 30, carb: 50, fat: 25, parts: ps(220, 220) };
+  ctx.reconcileParts_(o, false);
+  assert.deepEqual([o.kcal, o.protein, o.carb, o.fat], [440, 20, 40, 20]);
+});
+test('ข้าวหาย: เตือนเมนูจานข้าวคาร์บ < 25 · ไม่เตือนมั่ว', () => {
+  const miss = (name, carb, grams, extra, text) => ctx.riceMissing_(Object.assign({ name, carb, grams }, extra), text || name);
+  ['ข้าวราดพริกแกงหมู', 'ข้าวผัดสมมติ', 'ข้าวมันไก่', 'ข้าวหมูแดง', 'กะเพราหมูราดข้าว'].forEach(n => assert.ok(miss(n, 14, 250), n));
+  assert.ok(miss('ข้าวราดแกง', 14, 0));
+  assert.ok(!miss('ข้าวราดแกง', 60, 350));
+  ['ข้าวสวย', 'ข้าวโพดผัดเนย', 'ข้าวเกรียบกุ้ง', 'ข้าวต้มปลา', 'ผัดกะเพราหมู'].forEach(n => assert.ok(!miss(n, 10, 200), n));
+  assert.ok(!miss('ข้าวมันไก่', 5, 200, {}, 'ข้าวมันไก่ ไม่เอาข้าว'));
+  assert.ok(!miss('ข้าวหมูแดง (ไม่กินข้าว)', 8, 150));
+  assert.ok(!miss('ข้าวผัดสมมติ', 18, 75));   // กินน้อยจริง
+  assert.ok(miss('ข้าวผัดสมมติ', 8, 120));    // กรัมน้อยแต่แทบไม่มีคาร์บ
+});
+const say = (text, entries) => { ctx.geminiCall_ = parts => { prompt = parts[0].text; return JSON.stringify({ reply: 'จดแล้ว', entries }); }; return ctx.coachSend(text, []); };
+const meal = (name, extra) => Object.assign({ kind: 'food', date: ctx.today_(), meal: 'lunch', name, qty: '1 จาน', grams: 300, ref: '', kcal: 500, protein: 20, carb: 14, fat: 30, conf: 'high' }, extra);
+test('coachSend ข้าวหาย: ขึ้นทั้งหมายเหตุและคำตอบ conf low ตัวเลขเดิม · มีข้าวสวยแยก = ไม่เตือน', () => {
+  const r = say('กินข้าวราดพริกสมมติ 1 จาน', [meal('ข้าวราดพริกสมมติ', { note: 'ก'.repeat(400) })]);
+  assert.match(r.logAdd[0].note, /^⚠️ อาจไม่ได้นับข้าว/); assert.equal(r.logAdd[0].note.length, 300);
+  assert.deepEqual([r.logAdd[0].kcal, r.logAdd[0].carb], [500, 14]);
+  assert.match(r.chat[1].text, /ข้าวราดพริกสมมติ.*⚠️ อาจไม่ได้นับข้าว/);
+  const low = say('กินข้าวหมูแดงสมมติ 1 จาน', [meal('ข้าวหมูแดงสมมติ')]);
+  assert.match(low.logAdd[0].note, /ปริมาณไม่แน่ใจ/);
+  const ok = say('กินข้าวผัดสมมติกับข้าวสวย', [meal('ข้าวผัดสมมติ', { meal: 'dinner' }), meal('ข้าวสวย', { meal: 'dinner', carb: 56, kcal: 260, fat: 0 })]);
+  ok.logAdd.forEach(e => assert.doesNotMatch(e.note, /ไม่ได้นับข้าว/));
+});
+test('coachSend: บอกที่มาแม้มี parts · ไม่จำเมนูบ้านเอง · เมนูเดิมไม่ถูกแตะ', () => {
+  db.HouseMenu = [{ code: 'BAN1', th: 'เมนูเดิมสมมติ', kcal: 100 }];
+  const keep = plain(db.HouseMenu);
+  const r = say('กินเมนูใหม่สมมติ และเมนูตารางสมมติ', [
+    meal('เมนูใหม่สมมติ', { kcal: 300, carb: 0, grams: 300, ingredients: [{ ref: 'Z8', grams: 200 }, { ref: 'Z9', grams: 100 }] }),
+    meal('เมนูตารางสมมติ', { meal: 'dinner', ref: 'Z9', grams: 300, kcal: 360, carb: 42, parts: ps(180, 180) })]);
+  assert.equal(r.logAdd.length, 2); assert.deepEqual(plain(db.HouseMenu), keep);
+  r.logAdd.forEach(e => assert.doesNotMatch(e.note, /บันทึกเป็นเมนูประจำบ้าน/));
+  assert.match(r.chat[1].text, /\(บวกจากวัตถุดิบ · แตะดูรายละเอียด\)/); assert.match(r.chat[1].text, /\(ตาราง Z9 · แตะดูรายละเอียด\)/);
+});
+test('estimateFood: คำเตือนข้าวหายไม่โดนตัด · ชื่อ "พิเศษ" ใช้กับเพดานของแห้ง', () => {
+  const est = (name, d) => { ctx.geminiCall_ = parts => { prompt = parts[0].text; return JSON.stringify(d); }; return ctx.estimateFood(name, ''); };
+  const r = est('ข้าวราดพริกสมมติ', { qty: '1 จาน', grams: 300, kcal: 500, carb: 14, note: 'ก'.repeat(200) });
+  assert.match(r.note, /^⚠️ อาจไม่ได้นับข้าว/); assert.ok(r.note.length <= 120);
+  assert.deepEqual([r.conf, r.kcal, r.carb, r.qty], ['low', 500, 14, '1 จาน']);
+  assert.ok(prompt.includes('น้ำซุปแยก') && prompt.includes('ห้ามใส่น้ำหนักตอนต้มสุก') && prompt.includes('(ของแห้ง)'));
+  assert.equal(est('เส้นสมมติพิเศษ', { grams: 140, ingredients: [{ ref: 'Z2', grams: 130 }] }).kcal, 468);
+});
+
 process.stdout.write(`\nAll ${passed} food-ai tests passed.\n`);

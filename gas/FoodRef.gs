@@ -21,6 +21,25 @@ const FILLING_HINTS_ = [
   { menu: /ขนมจีบ/, need: [/^หมู,\s*สับ/, /^หมู,\s*เนื้อ/, /^กุ้ง(กุลาดำ|แชบ๊วย)/, /^แป้งสาลี/] }
 ];
 
+// ของแห้ง (≥ 300 แคล/100 ก. ไม่ใช่น้ำมัน และชื่อเต็มในตารางเข้าคำนี้) → กัน AI ใส่น้ำหนักตอนต้มสุก
+const DRY_RE_ = /เส้น|บะหมี่|วุ้นเส้น|มาม่า|กึ่งสำเร็จรูป|แป้ง|ผง|แห้ง/;
+const BIG_QTY_RE_ = /พิเศษ|(^|[^\d.\/])2\s*(ซอง|ก้อน|ห่อ)/;
+function dryRef_(r) { return num_(r.kcal) >= 300 && r.group !== 'K' && DRY_RE_.test(String(r.th || '')); }
+// ปิดการจำเมนูบ้านอัตโนมัติ (สูตรที่ AI แตกผิดครั้งเดียวจะถูกใช้ต่อทุกครั้ง) · โหลดสูตรที่ตรวจแล้วด้วย saveHouseMenu
+const AUTO_SAVE_HOUSE_ = false;
+
+// เมนูจานข้าวที่คาร์บต่ำผิดปกติ = อาจไม่ได้นับข้าว (เตือนอย่างเดียว ไม่แก้ตัวเลข)
+const RICE_WARN_ = '⚠️ อาจไม่ได้นับข้าว';
+const RICE_DISH_RE_ = /ข้าว(ราด|ผัด|มัน(?!ฝรั่ง|สำปะหลัง|เทศ|แกว)|หมู|หน้า|คลุก|กะเพรา|กระเพรา|ขาหมู|แกง|ไข่|อบ|ไก่|เป็ด|เนื้อ|กุ้ง|ปลา|หมก)|ราดข้าว/;
+const NO_RICE_RE_ = /(ไม่(ได้)?(เอา|ใส่|กิน|ทาน|รับ|มี)?|งด|เว้น)\s*ข้าว(?!โพด|เกรียบ)/;
+function riceMissing_(e, text) {
+  const name = String(e.name || '').trim();
+  if (!RICE_DISH_RE_.test(name) || NO_RICE_RE_.test([name, e.qty, e.note, text].join(' '))) return false;
+  const c = num_(e.carb), g = num_(e.grams);
+  if (c >= 25) return false;
+  return !(g > 0 && c >= g * 0.15);   // กินน้อยจริง: กรัมน้อยและสัดส่วนคาร์บยังเป็นจานมีข้าว
+}
+
 var refCache__ = null;
 function foodRef_() {
   if (refCache__) return refCache__;
@@ -92,7 +111,7 @@ function riceRef_(r) { return r.group === 'A' && /ข้าว/.test(r.th) && /�
 // ข้อความสำหรับใส่ใน prompt: รหัส | ชื่อ | แคล P F C ต่อ 100 ก.
 function refPromptLines_(list) {
   // ย่อเหลือแคล/100ก. (สารอาหารระบบคิดเองใน applyRef_) → prompt สั้นลง ตอบเร็วขึ้น
-  return list.map(r => `${r.code} | ${r.th} | ${Math.round(num_(r.kcal))} แคล/100ก.`);
+  return list.map(r => `${r.code} | ${r.th} | ${Math.round(num_(r.kcal))} แคล/100ก.` + (dryRef_(r) ? ' (ของแห้ง)' : ''));
 }
 const DEFAULT_UNITS_ = [
   { unit: '1 ลูก (ขนมจีบ/หอยจ๊อ)', grams: 25, applies: 'ขนมจีบ 4 ลูก ≈ 100 ก. · หอยจ๊อ 4 ลูก ≈ 100–120 ก.' },
@@ -128,8 +147,9 @@ function applyRef_(e) {
   if (r && g > 0 && g <= 3000) {
     const kcal = Math.round(num_(r.kcal) * g / 100), ai = num_(e.kcal);
     // กันจับคู่ผิดชนิด (เช่น "กะเพราไก่ 1 จาน" มีข้าว แต่เลือกรหัสกับข้าวล้วน): ต่างจากที่ AI ประมาณเกิน 2 เท่า = ไม่ใช้ตาราง
+    // ฝั่งตารางสูงกว่าเข้มกว่า (เกิน 1.5 เท่าและ ≥ 150 แคล) เช่น เอาน้ำหนักรวมน้ำซุปไปคูณรหัสแห้ง
     const tc = num_(r.carb) * g / 100, tp = num_(r.protein) * g / 100, ac = num_(e.carb), ap = num_(e.protein);
-    const odd = (ai > 0 && kcal > 0 && (kcal / ai > 2 || ai / kcal > 2)) ||
+    const odd = (ai > 0 && kcal > 0 && (kcal / ai > 2 || ai / kcal > 2 || (kcal / ai > 1.5 && kcal - ai >= 150))) ||
       (ac >= 20 && tc * 4 < ac) ||          // AI ว่ามีแป้งเยอะ (มีข้าว/เส้น) แต่รหัสเป็นกับข้าวล้วน
       (ap > 0 && tp >= 20 && tp > ap * 3) ||   // โปรตีนจากตารางเกินจริงหลายเท่า
       (/^ข้าว/.test(refName_(r)) && r.group === 'T' && !/ข้าว/.test(String(e.name || '')));   // กับข้าว (เช่น หมูทอด) ห้ามใช้รหัสข้าวราด (ข้าวหมูทอด)
@@ -151,7 +171,8 @@ function applyRef_(e) {
 // ===== บวกจากวัตถุดิบ (เมนูที่ไม่มีในตาราง) =====
 // e.ingredients = [{ref, grams}] (กรัมของแต่ละวัตถุดิบในส่วนที่กินจริง) → รวมแคล/สารอาหารจาก Thai FCD
 // คืน { note, per100, recipe } ถ้าคิดได้ · null ถ้าคิดไม่ได้ (รหัสผิด/ไม่ครบ) → ใช้ค่า AI ประมาณตามเดิม
-function applyIngredients_(e) {
+// house = แตกส่วนประกอบจากสูตรเมนูประจำบ้านที่บันทึกแล้ว → ใช้เพดาน 150 ก. ไม่ใช้เพดานสำหรับสูตรที่ AI เพิ่งแตก
+function applyIngredients_(e, house) {
   const list = Array.isArray(e.ingredients) ? e.ingredients.slice(0, 12) : [];
   if (!list.length) return null;
   const by = foodRef_().byCode, used = [], parts = [], skip = [];
@@ -160,9 +181,14 @@ function applyIngredients_(e) {
     const r = by[String(it && it.ref || '').toUpperCase().trim()], w = num_(it && it.grams);
     if (!r || r.group === 'HOME' || !(w > 0) || w > 2000) { e._ingWhy = 'รหัส/กรัมผิด ' + (it && it.ref); return null; }   // รหัสไหนผิด = ไม่ใช้ทั้งชุด (กันบวกครึ่งๆ กลางๆ)
     // ของแห้ง/ผง (≥ 300 แคล/100 ก. เช่น ซุปผง แป้ง น้ำตาล เส้นแห้ง) เกิน 150 ก. ในจานเดียว = AI ใช้แทนน้ำราด/น้ำซุป (3 ธ.ค. ซุปกึ่งสำเร็จรูป 250 ก. → 1,480 แคล)
-    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > 150) {
-      if (/^ซุป/.test(refName_(r))) { skip.push(it); continue; }   // ซุปผงหลายร้อยกรัม = AI หมายถึงน้ำซุป/น้ำราด (น้ำ) → ข้าม ไม่นับแคล
-      e._ingWhy = 'ของแห้งเยอะ ' + r.code; return null;
+    // เส้น/แป้ง/ผงแห้ง เกิน 95 ก. (พิเศษ/2 ซอง 140 ก.) = อาจใส่น้ำหนักตอนต้มสุก
+    const powder = !house && num_(r.kcal) >= 300 && /^ซุป|^ผงปรุง/.test(refName_(r));
+    if (powder && w > 25) { skip.push(it); continue; }   // ซุปผง/ผงปรุงเกินช้อน = AI หมายถึงน้ำซุป/น้ำราด (น้ำ) → ข้าม ไม่นับแคล
+    const dry = !house && dryRef_(r);
+    const cap = dry ? (BIG_QTY_RE_.test(`${e.name || ''} ${e.qty || ''}`) ? 140 : 95) : 150;
+    if (num_(r.kcal) >= 300 && r.group !== 'K' && w > cap) {
+      if (/^ซุป/.test(refName_(r))) { skip.push(it); continue; }
+      e._ingWhy = 'ของแห้งเยอะ ' + (dry ? '(อาจใส่น้ำหนักสุก) ' : '') + r.code; return null;
     }
     g += w; kcal += num_(r.kcal) * w / 100; p += num_(r.protein) * w / 100; f += num_(r.fat) * w / 100; c += num_(r.carb) * w / 100;
     used.push(`${refName_(r)} ${Math.round(w)} ก.`);
@@ -183,7 +209,7 @@ function applyIngredients_(e) {
   const eg = num_(e.grams), ai = num_(e.kcal);
   // ขั้นต่ำ 0.3 (เดิม 0.5): น้ำราด/น้ำแกงส่วนใหญ่เป็นน้ำซึ่งไม่ใส่รหัส → AI เคยยัดวัตถุดิบอื่นให้กรัมครบ
   if (eg > 0 && (g < eg * 0.3 || g > eg * 2)) { e._ingWhy = `กรัมรวม ${Math.round(g)} vs ${eg}`; return null; }
-  if (ai > 0 && kcal > 0 && (kcal / ai > 2 || ai / kcal > 2)) { e._ingWhy = `ต่างจาก AI ${Math.round(kcal)} vs ${ai}`; return null; }
+  if (ai > 0 && kcal > 0 && (kcal / ai > 2 || ai / kcal > 2 || (kcal / ai > 1.45 && kcal - ai >= 120))) { e._ingWhy = `ต่างจาก AI ${Math.round(kcal)} vs ${ai}`; return null; }
   const r1 = x => Math.round(x * 10) / 10;
   // ต่อ 100 ก. คิดจากน้ำหนักทั้งจาน (รวมน้ำซุป/น้ำราดที่ไม่มีรหัส) ไม่ใช่แค่ผลรวมวัตถุดิบ — ไม่งั้นเมนูบ้านครั้งหน้า (ต่อ 100 ก. × ทั้งจาน) เกินจริง
   const den = Math.max(g, eg > 0 ? eg : 0);
@@ -209,7 +235,7 @@ function houseParts_(code, grams) {
   const tot = Math.max(list.reduce((a, x) => a + x.grams, 0), m ? Number(m[1]) : 0);
   if (list.length < 2 || !(tot > 0)) return [];
   const sc = num_(grams) / tot;
-  const res = applyIngredients_({ ingredients: list.map(x => ({ ref: x.ref, grams: x.grams * sc })) });
+  const res = applyIngredients_({ ingredients: list.map(x => ({ ref: x.ref, grams: x.grams * sc })) }, true);
   return res ? res.parts : [];
 }
 

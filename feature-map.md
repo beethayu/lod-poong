@@ -101,7 +101,7 @@
 **Endpoint Allowance (`API_ALLOW_` ใน `gas/Api.gs`):**
 - **Core (`Code.gs`):** `initSetup`, `getAll`, `saveSettings`, `saveLog`, `deleteLog`, `saveBp`, `deleteBp`, `saveMed`, `saveSup`, `saveCycle`, `deleteCycle`, `saveSym`, `saveWorkout`, `setGeminiKey`, `changeApiKey`, `listProfiles`, `verifyPin`, `saveProfile`
 - **AI & Photo (`Coach.gs`):** `coachSend` (`fastFood_` ทางลัดไม่ผ่าน AI, `foodOnly_` พรอมต์สั้น, `mergePlate_` รวมจาน), `coachUndo`, `clearChat`, `getTip`, `getPhoto`, `estimateFood`, `savePhoto`, `deletePhoto`, `aiPlan`, `comparePhotos`
-- **กันตัวเลขอาหารเพี้ยน:** `reconcileParts_()` + `capParts_()` (เพดานตามกรัม), `PLATE_RE_` ใน `Coach.gs` · `FAKE_MEAT_RE_`, `FILLING_HINTS_`, `refCandidates_()`, `ingredientCandidates_()` ใน `FoodRef.gs` · เทสต์ `tests/food-ai.spec.mjs`
+- **กันตัวเลขอาหารเพี้ยน:** `reconcileParts_()` + `capParts_()` (เพดานตามกรัม), `PLATE_RE_`, `DRY_RULES_` ใน `Coach.gs` · `dryRef_()`, `riceMissing_()`, `AUTO_SAVE_HOUSE_` ใน `FoodRef.gs` · `FAKE_MEAT_RE_`, `FILLING_HINTS_`, `refCandidates_()`, `ingredientCandidates_()` ใน `FoodRef.gs` · เทสต์ `tests/food-ai.spec.mjs`
 - **Food & Barcode (`FoodRef.gs`, `Products.gs`):** `saveFoodRef`, `saveHouseMenu`, `lookupBarcode`, `getFoodCatalog` (ฐานอาหารย่อ refs/prods/units ให้หน้า pick ค้นในเครื่อง)
 - **Health & Garmin (`Health.gs`, `Garmin.gs`):** `importHealth`, `garminTokens`, `importGarmin`, `garminSyncNow`, `setGhToken`
 - **Push & Telegram (`Push.gs`, `Telegram.gs`):** `savePushSub`, `pushInfo`, `pushStatus`, `pushStatusAll`, `pushMark`, `pushGone`, `tgInfo`, `saveTgConfig`, `tgTest`
